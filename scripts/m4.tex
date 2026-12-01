@@ -1,0 +1,104 @@
+\chapter{m4 macro}
+對於電腦來說其實最大用途就是字串的處理， macro 常翻譯為巨集，巨大的集合？？
+macro 基本上應該說是字串代換，只是後來變成好像 function call，副函數呼叫，
+shell 好幫手 sed, awk 都可說是為了處理字串與字串代換的工具，還有像 C 語言的
+cpp 處理 \verb=#include= 那些前置代換，所以通常也叫做 macro expansion 其實
+就只是字串展開。
+\\\\
+m4 這個字串代換處理是 1977 年就在 Bell lab UNIX 上使用的工具，現在還是用在很
+多系統工具上， 例如跨平台編譯的 autoconf, SELinux 的 policy source 等等
+
+\section{基本語法}
+基本
+\begin{itemize}
+  \item define(string, replacement) 最基本定義字串代換，
+    例如 define(hello, welcome) 則在接下來的 hello 都會變成 welcome
+  \item 就文字展開而言，空白字元 6 個有 space, tab, newline, formfeed,
+    carriage return, vertical tab， 括號兩個 ( ) 逗號1個 , 與錢號 \verb=$= 這
+    10 個有特殊地位，會延遲展開。
+  \item dnl 用來做 comment，GNU m4 也能用 \verb=#=。正常講這應該不叫 comment
+    而是 delete through newline，把 dnl 開始到 newline 字元通通消除。
+  \item 所以如果寫 m4 檔光什麼都不做，他就是整個重新輸出而已，因此 m4 xxx.txt
+    檔就等於是 cat xxx.txt，如果想要消除某段空白行就要後面用上 dnl。
+\end{itemize}
+
+字串有時是不需要代換的，為避免 m4 馬上代換必須用 quote 包起來，這有點像 shell
+的 single quote, double quote，還有 expr 的使用。在 m4 要用 backquote 跟 single
+quote 包起來。 例如
+
+\begin{verbatim}
+define(hello, welcome)dnl
+define(hello, haha)dnl
+hello
+welcome
+\end{verbatim}
+
+會輸出兩個 haha，因為他會一直代換下去，hello 會變成 welcome，然後 welcome 也會
+變 haha，於是變成 hello 與 welcome 都會被代換成 haha。當我們不想一直代換下去，
+需要用
+
+\begin{verbatim}
+define(`hello', `welcome')dnl
+define(`hello', `haha')dnl
+hello
+welcome
+\end{verbatim}
+
+會輸出 haha 與 welcome。這是因為真正正規語言字串是 \verb='stirng'= 或者
+\verb="string"=，而 m4 只有 10 個特殊字元不會被馬上換掉，要避免兩個 single
+quote 或 double quote 被代換掉，所以 m4 用 backquote 與 singal quote 代表字串。
+\\\\
+而類似 function 呼叫的 macro 也有參數傳入可用，類似 shell 的 \verb=$1 $2= ...
+
+\begin{verbatim}
+define(`link', `<a href="$1">$2</a>')
+link(`https://www.google.com', `Google')
+\end{verbatim}
+
+會輸出 <a href="https://www.google.com">Google</a>
+
+\section{內建 macro}
+其實都只是代換字元而已，所以有些內建的代換對於程式邏輯有幫助的，像 dnl 也是內
+建代換 macro 的一種而已。
+
+\begin{itemize}
+  \item \verb=undefine(`hello')= 就是取消之前定義的代換 macro。
+  \item \verb=defn(`name')= 傳回 name macro 定義的所有 argument 定義。例如
+    \begin{verbatim}
+define(`link', `<a href="$1">$2</a>')
+defn(`link')
+    \end{verbatim}
+    回傳 \verb|<a href="$1">$2</a>|，defn 裡面的 backquote 與 singal quote 是
+    必須的，不可省略。
+  \item \verb=ifdef(`name', `true', `false')= 如果 name 是有定義的就還回 true
+    字串。
+  \item \verb=ifelse(A, B, `true', `false')= 這 true false 判斷是字串 A B 是
+    否相等。
+  \item \verb=shift(`foo',`bar',`baz')= 會得到 bar,baz
+  \item \verb=incr(number)= 就是 increse +1。
+  \item \verb=eval(1 + 2 * 5)= 這就是內部會把數字字元，轉成真實數值做運算再
+    還回字串，所以 number 或 eval 內用 quote \verb=`3'= 字串寫法也可以，m4
+    對於字串數字會自動轉換。
+  \item \verb=syscmd(ls)= 執行外部 shell 命令。
+  \item \verb=traceon(`name')= 可以用來 debug，會印出所有替代結果。
+  \item \verb=include(`another.m4')= 引進另一個 m4 檔。
+\end{itemize}
+字串處理 macro
+\begin{itemize}
+  \item \verb=len(`length of string')= 得到數字字串。
+  \item substr(string, position, number) 在 string 第 position 地方傳回
+    number 個字元。
+  \item index(s1, s2) substr 的相反操作，得到子字串 s2 的 index 數字。
+  \item \verb=format(`format string')= 這類似 C 的 printf。例如
+    \begin{verbatim}
+format(`The string "%s" uses %d characters', foo, len(foo))
+    \end{verbatim}
+\end{itemize}
+
+命令列選項類似 Makefile 的一些傳進去選項
+\begin{itemize}
+  \item -D 等於 define()
+  \item -U 等於 undefine()
+  \item -I 會 include 其他 m4 檔進來，等於 include()
+  \item -d debug 等於 dumpdef()
+\end{itemize}

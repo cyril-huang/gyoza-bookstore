@@ -1,0 +1,4112 @@
+\adminchapter{
+  匠石之齊，至乎曲轅，見櫟社樹，其大蔽牛，絜之百圍，其高臨山十仞而後有枝，
+  其可以為舟者旁十數。觀者如市，匠伯不顧，遂行不輟。
+}{images/tree.pdf}
+\chapter{本機系統管理}
+作業系統 OS 指的就是 kernel，加上 user space 的程式庫與應用程式應該說是作業
+環境(environment 不是 kernel)，kernel 就是一堆管理理論所需要的資料結構，邏輯
+，包括主動跑的管理程序，與被動躺在記憶體中的服務 library。內部的一些資料對於
+系統管理是有很大的意義與幫助的，Linux 使用以下檔案讓 user space 使用者管理一
+些內部資訊
+\begin{itemize}
+  \item /proc 早在 UNIX, SystemV 就有的，原本是呈現 process 資訊的 proc，後來
+    Linux 一堆系統資訊都往裡面塞，有些 BSD 並沒有實做 proc file system，只能
+    用 sysctl 命令存取，sysctl 參數在 Linux 出現在 /proc/sys 下。
+  \item /sys 更有結構的 kernel 內部子系統資訊，也包含硬體的更通用的分類，
+    是 Linux 特有的。
+  \item /dev 傳統 UNIX 的 device 檔，不過這通常要寫程式 open / read / write
+    的，也有 /dev/zero /dev/null /dev/random /dev/urandom /dev/tty 這些供一
+    般人玩耍。
+\end{itemize}
+最基本系統資訊命令
+\begin{itemize}
+  \item uname 系統資訊。
+  \item dmesg kernel 從開機到現在發生什麼。
+  \item sysctl 動態馬上設定 kernel 各子系統模組參數工具。
+\end{itemize}
+
+\section{系統應用軟體管理}
+  基本幾個會用到的環境主題管理，這些常隱藏在使用中而沒有注意，有時在安裝就
+  帶過去了，但卻是系統管理一定要的。
+
+  \subsection{在地化}
+  區域化，地區化 (locale) 是用來設定不同區域國家的一些資訊使用習慣的不同，
+  從最基本的使用字元不同，到時間資訊表示 (mm/dd/yyyy) 不同，locale 的定義由
+  language.country 組成，所以有些政治上的爭議，尤其侵佔人家地區的政權。
+    \subsubsection{encode與charset}
+    兩者定義上有些差別的
+    \begin{itemize}
+      \item encode: morse(摩斯密碼), 伏羲六十四卦, ascii, utf-8, utf-16，
+        這只有定義碼範圍及什麼狀況代表的範圍，沒有賦與組成的意義。
+        ascii encode 用 7bits 表示所有他要表示的東西。
+      \item charset: unicode, 賦與 encode 意義，例如 ascii 65 表示A，六十四卦
+        中，就是 6 bits 的組合，每個給他一個文字上的定義，
+        通常發明一種 encode 也會同時有 charset，所以人們常搞混為一談。
+        看下面的 utf-8 的說明比較清楚
+    \end{itemize}
+    長度上編碼 encode 有
+    \begin{itemize}
+      \item 變化長度 : utf-8, utf-16 也就是說碰到英文字元時，還是8 bit，但碰到中
+        文時，就變長。
+      \item 固定長度 : ascii, utf-32,無論如何永遠都是固定長度表示單一字元。
+    \end{itemize}
+    utf-8 最長可以使用 4個 bytes，而中文都在3個 bytes 的範圍encode中。
+    \begin{itemize}
+      \item 000000 - 00007f 共128, 用 1byte 儲存, 相容過去ascii,
+      \item 000080 - 0007ff 共1920, 用 2bytes 儲存，110yyyyy 10zzzzzz, 如果發現
+        一 個 byte 是 110 開頭，不可能是ascii，於是找到下一個byte，擷取
+        yyyyyzzzzzz， 得到一個數目。
+      \item 000800 - 00ffff 共61440 用3bytes儲存，1110xxxx 10yyyyyy 10zzzzzz,同
+        樣道理。
+      \item 00E000 - 00ffff 保留。
+      \item 010000 - 10ffff 共1048576用4bytes儲存，11110www 10xxxxxx 10yyyyyy
+        10zzzzzz。
+    \end{itemize}
+    ucs(universal char set) 是由一個數目對應到一個語言上的字元的定義。
+    unicode 則是以 ucs 標準為基礎，一直收進新的對應符號，他定義了所謂 code
+    plane ，每個 plane 有 $2^{16}$ 個編碼，共有 17 個，現代文字基本上都在第 0
+    plane。 所以 utf-8 是 encode, unicode 是 charset。
+    \subsubsection{系統 locale}
+    locale 工具
+    \begin{itemize}
+      \item locale -a 看目前系統上有的 locale
+      \item locale-gen 根據 /etc/locale.gen 的設定，從 /usr/share/i18n/locales
+        下的文字定義編譯出 binary 的系統支援，放到 /usr/lib/locale 下
+      \item localedef 用來單純編譯文字編譯檔的，範例就是 /usr/share/i18n/locales
+        ，使用的可能 character set map 也在 /usr/share/i18n/charmaps。
+      \item iconv 轉換編碼，一個語系可能有不同 encode，例如台灣用很久的 BIG5 跟
+        後來的 UTF8，雖然同一個字，但在電腦內的 0101010 ... 是不同的。
+    \end{itemize}
+    系統內定是 C 這也是 POSIX 通常也是 en\_US，文字，時間等顯示以 C 語言標準，
+    一個程式不用重寫就能根據系統的 locale 設定來印出當地語言的字串，需要做到
+    兩件事。
+    \begin{itemize}
+      \item internationlization (i18n) 表示程式要使用 gettext() 方法來印出字
+        串， 單純的使用 C printf()，是沒辦法讓程式通用不同地區的。
+      \item localization (L10n) 程式使用 gettext() 後，先用工具掃出程式中所有
+        字串，然後用工具 gettext 編成 mo 檔格式， 將來程式會根據系統設定去讀
+        /usr/share/locale/<locale>/LC\_MESSAGES/ 下面的相對應翻譯檔，這也就是
+        同樣一個軟體，在 locale 是 C/POSIX/en\_US 時，顯示 ''file''，而當
+        locale 是 zh\_TW 時，他就會顯示翻譯文字''檔案''，所以當 X 的程式怎麼
+        都是英文時，想要變中文，就只要在啟動 X 時，設定環境變數 LC\_MESSAGES
+        為 zh\_TW.UTF-8，想要變日文，就設定 ja.UTF-8。
+    \end{itemize}
+    gettext 有套術語是 TEXTDOMAIN，就是一群 printf 用到文字的群組名，說穿了
+    通常就是程式名，library 名，就是 <locale>/<category>/domainname.mo。
+    有些環境變數也是 category 是會給程式用到的
+    \begin{itemize}
+      \item LANG 語言.編碼
+      \item LC\_MESSAGES 這就是翻譯檔搜尋目錄。
+      \item LC\_CTYPE 決定 C 的字串處理例如 tolower toupper，如果像我們語言中，
+        沒有大小寫之分，那就沒什麼用。當與 LANG 設定不一樣，則此時 C 字串處理
+        會忽略 LANG 的設定，改用 LC\_CTYPE。
+      \item LC\_ALL 忽略其他 LC 設定，改用這個 ALL 設定。
+    \end{itemize}
+    基本上大概世界中的主要語言都有，又算有新的，也是當地人去維護，所以一般人大
+    概也不太會去重寫定義檔。
+
+  \subsection{時間管理}
+  時間是很重要的資訊，檔案的時間，log 的時間，cron job 的時間等等都需要倚靠正
+  確統一的時間單位，大家才不會搞混，尤其在 distribution system (分散式管理系統)
+  中，每個被管理的遠端成員的時間更要一致。在 PC Linux中，時間來自於
+  \begin{itemize}
+    \item hardware clock 這是從 bios 來的，也就是在 CMOS 中設定的。硬體有
+      個小電池，一直維持著小振盪器紀錄著時間。也叫做 RTC, real time clock.
+      在 /dev/rtc kernel 有這個 device driver，在不同系統會用可用方法嘗試
+      得到 rtc device。
+    \item system clock 這是 kernel 內部維護的一個"軟體時間"，當有 kernel 時
+      才有意義，其實是從1970 1月1號開始的秒數。kernel 一起來會根據 hardware
+      clock 作 init，接下來會根據硬體 interrupt，以PC為例，8253 會每秒震盪
+      1193180，每 count 65535 就會驅動 8259 發個 interrupt，所以是每秒
+      18.2個 tick，自己一直加上去，這時 hardware clock 跟 system clock 會
+      不再 in sync了，所以亂調 hardware clock，system clock 也不會變化，除非
+      reboot 或要求sync。
+    \item timezone 以格林威治時間為基準，稱為 UTC 或者 GMT 時間劃分的時區。
+      所以顯示的時間為 utc 或者 localtime 是不一樣的。而 hardware clock
+      是根據 1970 1-1 開始的秒數計算，裡面的資訊是沒有 timezone 的，timezone
+      只有上層的軟體才有意義，上層軟體根據 TZ 環境變數或者 /etc/localtime 的
+      資訊來轉換，/etc/localtime 其實就是 /usr/share/zoneinfo 下的某個檔案
+      symlink。而要把 hardware clock 的值當成是 UTC 還是 localtime 是個人
+      "內心"的選擇，不見得哪一種好。而 system clock 內是有 timezone 的，
+      也就是這個秒數是相對於 UTC 或者 localtime 是需要設定的，不是光內心選
+      擇就好。
+  \end{itemize}
+  檢查 rtc
+  \begin{verbatim}
+# cat /proc/driver/rtc
+  \end{verbatim}
+  設定系統 timezone，
+  \begin{verbatim}
+# ln -s /usr/share/zoneinfo/<region>/<city> /etc/localtime
+# ln -s /usr/share/zoneinfo/America/Los_Angeles /etc/localtime
+  \end{verbatim}
+  有用的命令為 date，-d, -{}-date 顯示各種可能 system clock 時間，
+  改變某些上層軟體的 timezone，可以使用 TZ 環境變數，或者
+  -u, -{}-utc 表示 utc 時間
+  \begin{verbatim}
+# TZ='America/Los_Angeles' date
+# date --date='TZ="Asia/Taipei" 09:00 next Fri'
+# date -u
+  \end{verbatim}
+  用 date 可以做任何格式的轉換，其中很有用的就是這個從 1970/1/1 的秒數，這可以
+  用來做計算，比較前後等等，1970-1-1 是叫做 epoch 的 unix 起始特殊日子，
+  所以日期是早於 1970 的就會是負的。
+  \begin{verbatim}
+# date -d "@2147483647"
+# date '+%s' -d '1969-11-6 12:34:56'
+  \end{verbatim}
+  顯示字串 format 用跟 C printf 很像的 \verb=%=
+  \begin{itemize}
+    \item \verb=%Y= 年
+    \item \verb=%y= 年，只有後兩位數
+    \item \verb=%M= 分
+    \item \verb=%m= 月
+    \item \verb=%d= 日
+    \item \verb=%H= 時，24小時 \verb=%I= 12 小時制
+    \item \verb=%S= 秒
+    \item \verb=%s= 秒，從 1970-1-1 到現在秒數
+    \item \verb=%D= 等於 \verb=%m/\%d/\%y=
+    \item \verb=%T= 等於 \verb=%H:\%M:\%S=
+  \end{itemize}
+  date 可以設定 system clcok 軟體時間。 -s 設定system clock，所以要加上
+  timezone。
+  \begin{verbatim}
+# date -s "Thu Feb 27 15:12 PST 2014"
+    \end{verbatim}
+  hwclock 用來處理目前 firmware 上的時間，可以設定 sys clock 或者 hw clock，
+  只是記住 sys clock 是有帶 timezone 的，沒指定都是內定 UTC。
+  \\\\
+  hwclock -{}-systohc 會讓下次開機也改變。
+  \begin{verbatim}
+# hwclock
+# hwclock --hctosys
+# hwclock --systohc
+  \end{verbatim}
+  從 hardware clock 設定system clock 並且這秒數表示 localtime 跟同樣的設定
+  system clock 是 utc。
+  \begin{verbatim}
+# hwclock --localtime --hctosys
+# hwclock --utc --hctosys
+  \end{verbatim}
+  如果一台機器一直不關機，則由於 hardware clock 跟 system clock 久了會不一
+  樣，hardware clock 是很不準的，更精準的時間設定，需要設定drift(時間漂移)。
+
+    \subsubsection{ntp server}
+    hardware clock 很不準，那總要有個很準的來參考，可以使用遠端 ntp server
+    來校正。ntp 是很古老早在 1985 年的 network time protocol，用 UDP 123，
+    當初考量非常多，涵蓋 packet 網路可能的延遲等因素，使用複雜的演算法想辦法
+    讓各電腦時間能同步等等，目前已經是 ntpv4，在 1992 年拿掉一些複雜部份，允
+    許幾 msec 的延遲而有 SNTP (simple ntp)，也是 sntpv4。
+    \\\\
+    ntp 的架構設計是
+    \begin{center}
+      \includegraphics[width=0.5\textwidth]{images/ntp.png}
+    \end{center}
+    最高 level stratum 0 reference 是像
+    \begin{itemize}
+      \item US Naval Observatory Master Clocks
+      \item NIST National Institute of Standards and Technology
+      \item US GPS global position system
+    \end{itemize}
+    等組織用衛星，原子鐘等方法得到的時間。
+    \\\\
+    接下來真的 time server 是 stratum 1 level，跟 level 0 只有差幾 microsecond
+    ，所以可以查 stratum 1 time server 得到最前面的 time server。有個叫
+    \href{https://www.ntppool.org/en/}{ntp poll} 的組織，是自願者參與的世界各
+    地的 ntp server，會自動 sync 並且提供各地 client 時間，會根據地區分類，這
+    樣所在地區電腦可以使用減少延遲。例如亞洲區可以 0.asia.pool.ntp.org,
+    1.asia.pool.ntp.org ...，有些大公司屬於 AS 成員的也會提供像
+    time.google.com amazon.pool.ntp.org ...。
+    \\\\
+    用 ntpdate 來 sync
+    \begin{verbatim}
+# ntpdate myntp_server; hwclock --systohc
+    \end{verbatim}
+    另外除了用 ntpdate，就是跑一個由 ntp.org 發展幾十年的 reference 實做，也
+    就是常用的 ntpd，可以設定一堆 ntp server 在/etc/ntp.conf 內。如果有裝
+    這個 package 的話，通常一些 distribution 都自動幫忙設到他們自己提供的
+    ntp server，系統會起來一個 ntpd 來每大約 15分鐘去 sync 遠端 ntp server。
+    可以用ntpdc 跟 ntpq 兩個命令來知道與管理ntp server的information.
+    \begin{verbatim}
+# ntpdc -c sysinfo
+# ntpq -nc peers
+# ntpq -p
+    \end{verbatim}
+    如果 ntpd 偵測到目前系統時間與 ntp server 的差異超過 1000 秒，那 ntpd 會
+    自己死掉，提出警告說無法跟 hwclock sync。通常可以加 -g 啟動 ntpd，這樣第
+    一次連上 ntp server 時，就會 sync to ntp server，但接下來的 sync，如果又
+    發現差異超過 1000 秒，則 ntpd 又會警告然後自殺，過去在某版本的 VMWare ESX
+    ，他的 clock 模擬有個差異很大的 bug 會這樣。
+    \\\\
+    另外 redhat 做了一個 chronyd 的 ntp 實做，目前好像 redhat 相關 distro 會用
+    這個 chrony。
+
+    \subsubsection{cron job}
+    cron job 是用來排定特定時間執行程式的方法，一般 user 不是 root 也可以
+    使用 crontab 排定自己想要的工作。
+    \\\\
+    其中 cron 是個 daemon 會定期去執行 /etc 下的 script，這些是系統 script
+    定期執行，例如備份，清除 cache 寄郵件等工作，不是個人 cron job
+    \begin{itemize}
+      \item /etc/crontab
+      \item /etc/cron.hourly
+      \item /etc/cron.daily
+      \item /etc/cron.weekly
+      \item /etc/cron.monthly
+      \item /etc/cron.yearly
+    \end{itemize}
+    crontab 是使用者修改 crontab 的命令，一般人
+    crontab 檔會被放到 /var/spool/cron/crontabs 下
+    \begin{itemize}
+      \item crontab -l list 所有 cron job
+      \item crontab -e edit 修改增加一個 cron job
+      \item crontab -r remove 砍掉 cron job
+    \end{itemize}
+    crontab 檔格式
+    \begin{itemize}
+      \item 可設值， var0 = value，取值用 \$var0，HOME, SHELL, LOGNAME
+        三個個人值會被設定。
+      \item 不是 shell，不會做 var1 = \$var0 環境變數代換，僅會在命令欄中
+        代換 var 的值。
+      \item 每行有 5 個時間欄，一個命令欄，要有 newline，範例如下
+        \begin{verbatim}
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+0 2,4,6 * 1-6 * $HOME/myprog0
+0 */2 * * * $HOME/myprog1
+        \end{verbatim}
+        5 個時間為
+        \begin{itemize}
+          \item minute (0-59)
+          \item hour (0-23)
+          \item day of month (1-31)
+          \item month (1-12) 或者 jan,feb,mar,apr ...
+          \item day of week (1-6) 或者 mon,tue,wed,thu,fri,sat，
+            星期天可以是 0 或 1, Sun
+        \end{itemize}
+        其中的值特別有
+        \begin{itemize}
+          \item * 表示所有時間，所以分鐘那欄要設值。
+          \item */2 表示每隔兩個小時。
+          \item 2,4,6 表示只在 2 點，4點 6點
+          \item 1-6 表示只有 1 到 6月
+        \end{itemize}
+      \item 系統 /etc/crontab 多一個 username 的欄位在時間欄與命令間。
+        \begin{verbatim}
+0 2,4,6 * 1-6 * user1 $HOME/myprog0
+        \end{verbatim}
+    \end{itemize}
+    除了 cron job，也有一個簡單的週期性執行程式 watch，用 -n 秒數，週期的
+    執行。
+    \begin{verbatim}
+$ watch -n 10 mypgr
+    \end{verbatim}
+    也有一個 at 命令，指定在某時間執行程式，不過這個不一定會內定安裝就是。
+
+    \subsubsection{systemd timer}
+    除了 cron job，systemd 也有提供一個 timer 的 unit，也可以用 systemd timer
+    來啟動一個週期性執行的系統 cron job。
+    \\\\
+    內定 timer 會去找相同名字的 service 然後週期性的執行，如果不是一個
+    .service type， 可以在 Timer section 用 Unit= 來指定。
+    \\\\
+    weather.timer
+    \begin{verbatim}
+[Unit]
+Description = Weather Report Service
+
+[Timer]
+OnCalendar = Mon..Fri 20:00
+#Unit = whatever unit want to be triggered
+
+[Install]
+WantedBy = timers.target
+    \end{verbatim}
+    設定一個 weather.service unit
+    \begin{verbatim}
+[Unit]
+Description = Timer service demo
+After = network-online.target
+Wants = network-online.target
+
+[Service]
+ExecStart=/bin/sh -c '$(wall curl wttr.in?format=3)'
+
+[Install]
+WantedBy = defaut.target
+    \end{verbatim}
+    把 weather.timer 放到 /etc/systemd/system ，則每次 boot 就會啟動。
+
+  \subsection{syslog}
+  log 是除錯中非常重要工具，即使是 developer，不見得一定要 gdb, ddd 來追蹤，
+  很多也都靠著 log 就完成除錯，更不用說系統管理者，傳統自己不同的程式寫自己的
+  log 到自己的檔案，可是 unix 系統中有個中央集權的 syslog, 所有的程式都可以使
+  用這個 API 來做 logging, Linux 中有一般 shell 也使用的 logger 命令，可以跟
+  syslogd 溝通，新的實作為 rsyslogd 不僅本機還可以中央集權的遠端 logging。
+  \\\\
+  /etc/rsyslog.conf 是內定的config 檔，由下面組成
+  \begin{itemize}
+    \item directives global的設定與指令，例如\$ModLoad 是 load module 的，
+      \$WorkDirectory 設定 syslogd spool 目錄等等由 \$ 符號開始的就是 global
+      的指令 directives。
+    \item templates 設定 logging 的長相，這裏面會有一些內定變數 properties
+      的更改與組合。定義一個 template 用 \$template template\_name,
+      "template string with pre-defined property \%msg\%"。
+    \item output channels output 通道，不過目前好像沒人用，文件說將來也會拿
+      掉，就不理他了。
+    \item rules 這是設定的核心。由 selector 與 action 兩項欄位組成。selector
+      由 facility 與 priority 組成。facility.priority  action ，這要注意的是跟
+      syslog 與 logger 的 man page 定義不一樣，syslog, logger 的man page 的
+      priority 反而是 selector ，指的是 facility 與 level 的搭配，而這邊的
+      priority 只是 syslog, logger man page 的 level而已。
+    \item facility 小寫的LOG\_xxx
+      \begin{itemize}
+        \item LOG\_AUTH       security/authorization messages
+        \item LOG\_AUTHPRIV   security/authorization messages (private)
+        \item LOG\_CRON       clock daemon (cron and at)
+        \item LOG\_DAEMON     system daemons without separate facility value
+        \item LOG\_FTP        ftp daemon
+        \item LOG\_KERN       kernel messages (these can't be generated from user processes)
+        \item LOG\_LOCAL0 through LOG\_LOCAL7 reserved for local use
+        \item LOG\_LPR        line printer subsystem
+        \item LOG\_MAIL       mail subsystem
+        \item LOG\_NEWS       USENET news subsystem
+        \item LOG\_SYSLOG     messages generated internally by syslogd(8)
+        \item LOG\_USER (default) generic user-level messages
+        \item LOG\_UUCP       UUCP subsystem
+      \end{itemize}
+    \item priority (或者叫 level, 小寫的LOG\_xxx)
+      \begin{itemize}
+        \item LOG\_EMERG      system is unusable
+        \item LOG\_ALERT      action must be taken immediately
+        \item LOG\_CRIT       critical conditions
+        \item LOG\_ERR        error conditions
+        \item LOG\_WARNING    warning conditions
+        \item LOG\_NOTICE     normal, but significant, condition
+        \item LOG\_INFO       informational message
+        \item LOG\_DEBUG      debug-level message
+      \end{itemize}
+    \item action
+      \begin{itemize}
+      \item regular file 內定是不會馬上 sync 檔案的，也不鼓勵啟動 sync, 所
+        以要每次寫入都要 sync 要設定 directive, \$ActionFileEnableSync，
+        前面加上減號 - 表示不要 sync。
+      \item remote machine *.* @192.168.0.1  所有東西都會去 192.168.0.1 log，
+        *.*    @@192.168.0.1:1470 兩個 @@ 表示 forward 到 192.168.0.1 port
+        1479
+      \item name pipes
+      \item terminal   /dev/console /dev/tty2
+      \item List of users 只有特定的 users才會得到 log message
+      \item everyone logged on, 所有 logged on 的人會得到message，通常是要
+        關機啦，重開機這種消息。
+      \item discard, 用 \~{} 符號表示丟掉。 *.*  \~{} 表示丟掉所有message，
+        或者有個 stop 的命令。
+      \item shell execute, 表示可以呼叫一個外部 shell command 來執行事情。用
+        \^{}program 表示。 會把 message 當成這個 program 的 argument。所以可
+        以用一個自己寫的 script 來處理 message。
+    \end{itemize}
+  \end{itemize}
+  簡單範例為
+    \begin{verbatim}
+*.*;auth,authpriv.none          -/var/log/syslog
+*.emerg                         ^poweroff
+    \end{verbatim}
+  multiple selector 用 分號 ; 分開 ， multiple facility 用逗號 , 分開。
+  single selector 但多 action 可以用 \& 在每一行
+    \begin{verbatim}
+*.=crit :omusrmsg:rger
+& root
+& /var/log/critmsgs
+    \end{verbatim}
+等同於
+    \begin{verbatim}
+*.=crit :omusrmsg:rger
+*.=crit root
+*.=crit /var/log/critmsgs
+    \end{verbatim}
+  這上面是說所有 facility 是 crit level 的，送 message 給 rger 這個 uid,
+  也送給 root，然後送給 /var/log/critmsgs
+  \\\\
+  module 是目前 rsyslogd 支援的不同方法 logging，通常一定會 load 的有 imuxsock
+  (就是local system process 的 logging) imklog (kernel logging ，古早是要另外跑
+  一個 klogd 的，現在已經不需要了 )。如果要支援遠端 logging，新的方法要 load
+  imudp 或者 imtcp 內定是 port 514。除了這些外還有像 mysql, snmp 等不同的
+  application output module。
+  \\\\
+  template 與 properties 是用來定義自己想要的 log format 型式，rsyslog 把 log
+  裡面的訊息先拆開一些內定的變數叫 property， 例如
+  \begin{itemize}
+    \item msg : 這就是使用者用 syslog() 送出的字串。
+    \item programname : 使用 syslog 的程式名。
+    \item timereported : syslog daemon 接到訊息的時間。
+    \item syslogseverity : severity, priority 數字型式。
+    \item syslogfacility : facility 數字型式。
+    \item ... 還有很多可以查 man rsyslog.conf
+  \end{itemize}
+  定義 template 要用 \$template ，取用 property 要用 \verb=%=property\verb=%=，
+  取用 template 在 action 後面加上分號 ;mytemplate
+  \\\\
+  目前提供改變 property 的方法為
+  \href{https://www.rsyslog.com/doc/v8-stable/configuration/property_replacer.html}
+  {property replacer},
+  \begin{verbatim}
+%propertyname:fromChar:toChar:options%
+  \end{verbatim}
+  也就是從 fromChar 到 toChar 用 options 來改變 property 內容。fromChar,
+  toChar 有不同型式，表示 message 的字元位置，都不寫表示整個 message, \$表
+  示到最後。fromChar 如果是大寫的 R 表示用 regex 定位，則 toChar 為 regex
+  最後要用-{}-end 結束。 options 為更改擷取的 pattern， 也有內定的特殊字
+  例如全改為大小寫的 uppercase, lowercase。
+  \\\\
+  template 定義與取用範例為
+  \begin{verbatim}
+$template myUpperTemplate,"%programname% : %timereported% - %msg:R:Alibuda...--end:uppercase%"
+*.info /var/log/alibuda;myUpperTemplate
+  \end{verbatim}
+  上面例子表示所有的 severity 是 info 的，使用 myUpperTemplate 的 template, 如
+  果 message 裏面含有 Alibuda...的 regex，則只取 Alibuda 加上3個字元並且全部改
+  為大寫，寫到 /var/log/alibuda這個檔案。
+  \\\\
+  filter condition 是用來過濾掉想要與不要的 message 的輸出，一般程式使用
+  openlog() syslog(), closelog() 時，會設定這個程式 log 的歸屬 facility 與
+  priority， 所以當 rsyslogd 接到要求時，會根據 /etc/rsyslog.conf 的設定來過
+  濾掉要不要把這 message 由 action 送出，這就是過濾的條件。目前rsyslogd提供
+  三種方法
+  \begin{itemize}
+    \item selectors 這就是前面講的 rules 的 selector (facility. priority) 方
+      法，這是最最最傳統 unix 本來的 syslogd 的方法。
+    \item property-based 這是新的 rsyslogd 提供的方法，因為在前面 selector
+      還是不能精準控制，所以多了這控制語法。property 是 rsyslog 內部定義的一
+      些變數名，使用 colon : 在第一行，有比較式compare-operation。
+      通式為 :property, [!] compare-operation, "value"，例如
+      \begin{verbatim}
+:programname, isequal, "myprogram" ~
+      \end{verbatim}
+      表示如果programname是myprogram 就全部丟掉
+    \item :msg, contains, "Alibuda" /var/log/alibuda.log;myTemplate
+      (表示如果使用者送出的字串含 Alibuda ，就把他用myTemplate的定義丟到
+      /var/log/alibuda 檔案去)。
+  \end{itemize}
+  目前有contains, isequal, startswitch, regex 這些compare-operation
+  expression-based 使用 \$ 來存取 property ，提供 if , loop 條件式。
+  if \$programname == 'myprogram' then /dev/null
+  他這是 base 在一種叫 RainerScript 的，比較複雜。
+  \\\\
+  logger 是一個shell 程式發log給rsyslogd的。 logger [options] message
+  \begin{itemize}
+    \item -i  把pid也寫進log
+    \item -t  xxx 把xxx寫在message前
+    \item -n server log 到server去
+    \item -s 同時到stderr 與 syslogd
+    \item -p priority 指定，就是上面的selector
+  \end{itemize}
+  命令範例
+\begin{verbatim}
+$ logger -p kern.emerg -t testing 'my testing'
+
+$ cat /var/log/syslog
+Apr 14 19:05:01 dsuen-lnx ypbind[1160]: broadcast: RPC: Timed out.
+Apr 14 19:06:15 dsuen-lnx ypbind[1160]: broadcast: RPC: Timed out.
+Apr 14 19:07:29 dsuen-lnx ypbind[1160]: broadcast: RPC: Timed out.
+Apr 14 19:08:43 dsuen-lnx ypbind[1160]: broadcast: RPC: Timed out.
+Apr 14 19:09:25 dsuen-lnx testing: my testing
+\end{verbatim}
+  那這樣任何人都可以 log message 會不會有問題呢？
+  基本上可以用上面的selectors限制root的才可以進/var/log/syslog ，
+  然後可以把其他人導入到另外的檔案，然後目前限制log檔案大小與log
+  管理的為 logrotate ，主要在 /etc/logrotate.conf /etc/logrotate.d
+  。
+  \subsection{D-BUS}
+  所謂 message 系統是用來做更高階的 IPC 用的，傳統用 file/SysV/socket IPC
+  的工具，都非常低階，高級 IPC 使用最後會希望像呼叫 API 一樣的呼叫遠方
+  process 做事，還回結果，這需要像 serialization, security ...等很多考量，來
+  做交換資訊，呼叫命令，接收 signal 等。
+  \\\\
+  最重要的是所謂 serialization ，這就像硬體電腦傳遠方時，1 byte 是要先拆成
+  8 bits，用 serial 方式傳出，透由 modem 傳到遠方，軟體的意思是資料傳遞時，
+  我們本來有 int, char, array, pointer 等變數，那這怎麼在傳遞時讓對方了解傳
+  遞的資料型別是什麼，大小是什麼？
+  \\\\
+  早期的 RPC (remote procedure call) 像 CORBA 都是類似這樣的功能，還有像
+  NIS/NFS 基於 Sun RPC 的呼叫所做。當然這些 RPC 都還是要基於最根本的
+  file/SysV/socket 等系統工具堆疊上去的，後來由於 web application 的應用，
+  多用 https 上的 Restful API 方法傳遞，以前傳遞時兩邊的 serialization 用
+  xml 現在多用 JSON 表示法。例如像 C 一樣的 struct，通常用 pointer 表示一團
+  資料結構，就用 JSON/python 的 dictionary (associate array)
+  \begin{verbatim}
+{ key1: v1, key2: v2, str: "this is a string", num: 12 }
+  \end{verbatim}
+  D-BUS 是一個 message 系統規格，可以統管一個系統下的 IPC，不光是兩邊互相呼
+  叫而是多 process 的互相溝通。D-BUS 不是光一個 project 實做他，有 GDBus
+  (GNOME), QtDBus (Qt/KDE), dbus-java， systemd 的 sd-bus， 不過最多用的應
+  該是 freedesktop.org 下的 libdbus。 systemd, X GUI application 下的 process
+  等等都用 D-BUS，現在幾乎所有 Linux 一上來就會使用的常駐 daemon。他一啟動
+  會有兩個虛假軟體 bus
+  \begin{itemize}
+    \item system bus 負責 system wide 的溝通，包括硬體的熱拔插，systemd
+      ，與 systemd 上啟動的 service daemon。
+    \item session bus 只有在某 login session 下的 process 能互相溝通，X，
+      wayland，multiseat 下某個 session 下的 process，目前是每次 user
+      login 才會被喚起。
+  \end{itemize}
+  在 debian 下看到兩個 dbus-daemon，這就像硬體的 bus controller，PCIe
+  USB ... 控制晶片
+  \begin{verbatim}
+dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only
+dbus-daemon --session --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only
+  \end{verbatim}
+  上面有
+  \begin{description}
+    \item [application] 連上 d-bus server daemon 的 process，都是 client
+      application
+    \item [service] 有的 application 會提供特別呼叫，服務其他 application
+  \end{description}
+  d-bus 元件組成分類結構，也是如何參照的裡面資料結構的方法，在 C 中多
+  以記憶體位址，C++ 中稱為 reference，遠端 RPC 中術語也很多叫 reference
+  \begin{itemize}
+    \item address\\
+      server daemon 與 client application 連結的地方，通常為
+      tcp 或 unix domain socket，這也是跨網路通常用的 IPC 手段。
+    \item bus name\\
+      類似 url 的 org.freedesktop.DisplayManager 表示一個
+      bus 的唯一名稱，內部會對應到一個 : 開頭的 id 例如 :34.907 就像是 DNS
+      跟 ip 的 mapping。
+    \item object\\
+      表示 bus 內部某個 object 方法通常用類似 directory 的表現，例如
+      \begin{verbatim}
+/org/freedesktop/DisplayManager/myobj
+      \end{verbatim}
+    \item proxy\\
+      是一個在另一個 process 的 remote object 
+    \item interface\\
+      application 提供的 service 由眾多 interface 組成。
+    \item method\\
+      interface 下有提供很多不同 methods。
+    \item property\\
+      interface 下資料結構的一個資料，method 會操作 property
+    \item message\\
+      使用 message 來傳遞彼此需要的資訊，命令與 signal。
+  \end{itemize}
+  systemd 有一個 busctl 工具，可以得到 bus
+  \begin{verbatim}
+$ busctl list --system
+$ busctl list --user
+$ busctl status org.freedesktop.DBus
+找出 bus 下的 object
+$ busctl tree org.freedesktop.DBus
+找出 object 下提供的 眾多 interface 與相對應的 method
+$ busctl introspect org.freedesktop.DBus /org/freedesktop/DBus
+呼叫 interface method
+$ busctl call org.freedesktop.DBus /org/freedesktop/DBus \
+    org.freedesktop.DBus ListNames
+存取 property
+$ busctl get-property --verbose org.freedesktop.systemd1 /org/freedesktop/systemd1 \
+    org.freedesktop.systemd1.Manager Environment
+  \end{verbatim}
+  -{}-verbase 會用比較能了解的格式印出， -{}-json=pretty 會用比較好看的
+  json 格式列出， 而 property 的資料是有 data type 的
+  \begin{itemize}
+    \item b 表示 bool, 值是 true/false
+    \item u 表示 unsigned, 值是 32-bit unsiged 數字
+    \item s 表示 string, 一般字串
+    \item a 表示 array, as 3 hello world foobar 表示 3 個 strings: hello,
+      world 跟 foobar。
+    \item v 表示 variant, 
+    \item a\{\} 表示 dictionary, a\{sv\} 3 One s Eins Two u 2 Yes b true
+      表示 3 個 entry，第一個 key 是 One 值是 string Eins，第二個 key 是
+      Two 值是 2 第三個 key 是 Yes 值是 boolean 值，true。
+  \end{itemize}
+  在命令列如果 call method 有參數，那要把 data type 寫明白，
+  \begin{verbatim}
+$ busctl set-property org.freedesktop.systemd1 /org/freedesktop/systemd1 \
+    org.freedesktop.systemd1.Manager LogLevel s debug
+監控 dbus
+# busctl monitor
+  \end{verbatim}
+
+  freedesktop dbus 提供的 user space 工具
+  \begin{itemize}
+    \item dbus-cleanup-sockets
+    \item dbus-monitor
+    \item dbus-run-session
+    \item dbus-send
+    \item dbus-update-activation-environment
+    \item dbus-uuidgen
+  \end{itemize}
+  使用 dbus-send -{}-print-reply 來得到一個 bus 的 service
+  \begin{verbatim}
+$ dbus-send --system --print-reply --dest=org.freedesktop.DBus \
+  /org/freedesktop/DBus org.freedesktop.DBus.ListNames
+  \end{verbatim}
+
+  如果裝 gnome/gtk/gdk 的話有 gdbus 工具，裝 kde/qt 的話有qdbus 命令可以用。
+
+  \subsubsection{configuration}
+  configuration 檔是相對上述結構的名詞定義，這些是針對寫程式呼叫
+  \begin{itemize}
+    \item bus 定義在 /usr/share/dbus-1/system.d 跟 /etc/dbus-1/system.d
+      /etc/dbus-1/session.d， 是個 xml DTD 檔以 .conf 做為副檔名。
+    \item service 定義在 \${datadir}/dbus-1/services 與
+      \${datadir}/dbus-1/system-services ，以 .service 為檔名。
+    \item interface 定義在 /usr/share/dbus-1/interface
+  \end{itemize}
+  除了 bus 定義是大家都有的，接下來主要是這裡面的 application 提供的 service
+  定義， 分為 session 與 system 的 service
+  \begin{itemize}
+    \item session service\\
+      session dbus 是允許任意 service 定義與執行的，只要在
+      \${datadir}/dbus-1/services 目錄下設定檔案就可以， dbus-daemon 能夠在有
+      需要時才呼喚 service，可直接執行 ，或經由 systemctl -{}-user 得到執行程式
+      為何。
+    \item system service\\
+      但是 system 的 libdbus 內定是不准有 method 呼叫的，也不允許使用已經有的
+      bus name， application 必須要在 configuration 檔使用 policy 定義
+      security 的存取權限，然後要在 \${datadir}/dbus-1/system-services 設定相
+      對應的\ .service 檔
+  \end{itemize}
+  service 檔，裡面的 Exec 會被 D-BUS 啟動時呼叫
+  \begin{verbatim}
+[D-BUS Service]
+Name=org.freedesktop.UDisks2
+Exec=/usr/libexec/udisks2/udisksd
+User=root
+SystemdService=udisks2.service
+  \end{verbatim}
+  <policy> 定義有關 security 的設定，由於 system service 一定要有，因此在
+  system.d 目錄下都是 policy 檔，但系統可以在 system.conf 與 session.conf
+  給內定 default policy。
+  \\\\
+  d-bus 的 policy 是控制 process 是否能在 bus 上收送 message 的檢查，
+  有 policy user 設定 owner，還有 context 設定可以 \verb=send_destination=，
+  可以 \verb=receive_sender=。
+  \begin{verbatim}
+<?xml version="1.0" encoding="UTF-8"?> <!-- -*- XML -*- -->
+
+<!DOCTYPE busconfig PUBLIC
+ "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <!-- Only root can own the service -->
+  <policy user="root">
+    <allow own="org.freedesktop.UDisks2"/>
+  </policy>
+
+  <!-- Anyone can send messages to the owner of org.freedesktop.UDisks2 -->
+  <policy context="default">
+    <allow send_destination="org.freedesktop.UDisks2"/>
+  </policy>
+</busconfig>
+  \end{verbatim}
+
+  \subsubsection{org.freedesktop.PolicyKit1}
+  polkit daemon，是一個 authorization manager，當一個 user 要求執行某個程式時
+  ，會決定資源的存取與否，例如一個人把 usb drive 放進去， 那這個 user 不應該
+  還要變成 root 才能 mount 這個 usb 裡的檔案系統，polkit 必須做這個裁決把裁決
+  要求與結果跟其他 process 交流。
+  \\\\
+  polkit 的裁決檢查也需要 policy 檔定義，不過跟 D-BUS 的 policy 是兩碼子事，
+  polkit 是比傳統 user,group,other 檔案權限，或 su/sudo 設定還要更細的分類設定
+  ， 而 D-BUS 的 policy 是指這個 bus 對其他 process 是否有權力收送 message 的檢
+  查。
+  \\\\
+  polkit 不見得一定要是 D-BUS 的使用者來跟別的 process 互相溝通這個檢查事宜，
+  但目前的確 GUI 的 D-BUS 應用軟體 process 使用的多， 所以 polkitd 提供一個
+  system bus 叫 org.freedesktop.PolicyKit1，裡面有提供 D-BUS 服務與 API，其
+  他程式 process 只要呼叫就能請求 polkit 做裁決動作， 這會在資訊安全章節更
+  細部討論。
+
+\section{核心零件}
+OS 理論會與核心零件有很多的互動，整個系統設計也很多是配合 OS 管理理論，尤其
+在記憶體使用與多工的 scheduler/process 管理理論。
+\begin{itemize}
+  \item virtual memory\\
+    作業系統理論中，對於多工的 process 控管由 scheduler 排程，每到有執行權力
+    時間時，才真的把目前執行的程式載入到真記憶體中，每個 process 在跑的時候
+    都以為自己擁有從 0 開始起始的記憶體大小，此為 virtual memory addressing
+    (虛擬記憶體)，這在程式編譯，process 管理等有統一的好處，
+    \\\\
+    X86 64 位元的 CPU 現在有 48 或 56 bits virtual address，phsyical 有36
+    , 40 bits 等不同轉換能力。雖然只有 48, 56 bits 的定址能力，但 C 編譯時的
+    pointer 依然是用 64 bits，目前如果是虛擬定址 48 bits 的 CPU，用
+    0x00000000'00000000 \~{} 0x00007FFF'FFFFFFFF (6bytes內) 在 user space，
+    0xffff8000'00000000 \~{} 0xffffffff'ffffffff (6bytes內) 在 kernel space，
+    各一半 128TB。也就是如果是 user space 前面 2bytes 自動補 0，kernel space
+    補 1。Linux kernel 文件有更詳細的
+    \href{https://www.kernel.org/doc/html/latest/arch/x86/x86_64/mm.html}
+    {位址使用說明}。
+    \\\\
+    virutal memory 跟 physical memory 的轉換， OS 會維持一個 page table，但這
+    樣的轉換是非常繁忙的，需要 CPU 的幫忙達到更快效率，有這種 page table
+    尋找維護的電路為 MMU (memory management unit)，核心為
+    translation lookaside buffer (TLB, 類似 page table 的 cache)，轉換單位以
+    page 來表示， 最基本 的 page 以往為 4k bytes，但現代 CPU 多提供多種
+    page 大小，有可能 2M 或 1G。
+  \item 多工平行處理與 thread\\
+    CPU 執行時很像人類的行為，也是切割成很多執行單位。例如出貨，動到會計
+    出納倉儲不同單位。為了能做到盡可能的平行處理，也就是在出貨時，不可能
+    只出一張單子，然後所有的會計出納倉儲等部門一直等待這張結束才繼續下一
+    張，而是可能性的平行處理一個接一個的要求，稱為 pipeline。基本的五個執行
+    單位為
+    \begin{itemize}
+      \item IF instruction fetch
+      \item ID instruction decode
+      \item EXE execution
+      \item MEM memory access
+      \item WB write back cache
+    \end{itemize}
+    \begin{center}
+      \includegraphics{images/cpu_pipeline.png}
+    \end{center}
+    硬體的執行 thread 跟 software 的 thread 是兩回事，CPU 執行 thread 是說在
+    原本在 pipeline 中，每個執行單位所需資源都必須是獨立的，但有些 IF, ID
+    的動作並不見得需要資源，所以 Intel 在實作中 Instruction fetch, decode 的執
+    行單元數量多一倍，然後 execution 需要的像 TLB, cache 等電路資源就兩個共享。
+    此為 hyperthreading。
+    \\\\
+    software 的 thread 比 hardware 的 pipeline thread 單位要大且時間要長多了
+    ，以 pthread 來說，一個 C function 就是一個 thread 執行。
+    \begin{verbatim}
+  void func1()
+  {
+    ...
+  }
+
+  void func2()
+  {
+    ...
+  }
+
+  pthread_create(&tid, &attr, func1, argv);
+  pthread_create(&tid, &attr, func2, argv);
+    \end{verbatim}
+    所以同樣都說是 平行處理 thread，但 CPU 的跟 software 的是兩碼子事。
+    觀念相同但實際卻不同。
+  \item cache\\
+    因為系統傳輸的速度根據傳輸介質不同的，CPU 內最快，慢慢一層層出
+    去，就像不可能從家裡到旅館都坐飛機，成本使用率等考量，cache 是用來儲存之
+    前有的相同資料在高速的記憶體設備，等下次需要用時，就不用去更遠的記憶體拿
+    ，或甚至到更慢的硬碟拿。大概 CPU -> Level 1 -> Level 2 -> Level 3 ->
+    RAM -> ROM -> HDD 這樣的層次，硬體有邏輯電路可以知道要的指令或資料在
+    cache 中，OS 中的管理也有自挖一塊記憶體的 cache 管理，尤其是硬碟龐大資料
+    的 hit 中，所以其實效率要好，記憶體買多一點而不是 CPU 買快一點。
+\end{itemize}
+基本資訊與工具有
+\begin{itemize}
+  \item cat /proc/cpuinfo
+  \item cat /proc/meminfo
+  \item cat /proc/slabinfo
+  \item top 一般的process使用狀況報告。
+  \item free 記憶體使用狀況。
+  \item ulimit 目前個人這個shell下的使用極限報告與設定，這跟系統無關。
+    bash 下用 ulimit -a 看出所有的個人設定。
+  \item slabtop 顯示kernel 的 slab cache 使用狀況。
+  \item vmstat 顯示kernel的virtual memory一些資料，跟top, slabtop
+    有很多重複。vmstat -d 看disk 用量，vmstat -m 等於 slabtop.
+  \item sysctl 顯示與控制kernel的目前設定，主要是/proc/sys下的設定。
+  \item ipcs/ipcrm/ipcmk
+    系統內SVR4 IPC 的管理，kernel內部提供user space的資源有可能被笨user space
+    程式耗盡，ipcs 可以看出目前的 shared memory/semaphore/message queue使用量。
+\end{itemize}
+
+  \subsection{CPU}
+  基本的 lscpu 把 /proc/cpuinfo 與 /sys 下的 cpu 資訊統整比較好看的格式，
+  新版 kernel 6.12.12 在 debian, i7-2600 呈現
+  \begin{verbatim}
+# lscpu
+Architecture:             x86_64
+  CPU op-mode(s):         32-bit, 64-bit
+  Address sizes:          36 bits physical, 48 bits virtual
+  Byte Order:             Little Endian
+CPU(s):                   8
+  On-line CPU(s) list:    0-7
+Vendor ID:                GenuineIntel
+  Model name:             Intel(R) Core(TM) i7-2600 CPU @ 3.40GHz
+    CPU family:           6
+    Model:                42
+    Thread(s) per core:   2
+    Core(s) per socket:   4
+    Socket(s):            1
+    Stepping:             7
+    CPU(s) scaling MHz:   42%
+    CPU max MHz:          3800.0000
+    CPU min MHz:          1600.0000
+    BogoMIPS:             6784.49
+    Flags:                fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge m
+                          ca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 h
+                          t tm pbe syscall nx rdtscp lm constant_tsc arch_perfmo
+                          n pebs bts rep_good nopl xtopology nonstop_tsc cpuid a
+                          perfmperf pni pclmulqdq dtes64 monitor ds_cpl vmx smx
+                          est tm2 ssse3 cx16 xtpr pdcm pcid sse4_1 sse4_2 x2apic
+                           popcnt tsc_deadline_timer aes xsave avx lahf_lm epb p
+                          ti ssbd ibrs ibpb stibp tpr_shadow flexpriority ept vp
+                          id xsaveopt dtherm ida arat pln pts vnmi md_clear flus
+                          h_l1d
+Virtualization features:
+  Virtualization:         VT-x
+Caches (sum of all):
+  L1d:                    128 KiB (4 instances)
+  L1i:                    128 KiB (4 instances)
+  L2:                     1 MiB (4 instances)
+  L3:                     8 MiB (1 instance)
+NUMA:
+  NUMA node(s):           1
+  NUMA node0 CPU(s):      0-7
+Vulnerabilities:
+  Gather data sampling:   Not affected
+  Itlb multihit:          KVM: Mitigation: Split huge pages
+  L1tf:                   Mitigation; PTE Inversion; VMX conditional cache flush
+                          es, SMT vulnerable
+  Mds:                    Mitigation; Clear CPU buffers; SMT vulnerable
+  Meltdown:               Mitigation; PTI
+  Mmio stale data:        Unknown: No mitigations
+  Reg file data sampling: Not affected
+  Retbleed:               Not affected
+  Spec rstack overflow:   Not affected
+  Spec store bypass:      Mitigation; Speculative Store Bypass disabled via prct
+                          l
+  Spectre v1:             Mitigation; usercopy/swapgs barriers and __user pointe
+                          r sanitization
+  Spectre v2:             Mitigation; Retpolines; IBPB conditional; IBRS_FW; STI
+                          BP conditional; RSB filling; PBRSB-eIBRS Not affected;
+                           BHI Not affected
+  Srbds:                  Not affected
+  Tsx async abort:        Not affected
+  \end{verbatim}
+  之前兩顆 Xeon E5-2630 在 4.17 kernel, redhat 平台上
+  \begin{verbatim}
+# lscpu
+Architecture:          x86_64
+CPU op-mode(s):        32-bit, 64-bit
+Byte Order:            Little Endian
+CPU(s):                32
+On-line CPU(s) list:   0-31
+Thread(s) per core:    2
+Core(s) per socket:    8
+Socket(s):             2
+NUMA node(s):          2
+Vendor ID:             GenuineIntel
+CPU family:            6
+Model:                 63
+Model name:            Intel(R) Xeon(R) CPU E5-2630 v3 @ 2.40GHz
+Stepping:              2
+CPU MHz:               2804.531
+BogoMIPS:              4793.52
+Virtualization:        VT-x
+L1d cache:             32K
+L1i cache:             32K
+L2 cache:              256K
+L3 cache:              20480K
+NUMA node0 CPU(s):     0-7,16-23
+NUMA node1 CPU(s):     8-15,24-31
+  \end{verbatim}
+  其中其實很多會跟記憶體管理與 kernel 記憶體互動關係比較多，process 多屬於
+  OS 的 scheduler 相關設定
+  \begin{itemize}
+    \item online/offline: CPU 是可以設定某個 CPU thread 不工作的。
+    \item NUMA node: multiprocessor, 傳統存取 memory 時，並沒有區分彼此的使
+      用權，稱為 UMA (Uniform memory access) ，不過新 SMP 把 CPU 的系統記憶
+      體更多的分類成 zone (或者叫node) 的記憶體管理，是可以 allocated 給特
+      定的 CPU 為 CPU local memory。存取上會比遠端 CPU 來存取更快，稱為
+      NUMA (non uniform memory access)。
+      \\\\
+      有兩個 socket, 就有 2 個 numa node，但這不一定的，主要還是 cpu memory
+      bus 怎麼設計。
+    \item cache: Intel 有 3 層靠近 CPU 的 cache，L1 有 instruction 與 data 分
+      開， L1 instruction cache 用來減少去慢速 RAM fetch 的時間。
+    \item BogoMIPS: MIPS 表示 million instruction per second，Bogo 表示假的，
+      是 kernel booting 時對 CPU 時脈偵測，將來調整 kernel 內部時間 system
+      clock 的校準用的，就是故意跑一個迴圈，看到底怎麼樣的時間用在指令上，
+      這就是 busy looping 或 busy wait。
+      這不是用來做不同 CPU 速度的比較的，這是 kernel 對於系統時間的微細測量
+      ，所有的工程測量都是多次 sampling，平均，做基準，再來做為其他功能使用
+      ，BogoMIPS 也是提供 micro second usleep() 時間 delay 的底層實做。
+    \item socket, core, threads: 就是系統內，有幾顆 CPU socket，每顆裡面有幾個
+      CPU 核心，core 是否有 hyperthread。
+    \item family, model, stepping: 這是 CPU 特有的出廠分類，但給的是一個數字
+      ，有相同架構與製造技術的為 family，下面再分 model, 最後製造不同時期
+      的版本為 stepping，所以這只是 CPU 出廠資訊。
+    \item Vulnerabilities: 是這顆 CPU 有沒有資安的問題。
+  \end{itemize}
+  本來 CPU 內的 thread 好好的，整顆 core 都一樣就好了，不是單一 thread，就是
+  兩個 thread, 可是 Intel 在製造技術省電技術上就又創造出一顆 socket 內有可能
+  有單一 thread 的 e-core, 與兩個 thread 的 p-core。
+  \begin{verbatim}
+# lscpu --all --extended
+CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE    MAXMHZ   MINMHZ
+  0    0      0    0 0:0:0:0          yes 6700.0000 800.0000
+  1    0      0    0 0:0:0:0          yes 6700.0000 800.0000
+  2    0      0    1 1:1:1:0          yes 6700.0000 800.0000
+  3    0      0    1 1:1:1:0          yes 6700.0000 800.0000
+  4    0      0    2 2:2:2:0          yes 6500.0000 800.0000
+  5    0      0    2 2:2:2:0          yes 6500.0000 800.0000
+  6    0      0    3 3:3:3:0          yes 6500.0000 800.0000
+  7    0      0    3 3:3:3:0          yes 6500.0000 800.0000
+  8    0      0    4 4:4:4:0          yes 6500.0000 800.0000
+  9    0      0    4 4:4:4:0          yes 6500.0000 800.0000
+ 10    0      0    5 5:5:5:0          yes 6500.0000 800.0000
+ 11    0      0    5 5:5:5:0          yes 6500.0000 800.0000
+ 12    0      0    6 6:6:6:0          yes 6500.0000 800.0000
+ 13    0      0    6 6:6:6:0          yes 6500.0000 800.0000
+ 14    0      0    7 7:7:7:0          yes 6500.0000 800.0000
+ 15    0      0    7 7:7:7:0          yes 6500.0000 800.0000
+ 16    0      0    8 8:8:8:0          yes 3900.0000 800.0000
+ 17    0      0    9 9:9:8:0          yes 3900.0000 800.0000
+ 18    0      0   10 10:10:8:0        yes 3900.0000 800.0000
+ 19    0      0   11 11:11:8:0        yes 3900.0000 800.0000
+ 20    0      0   12 12:12:9:0        yes 3900.0000 800.0000
+ 21    0      0   13 13:13:9:0        yes 3900.0000 800.0000
+ 22    0      0   14 14:14:9:0        yes 3900.0000 800.0000
+ 23    0      0   15 15:15:9:0        yes 3900.0000 800.0000
+  \end{verbatim}
+
+  \subsubsection{CPU online/offline}
+  chcpu 可以把 cpu online/offline
+  \begin{verbatim}
+$ cat /sys/devices/system/cpu/online
+0-7
+# chcpu --disable 2
+# chcpu --enable 2
+  \end{verbatim}
+
+  \subsubsection{setarch 模擬器}
+  如果有 32 位元的程式想跑在 64 位元的 CPU/OS 上，可以用 setarch，會讓程式
+  以為跑在 32 位元上
+  \begin{verbatim}
+# setarch --list
+# setarch i386 mypgr
+# setarch i386 bash
+# uname -m
+  \end{verbatim}
+  主要用來測試，還有某些工作僅需要 uname -m 的回應值而已，不是真的需要那個
+  CPU 架構的 binary，例如 rpmbuild
+  \begin{verbatim}
+# setarch ppc32 --32bit rpmbuild --target=ppc --rebuild foo.src.rpm
+  \end{verbatim}
+
+  \subsubsection{CPU affinity/pinning}\label{subsubsec:cpu-pinning}
+  除了I/O 瓶頸，現在 CPU 裏面有很多 cores，我們可以指定某個 process 專門負責
+  某個 process，這主要是有些運算非常耗時間，例如壓縮解壓縮，如果運算量太大
+  則所有 CPU 都被他佔滿，抽不出身去做其他工作，使用者就會感覺怎麼電腦鈍鈍的
+  ，有些厚重的工作，可以指定一兩顆 CPU core 在 background 執行。
+  \\\\
+  把某個 process 指定到特別的 cpu 上跑是 process affinity, 也叫 cpu pinning。
+  Linux 提供 sched\verb=_=setaffinity() system call 給程式師使用。所有的
+  affinity 都是靠這完成。
+  \\\\
+  nice 只是可以使自己在 schedule 的優先權變低，這其實不是 affinity，一旦佔據
+  整個工作，可能 8 個 cores 都被佔滿。 taskset 是最簡單的 user affinity 命令
+  \begin{verbatim}
+# taskset -c 1,5 dd if=/dev/urandom | bzip2 -9 > /dev/null
+  \end{verbatim}
+  這樣會把 bzip2 -9 的 loading 全放到cpu 1 與 cpu 5。
+  \\\\
+  isolcpus 是必須在 boot time 時就告訴 kernel, 哪些 CPUs 不參加 scheduler，這
+  些不參加 scheduler 的 cpu，系統的 process 將不會跑在這些上面，但仍然是
+  online 的，也是 present 的， /sys/devices/system/cpu 下面有各 cpu 的
+  online, offline 狀態， isolated 裏面的值就是 isolcpus 設定的，所以 boot
+  後是無法改變的。必須在 grub.conf 裡面一開始開機時就要設定 isolcpus 這個
+  kernel 參數，例如設定 cpu 2 到 5 還有 cpu 10 不使用
+  \begin{verbatim}
+isolcpus=2-5,10
+  \end{verbatim}
+  在後續 Linux cgroup 可以設定特定資源給某個 control group，也是用在虛擬機器
+  container 的方法，等到後續 cgroup 才來說明。
+
+  \subsection{scheduler 與 process}
+  Linux 實做不像古老 OS 理論分 process/thread，反正就是一個被排程的單位物件，
+  Solaris 有特別分 process 與 thread，但 Linux 就是大 thread，只是理論上也叫
+  process。
+  \\\\
+  process 是由 OS 內的 scheduler 負責排隊輪流分配時間跑在 CPU 上的，所以可以
+  強制的設定 scheduler 與 process 的輪調。在 Linux 中，kernel 有所謂
+  interrupt context 與 process context 的執行分別，process context 的執行時空
+  才能是在 scheduler 安排執行，且可以被中斷，被排進睡覺的 queue 不再參與執行。
+  \\\\
+  Linux 的 scheduler 是有抽象化，可以有多個不同模組，排序的優先權邏輯不同，此
+  稱為 policy
+  \begin{itemize}
+    \item SCHED\verb=_=OTHER 或 SCHED\verb=_=NORMAL 內定稱為 completely fair
+      scheduler (CFS)， 由於 Linux 的 process 可以被其他 process 打斷，所以
+      權衡被打斷與 process 優先權的動態計算後，每個人分到公平的時間，每個
+      process 排進 queue 是根據 red-black-tree 的演算法。
+    \item SCHED\verb=_=FIFO 先進先服務，直到 process 結束，去睡覺，或被打斷。
+    \item SCHED\verb=_=RR 跟 FIFO 一樣但是 round robin 所有 process 繞圈圈，
+      每個 process 都會分到一個固定時間，如果時間到，就會重排到後面再來一次。
+    \item FIFO 與 RR 都是 realtime policy 會比 OTHER 有優先執行權。
+    \item 同屬 OTHER 的 process 使用 nice 值 -20 \~{} 19 (lowest) 排序，
+      內定是 0。
+    \item 同在 FIFO 內的 process 使用 priority 值 1 \~{} 99 (highest) 排序。
+    \item RR 也是 1 \~{} 99，RR 與 FIFO 兩者沒有分別哪個比較有優先權，都是
+      realtime，由 process 的 priority 值決定。
+  \end{itemize}
+  也就是說如果把一個無窮迴圈的 daemon 設成 FIFO/RR 且有高優先權，
+  那可能最後所有 CPU 資源全部被這個 daemon 吃光。
+
+  \subsubsection{nice}
+  nice 是自己在 NORMAL 或 OTHER scheduler policy 的優先權。這不是 affinity，
+  affinity 是指定 process 在特別的 processor 上跑。-20 (最高順序) 到 19
+  (最低順位)，初始內定是 0。
+  \begin{verbatim}
+# nice -n 9 ls
+# renice +10 21345
+  \end{verbatim}
+
+  \subsubsection{chrt}
+  可以用 chrt 檢查 process 的 policy 為何
+  \begin{verbatim}
+$ chrt -p 41071
+pid 41071's current scheduling policy: SCHED_OTHER
+pid 41071's current scheduling priority: 0
+pid 41071's current runtime parameter: 2800000
+  \end{verbatim}
+  用 -f -r -o 來新設 process 的 policy，例如設 process 41071 的 priority 50
+  \begin{verbatim}
+#  chrt -f -p 50 41071
+  \end{verbatim}
+  其中 process/thread 特別的是
+  \begin{itemize}
+    \item kernel thread 是 kernel 執行的 process context 單位，在 ps 中會用中
+      括號 \verb=[ ]= 表示。
+    \item 寫程式時用 fork() 來生出新 process，爸爸 process id 自動為 parent
+      process id, ppid，然後爸爸通常會停在那邊等待，fork 出來的 process 接著
+      用 exec() 執行新程式。但是 shell 的 exec 命令則原本的 shell 不會等待，
+      所以新 process 幾乎都是孤兒 process，PPID 會變成 1。
+    \item zombie process 所有的 process 都是需要 OS 管控的，當 process 結束
+      時，需要回報原本生出 process 的爸爸 process，爸爸如果一直沒去收 child
+      process 回報，那 child 是在 zombie process 的狀態。
+    \item orphan process 而如果爸爸 process 先一步離開，使得 child process
+      找不到 parent process，則此時為 orphan process，這時 parent 會自動變成
+      init process 1。
+    \item shell job control 是 shell 提供 terminal 使用者有能力啟動，暫停，
+      停止，繼續一個或一群經由 shell pipeline (cmd1|cmd2| ...) 連結的 process
+      ，這樣的 process 稱為 job， shell 有能力控制多個 job 為 forground,
+      background 執行，暫停，繼續，切換等等，每個 job 用 \%1, \%2 ... 編號，
+      \%\% 表示目前 job。
+      \\\\
+      使用 \verb=&= background 執行，會出現 job number 與 pipleline 的最後一個
+      process 的 process id， 如果一個 process 在前景 ，用 Ctrl-Z 變成背景執行
+      ， 用 fg 與 bg 命令切換 job，早期的個人電腦如 DOS 6.x 以前是沒有背景前景
+      job control 的
+      \begin{verbatim}
+$ tail -f install.txt &
+[1] 68364
+$ tail -f Makefile &
+[2] 68484
+$ fg %2
+^C
+$ kill %1
+      \end{verbatim}
+    \item process group 與 session 為 BSD 提出做為 shell 控制 terminal 與
+      job control 的機制，一個 process group 有一個 process lead，然後這個
+      process id 通常就是 process group id，一群 process 可以指定給這個 group
+      將來送 signal 給 group 時，所有成員都會收到。當一個 process 用 exec()
+      呼叫後，新的 process 自動隸屬於原本的 process group。
+      \\\\
+      而 session 是一群 process group 組成，也會有個 session lead，process 一
+      旦在一個 session 除非脫離這個 session，就無法再成為其他 session 成員，
+      無法轉換 session。
+      \\\\
+      process session 是用來作 terminal login session，當 login 一個 terminal
+      ，負責控制 terminal 的 process 是 session lead，但這樣的 session 觀念在
+      GUI X 使用中就沒有了，取而代之是 X session。
+      \\\\
+      用 setsid() 建立 session 與一個 process group，呼叫 setsid() 的 process
+      自動變成 session lead 與 pg lead，POSIX 禁止改變 session lead 的 pgid，
+      setpgid() 可以在同一 session 內建立一個新 process group 或者加入一個
+      已經存在的 pgid。如果有個 process group lead 死掉了，但其他成員還在，
+      POSIX 禁止一個 process 變成該process group lead。
+  \end{itemize}
+
+  \subsubsection{ps}
+  ps 是最基本的 process 資訊檢測，他的 option 選項有 - 與沒有 - 是有差別的
+  \begin{verbatim}
+$ ps a
+$ ps -a
+  \end{verbatim}
+  是不一樣的，主要是過去不同 unix 的 ps 選項相容，
+  \begin{itemize}
+    \item UNIX 有 dash -， command 只會顯示 command name。
+    \item BSD 沒有 dash，資訊欄會有一個 STAT 欄位，而且 command 會帶有 args。
+  \end{itemize}
+  常用的有
+  \begin{itemize}
+    \item a 列出所有 user 所有 process
+    \item -a 除了 session leader 跟沒有 terminal 的所有 process
+    \item e 所有 process
+    \item -e -A 所有 process
+    \item f 用 ascii hierarchy tree (forest) 方式呈現
+    \item -f full format
+    \item -j job control 的 ppid, pgid, sid。
+    \item x BSD style 的有 tty
+    \item p -p -q 都是找 pid
+    \item u 看 effective user ID (euid) 者的 process
+    \item -u 跟 u 一樣
+    \item t T 在目前 terminal 下的所有 process
+    \item -C 只列出 command 名字的 process，這常常用來搜尋某命令的 process
+  \end{itemize}
+  另外 -o 或 o 是 output 的 format，可以選擇自己想要的欄位就好，這在寫 shell
+  script 時，很有用的過濾方法，例如以下表示所有 process 中的 pid 與 command
+  字串，最後 = 表示不要印出 title。
+  \begin{verbatim}
+$ ps -eo pid=,comm=
+  \end{verbatim}
+  常用例子，去看所有 process
+  \begin{verbatim}
+UNIX
+$ ps -e
+$ ps -ef
+$ ps -eF
+$ ps -ely
+BSD
+$ ps ax
+$ ps axu
+  \end{verbatim}
+  好看的 process tree
+  \begin{verbatim}
+$ ps -ejH
+$ ps axjf
+  \end{verbatim}
+  更詳細的 thread information
+  \begin{verbatim}
+$ ps -eLf
+$ ps axms
+  \end{verbatim}
+  關於 security info
+  \begin{verbatim}
+$ ps -eo euser,ruser,suser,fuser,f,comm,label
+$ ps axZ
+$ ps -eM
+  \end{verbatim}
+  看 root 的 process
+  \begin{verbatim}
+$ ps -U root -u root u
+  \end{verbatim}
+  使用 o 的可能
+  \begin{verbatim}
+$ ps -eo args,pid,tid,class,rtprio,ni,pri,psr,pcpu,stat,wchan:14,comm
+$ ps axo stat,euid,ruid,tty,tpgid,sess,pgrp,ppid,pid,pcpu,comm
+  \end{verbatim}
+  來看 psr 這個欄位表示process是跑在哪個CPU上。
+  \begin{verbatim}
+# ps -eo pid,psr
+  \end{verbatim}
+  列出 syslogd 的 process
+  \begin{verbatim}
+$ ps -C syslogd -o pid=
+  \end{verbatim}
+  印出 pid 是 42 的命令名稱
+  \begin{verbatim}
+$ ps -q 42 -o comm=,args=
+  \end{verbatim}
+  找出 pid 是 42 的 thread id
+  \begin{verbatim}
+$ ps -T -p 42
+  \end{verbatim}
+  找出 pgid 是 1036 與 69484 的 process，用 - 找 pgid， 用 + 是找 session id。
+  \begin{verbatim}
+$ ps -fj -1036 -69484
+  \end{verbatim}
+  同樣用 kill 如果用 - 也是找 pgid。
+  \\\\
+  所有 process 也能在 /proc/\emph{<pid>} 下面找到資訊
+  \begin{verbatim}
+$ cat /proc/4055/status
+Name:	sleep
+Umask:	0002
+State:	S (sleeping)
+Tgid:	4055
+Ngid:	0
+Pid:	4055
+PPid:	3595
+TracerPid:	0
+Uid:	1000	1000	1000	1000
+Gid:	1000	1000	1000	1000
+FDSize:	256
+Groups:	24 25 29 30 44 46 100 106 1000
+NStgid:	4055
+NSpid:	4055
+NSpgid:	4055
+NSsid:	3595
+.....
+  \end{verbatim}
+
+  \subsubsection{top}
+  top 命令輸出如下
+  \begin{verbatim}
+top - 16:28:08 up 10:36,  1 user,  load average: 0.10, 0.07, 0.09
+Tasks: 255 total,   1 running, 254 sleeping,   0 stopped,   0 zombie
+%Cpu(s):  1.1 us,  0.3 sy,  0.0 ni, 98.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
+MiB Mem :  15938.4 total,  12505.6 free,   1698.2 used,   2078.8 buff/cache
+MiB Swap:  15258.0 total,  15258.0 free,      0.0 used.  14240.2 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    881 root      20   0 1488248 164960 126680 S   6.1   1.0  15:48.39 Xorg
+   1396 cyril     20   0  657776  71512  54856 S   5.3   0.4   0:56.94 xfce4-terminal
+  22101 cyril     20   0   10476   6040   3864 R   0.9   0.0   0:01.55 top
+    825 avahi     20   0    5964   3616   3360 S   0.4   0.0   5:25.63 avahi-daemon
+   1200 cyril     20   0 1239760 108860  88300 S   0.4   0.7   7:06.00 xfwm4
+  18935 cyril     20   0   32.7g 198276 120172 S   0.4   1.2  10:48.93 chromium
+      1 root      20   0   23752  14516  10964 S   0.0   0.1   0:00.95 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.05 kthreadd
+      3 root      20   0       0      0      0 S   0.0   0.0   0:00.00 pool_workqueue_release
+      4 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker/R-kvfree_rcu_reclaim
+      5 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker/R-rcu_gp
+      6 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker/R-sync_wq
+      7 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker/R-slub_flushwq
+      8 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker/R-netns
+     13 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 kworker/R-mm_percpu_wq
+     14 root      20   0       0      0      0 I   0.0   0.0   0:00.00 rcu_tasks_kthread
+     ....
+  \end{verbatim}
+  NI 就是 nice 值。
+  \\\\
+  一些簡單命令
+  \begin{itemize}
+    \item 1 詳細 cpu 資訊
+    \item 2 詳細 numa node 資訊
+  \end{itemize}
+
+  \subsubsection{IPC}
+  Inter-Process Communication (IPC) 是兩個以上 process 溝通的機制，現代 Linux
+  用很多 D-BUS， 但 D-BUS 是 high level 更方便的傳遞 message，呼叫對方提供的
+  服務，他是建立在傳統 UNIX 多種 IPC 方法上，無論怎樣都必須是 process 共同都
+  能看到的空間，例如檔案系統裡的檔案， kernel space 裡面的記憶體的存取等等，
+  而這些東西由於是全域的，控管不好也是會爆掉系統的。
+  \\\\
+  傳統 low level 的 IPC 有
+  \begin{description}
+    \item [pipe] 兩者有關的 parent/child process 的本機溝通，例如 shell 命令
+      用的 | ，會把上個 process 的 standard output 變成下個 process 的
+      standard input。
+    \item [fifo] 也叫 name pipe，必須建立一個 fifo 檔案，兩個本機不相干的
+      process 能透過這個 fifo 檔溝通。
+      \begin{verbatim}
+$ mkfifo haha
+$ ls -l haha
+prw-rw-r-- 1 develop develop 0 Nov  7 19:11 haha
+      \end{verbatim}
+    \item [signal]
+      使用 kill() 呼叫把某訊號送給另一個 process，或某群 process 的 process
+      group。 即使當初寫程式時，沒有把某特定的 signal 處理寫成函數呼叫
+      callback， 每個 process 在 kernel 中都有個內定的 signal 處理 callback
+      函數，但也可以 ignore 不理會這個處理。內定的處理動作有
+      \begin{description}
+        \item Term 這是熟悉的砍掉 process。
+        \item Core 不只砍掉，還把 process 的記憶體給 dump 出成一個 core 檔。
+        \item Ign 不理會。
+        \item Stop 暫時停止。
+        \item Cont 繼續暫時停止的 process。
+      \end{description}
+      所有 signal
+      \begin{verbatim}
+$ kill -l
+ 1) SIGHUP	 2) SIGINT	 3) SIGQUIT	 4) SIGILL	 5) SIGTRAP
+ 6) SIGABRT	 7) SIGBUS	 8) SIGFPE	 9) SIGKILL	10) SIGUSR1
+11) SIGSEGV	12) SIGUSR2	13) SIGPIPE	14) SIGALRM	15) SIGTERM
+16) SIGSTKFLT	17) SIGCHLD	18) SIGCONT	19) SIGSTOP	20) SIGTSTP
+21) SIGTTIN	22) SIGTTOU	23) SIGURG	24) SIGXCPU	25) SIGXFSZ
+26) SIGVTALRM	27) SIGPROF	28) SIGWINCH	29) SIGIO	30) SIGPWR
+31) SIGSYS	34) SIGRTMIN	35) SIGRTMIN+1	36) SIGRTMIN+2	37) SIGRTMIN+3
+38) SIGRTMIN+4	39) SIGRTMIN+5	40) SIGRTMIN+6	41) SIGRTMIN+7	42) SIGRTMIN+8
+43) SIGRTMIN+9	44) SIGRTMIN+10	45) SIGRTMIN+11	46) SIGRTMIN+12	47) SIGRTMIN+13
+48) SIGRTMIN+14	49) SIGRTMIN+15	50) SIGRTMAX-14	51) SIGRTMAX-13	52) SIGRTMAX-12
+53) SIGRTMAX-11	54) SIGRTMAX-10	55) SIGRTMAX-9	56) SIGRTMAX-8	57) SIGRTMAX-7
+58) SIGRTMAX-6	59) SIGRTMAX-5	60) SIGRTMAX-4	61) SIGRTMAX-3	62) SIGRTMAX-2
+63) SIGRTMAX-1	64) SIGRTMAX
+      \end{verbatim}
+      其中熟悉且重要的
+      \begin{itemize}
+        \item TERM 結束 terminate 一個 process，內定動作是 Term。
+        \item HUP 控制 terminal 被掛斷了，控制 terminal 的 process，通常就是
+          shell 會收到這個 signal。此時通常會把所有 progress group 下的 process
+          都一併結束，內定動作 Term。
+        \item CHLD/CLD 當小孩 process 死掉， parent process 會得到這個 signal，
+          但內定動作是 Ign。
+        \item STOP/CONT 可以暫時停止與繼續 process，內定動作分別就是 Stop/Cont。
+        \item INT interrupt 中斷鍵盤，內定動作是 Term。
+        \item SEGV 不合法的 memory 區域存取，內定動作 Core。
+        \item KILL 砍死 process 內定動作 Term。
+        \item ILL illegal instruction 執行，內定動作 Core。
+      \end{itemize}
+      但自己程式是可以換掉某些 signal 的處理的，但有些是換不掉的， 其中有兩個
+      signal，9 號 KILL 與 19 號 STOP 是一般程式無法捕捉，無法替換掉的，
+      uncatchable, unblockable 與 unignorable，所以常 kill -9 表示強制砍掉這
+      個 process。
+      \\\\ 
+      使用 sleep 來玩弄
+      \begin{verbatim}
+$ sleep 3600 &
+[1] 4055
+$ kill -STOP 4055
+$ ps -aef | grep sleep
+cyril       4055    3595  0 05:46 pts/2    00:00:00 sleep 3600
+cyril       4066    3595  0 05:47 pts/2    00:00:00 grep sleep
+$ kill -CONT 4055
+$ kill -9 4055
+      \end{verbatim}
+
+      使用 /proc/\emph{<pid>}/status 來看 signal 的處理狀況，例如看目前自己
+      shell 這個  process
+
+      \begin{verbatim}
+$ cat /proc/$$/status
+....
+Threads:	1
+SigQ:	1/63353
+SigPnd:	0000000000000000
+ShdPnd:	0000000000000000
+SigBlk:	0000000000010000
+SigIgn:	0000000000384004
+SigCgt:	000000004b813efb
+CapInh:	0000000800000000
+CapPrm:	0000000000000000
+....
+      \end{verbatim}
+      SigPnd 表示 pending 未處理的 signal，SigBlk 表示被 block, SigIgn 表示
+      被忽略的, SigCgt 表示被捕捉到的 signal 有多少。
+      \\\\
+      shell 多半有些共同的按鍵送 signal 給 foreground 跑的 process，例如
+      CTRL-C 送 INT，CTRL-Z 送 STOP。
+
+    \item [socket]
+      用 BSD socket 程式，讓兩個 process 透過網路溝通，在呼叫的 socket() 裡面
+      有兩種不同的參數設定
+      \begin{itemize}
+        \item unix domain socket，只能在同台機器內溝通，這通常會有一個檔案是
+          unix domain socket 檔，兩個 process 靠同一個檔溝通，但跟 fifo 差別
+          是一個 fifo 檔只能單向的傳遞特定幾 byte 為單位的資料流，而一個
+          socket 檔是可以一個 process 做為 server 的多對一雙向傳輸，且傳輸單位
+          為 datagram，也就是包含 header, 資料的一個大單位。兩者使用 API 也不
+          同 ，fifo 使用傳統 open()/read()/write()，socket 使用 BSD
+          socket()/bind() send()/recv()，可以用 sendmsg() 把自身的一個 file
+          descriptor 傳過去給另一個 process，kernel 會自動 dup 一個 fd 出來給
+          對方使用。有些方法找到目前系統上的 unix domain socket
+          \begin{verbatim}
+$ cat /proc/net/unix
+$ ss -x
+$ netstat --unix -l
+$ lsof -U
+$ ls -l /run/dbus/system_bus_socket
+srw-rw-rw- 1 root root 0 Nov  7 09:32 /run/dbus/system_bus_socket
+          \end{verbatim}
+          其中 ss 是取代 netstat 的新網路命令，兩者都很多人用。
+        \item inet socket，這就是熟悉的網路程式，TCP/UDP/IP 程式，能跨不同機器
+          process 以 client/server 雙向互相溝通。
+      \end{itemize}
+    \item [SVR4 IPC]
+      這都是利用 API 呼叫，在 kernel 內部建立一塊記憶體讓兩個 process 溝通，
+      通常在意的都是 SVR4 IPC 的使用量
+      \begin{itemize}
+        \item shared memory, shm 單純的一塊共有的記憶體。
+        \item message queue, msq 提供 queue 的存取方法，message 意思為每次讀寫
+          的一個單位為整段 message，不是單純的 byte stream read()/write()。
+        \item semaphore, sem 提供不同 process 的 locking 同步辦法， 這通常跟
+          shared memory 一起工作。 當 sem 被 lock 了，另一個 process 就不能對
+          shared memory 做事，過去還有用檔案系統來做的 file lock，有兩種，一
+          種沒有強制由 kernel block 掉 process 存取，屬於 advisory lock，也
+          有類似 SVR 制定的強制 mandatory lock，不過現在 flock()/fcntl() 都
+          有很多問題不太用了。
+      \end{itemize}
+      POSIX 也有類似 SVR4 IPC，使用不同 API 呼叫，所以 IPC 機制中也會考慮
+      POSIX IPC 使用狀況。
+    \item [memory mapping]
+      使用 mmap() 將某段檔案內容 map 到 user space 的記憶體中，通常就是一段
+      array，這通常用在週邊傳輸時，讓 user space 程式能簡單改變 array 的內
+      容就完成週邊設備的讀寫，不需要真的開開關關 read/write 檔案。
+  \end{description}
+  使用命令列出系統 POSIX/SVR4 IPC 用量
+  \begin{verbatim}
+  # ipcs
+  # lsipc
+  \end{verbatim}
+
+  這可以看 ipc 的使用狀況，有些程式寫不好，對於 ipc 的allocation 與
+  deallocation 沒做好就會讓系統死掉，通常都是用 C 呼叫建立，但 shell
+  命令有簡單的建立與刪除
+
+  \begin{verbatim}
+  # ipcmk
+  # ipcrm
+  \end{verbatim}
+
+  \subsubsection{nohup}
+  如果離開一個 login session，不管是 terminal 或是 X/wayland session，則以前
+  原本 session 下的 process 通常會被 cleanup，不過新的 bash 有一個選項
+  huponexit 的內定是 off 的，所以現在即使離開也不會送 SIGHUP，但以前想要繼續
+  執行自己的程式，要告訴 session leader 不要送 SIGHUP，則用 nohup 命令加上背
+  景執行
+  \begin{verbatim}
+$ shopt
+....
+histverify     	off
+hostcomplete   	off
+huponexit      	off
+inherit_errexit	off
+interactive_comments	on
+lastpipe       	off
+....
+  \end{verbatim}
+  先把 huponexit 打開
+  \begin{verbatim}
+$ shopt -s huponexit
+$ sleep 3600 &
+$ exit
+  \end{verbatim}
+  離開後回來 ps 去看， sleep 會消失。
+  \begin{verbatim}
+$ shopt -s huponexit
+$ nohup sleep 3600 &
+[1] 5725
+nohup: ignoring input and appending output to 'nohup.out'
+$ exit
+  \end{verbatim}
+  再 login 回來看，5725 應該還在。一般控制 terminal 的程式是 shell, bash，
+  所以 login session leader 是 bash，它有個 disown 內部命令也能不送 SIGHUP
+  ，這是 bash 獨有命令，好處是可以把原本在 foreground 的 process 變成不收
+  SIGHUP。
+  \begin{verbatim}
+$ sleep 3600
+^Z
+[1]+  Stopped                    sleep 3600
+$ bg
+$ disown -h %1
+  \end{verbatim}
+  所以 ctrl-z 只是暫停 STOP 而已，而 bg 才會送 CONT 繼續，disown 是不送 SIGHUP
+  。 如果是系統 service，也能請 systemd-run 執行
+  \begin{verbatim}
+$ systemd-run sleep 3600
+  \end{verbatim}
+  總之就是不要送 SIGHUP 給子 process，不然給這子 process 另一個 session ID
+  也行。
+
+  \subsubsection{criu}
+  criu 是能在中途 checkpoint (snaphost) 一個 process 的狀態，存到一個檔案，
+  將來能 restore 的功能。
+
+
+  \subsection{memory}
+  記憶體的使用除了之前硬體上之外，OS 軟體提供了一些 user space 應用程式的
+  記憶體工具，像是 cache, VM, IPC 等的使用量檢查
+
+  \subsubsection{測試 physical memory}
+  一般記憶體分 non-ECC (家用), ECC (workstation), ECC-reg (server)，主機板選
+  用的 memory controller 決定他支援的種類為何，ECC 其實應該可以用在 non-ECC
+  的記憶體控制晶片，只是就沒有了 ECC error correction 的功能，但更穩定的
+  ECC-register(buffer) 就一定要有相對應的 memory controller 才行，電壓，
+  clock，單面，雙面顆粒，不同廠牌等等因素，其實記憶體不是那麼的好匹配，所以
+  尤其混用的時候，要小心測試相容度，曾用過 Dell 電腦的，可能電路設計就是不準有
+  ECC，HP 也用過居然同 bank 但卻是不同顏色插槽，最好還是看主機板的規格說明。
+  \\\\
+  可以安裝 memtester
+  \begin{verbatim}
+# memtester 4G 1
+# memtester 8G 1
+# memtester 16G 1
+  \end{verbatim}
+  或者有個 memtest86+，這個可以在 grub 上直接使用。根據網路上傳，有些主機板
+  上有多條 ram 的，有的主機板出問題，只要上多條 ram ， bank 1 就是會讓記憶體
+  模組出錯。 另外現在 memory controller 晶片都是做在 CPU 內，有時 CPU 出問題
+  了，超頻，過熱，電壓不對也會使得 ram 出問題。記憶體出問題，不是重啟電腦，
+  就是運作一半整個凍結，有時即使測試都過，但還是會有問題。要知道記憶體資訊，
+  如果現代主機板有 dmi 支援的也可用
+  \begin{verbatim}
+# dmidecoe -t 17
+  \end{verbatim}
+
+  \subsubsection{slab}
+  slab 是很多 *nix 內部作為 kernel 資料結構的 cache，例如描述檔案的 inode,　
+  描述目錄的 dentry， 描述 process 的 task\_struct 等等，這些 slab 是以 hash
+  的形式實作的，從一個root開始，下面分成很多種類，叫做 slab, 每個種
+  類下面的實體資料結構為 object，這些 object 如果產生了，就在 slab 裡
+  面有一席之地，不用的時候，系統不會毀滅他，只是暫時空出來一個位置，
+  等到下次有同 slab 的東西來時，繼續使用他，少了 malloc/free 的時間。
+  所以當用 slabtop 時，會看到 kernel 內的資料結構使用量，kernel 會自動的
+  調配這些使用，通常 buffer\_head 這個描述硬碟 sector 的資料結構用的最多。
+
+  \subsubsection{virtual memory area}
+  Virtual memory是OS讓user process以為他有這麼大一塊的機制，在
+  kernel 中一塊連續的 VM 記憶體稱為 VMA (vm area)，所以一個 process
+  由好多塊 vma 構成。一個 process 的 vm 使用情形可以用
+  \begin{verbatim}
+$ pmap <process-id>
+  \end{verbatim}
+  得到使用結果，其實就是cat /proc/<process-id>/maps
+
+  \subsubsection{hugepages}
+  傳統 process 的 virtual memory 管理是透過 CPU MMU/TLB 去 allocate 一塊
+  真正 physical memory 稱為 page 的轉換與管理，page 大小會跟不同 CPU 給定
+  大小而不同，intel x86 上的為 4kB, 但是這個跟硬碟上的 block size 或
+  者所有的資料存取一樣，每次存取的單位太大則會有浪費的時候，太小
+  則會有效能不好的情況，所以新的 CPU 現在都提供 multi page 的選擇，
+  新的x86\_64 除了原本 4k 外還提供了pse mode, 2MB, pdpe1gb, 1GB
+  的page, 不同的 OS 的設定跟 OS 給予這樣的名詞不同但都是一樣的觀念而已
+  。Linux 上面稱這為HugePages, 這可以從 cat /proc/cpuinfo 裏面看
+  CPU 有沒有支援，在
+  \begin{verbatim}
+/sys/kernel/mm/hugepages/hugepages-2048kB/nr_hugepages
+  \end{verbatim}
+  或者
+  \begin{verbatim}
+/sys/kernel/mm/hugepages/hugepages-1048576kB/nr_hugepages
+  \end{verbatim}
+  可以設定。在 cat /proc/meminfo 可以看出 hugepages 的定義與目前
+  使用狀況。除了上面的設定也可以在設 sysctl vm.nr\_hugepages 就有
+  hugepages 可用，但還是 application 使用下列方法來使用
+  \\\\
+  而 hugepages 也能給特別 node 的，例如node0 上的 1G pagesize, 在
+  \begin{verbatim}
+/sys/devices/system/node/node0/hugepages/hugepages-1048576kB/nr_hugepages
+  \end{verbatim}
+  與node1 上的 2M pagesize 設定在
+  \begin{verbatim}
+/sys/devices/system/node/node1/hugepages/hugepages-2048kB/nr_hugepages
+  \end{verbatim}
+
+程式使用 mmap system call (使用 MAP\_HUGETLB 搭配 MAP\_HUGE\_2MB
+或 MAP\_HUGE\_1GB)，使用一個已經 mounted 的 hugetlbfs 檔案系統。
+可惜的是這個使用目前只知道有人有用，但看不出來。 程式使用 shmget 時使用
+SHM\_HUGETLB 搭配 SHM\_HUGE\_2MB 或 SHM\_HUGE\_1GB，process 必須是在
+/proc/sys/vm/hugetlb\_shm\_group 下的一個 group 成員。 用 libhugetlbfs 程式庫。
+\\\\
+目前一些 application 像 qemu-kvm ，mySQL, Java 等都有使用 hugepages 來增加效能。
+\\\\
+以我的 4.17 debian 版本來說，我沒有使用 hugepages ，
+也沒有hugetlbfs 的使用。kernel 文件 Documentation/filesystems/proc.txt
+Documentation/vm/hugetlbpage.txt 或 紅帽的 https://access.redhat.com/solutions/406773
+對 meminfo 的欄位有詳細解說，
+  \subsubsection{overcommit與OOMKiller}
+meminfo下資訊
+\begin{verbatim}
+# cat /proc/meminfo
+
+MemTotal:       24683628 kB
+MemFree:         7785284 kB
+MemAvailable:   15717592 kB
+Buffers:          312052 kB
+Cached:          7912468 kB
+SwapCached:         4612 kB
+Active:          9680200 kB
+Inactive:        6338736 kB
+Active(anon):    6984000 kB
+Inactive(anon):  1002696 kB
+Active(file):    2696200 kB
+Inactive(file):  5336040 kB
+Unevictable:          96 kB
+Mlocked:              96 kB
+SwapTotal:      15697916 kB
+SwapFree:       15592016 kB
+Dirty:               280 kB
+Writeback:             0 kB
+AnonPages:       6462548 kB
+Mapped:           974680 kB
+Shmem:            655076 kB
+Slab:             497276 kB
+SReclaimable:     300232 kB
+SUnreclaim:       197044 kB
+KernelStack:       18048 kB
+PageTables:        65096 kB
+NFS_Unstable:          0 kB
+Bounce:                0 kB
+WritebackTmp:          0 kB
+CommitLimit:    28039728 kB
+Committed_AS:   18210720 kB
+VmallocTotal:   34359738367 kB
+VmallocUsed:           0 kB
+VmallocChunk:          0 kB
+HardwareCorrupted:     0 kB
+AnonHugePages:   2703360 kB
+ShmemHugePages:        0 kB
+ShmemPmdMapped:        0 kB
+HugePages_Total:       0
+HugePages_Free:        0
+HugePages_Rsvd:        0
+HugePages_Surp:        0
+Hugepagesize:       2048 kB
+Hugetlb:               0 kB
+DirectMap4k:     1317696 kB
+DirectMap2M:    23846912 kB
+\end{verbatim}
+  MemFree 是 free的 physical memory
+  \\\\
+  其中 CommitLimit 與 Committed\_AS 是指 committed memory 的使用，
+  所謂 committed memory 是目前所有 process 宣稱 allocated 的 memory，
+  也就是 Committed\_AS，但實際上真正程式在跑的時候是不會用到這麼多，
+  例如常malloc, mmap 一大段，結果只是存個小 string，所以一般 OS
+  是允許所謂的 overcommit 的，也就是允許多跑一點 application ，
+  但這會造成如果有的 process 一直在跑，並且一直 allocate memory，
+  那就會造成記憶體不足，所以 /proc/sys/vm/overcommit\_memory 有三種
+  policy ，如果是設成 2 那就不能超過 CommitLimit ， 這跟
+  /proc/sys/vm/overcommit\_ratio (內定是50) 有關，如果不是設成 2
+  那麼就有可能記憶體不足，例如當程式 malloc 時，在使用他之前，
+  是沒有真正 allocated 的，如果一旦使用他 (所以要測試，必須真的去
+  read / write 你 malloc 的那段記憶體)，然後沒有 page 能 swap了，
+  此時 kernel 內的一個  Out Of Memory killer (oom\_killer) 就會啟
+  動一個 algo ，找出現在系統可能的記憶體怪獸 process 把他砍了。 當設成 2 時，
+  根據原有 kernel 文件
+  \begin{verbatim}
+Limit = swap + physical ram (ratio / 100)
+  \end{verbatim}
+  所以如果是8G swap + 8G ram, ratio 是  50 ，那 limit 就是 12G
+  ，這就是目前所有 process 可以 allocated 的大小，CommitLimit。
+  但通常還沒到這個值，malloc 與 mmap 就會 return error 了，也就是用 2 時，
+  可能你還有幾十MB，但系統已經不允許你再繼續要記憶體了，這通常對很穩定的 server
+  是需要的，如果是要求穩定的 server ，那可能使用
+  overcommit 2 + overcommit\_ratio 100 。
+  關於 oom killer 可以看這個人的實驗說明。
+  \\\\
+  不過根據 redhat 文件說明原 kernel 計算是錯誤的，而是
+  \begin{verbatim}
+CommitLimit = ([total RAM pages] - [total huge TLB pages]) * overcommit_ratio / 100
+              + [total swap pages]
+  \end{verbatim}
+  redhat 有另外講如何調整 commit ratio 的文章 ，但很多人解決之道還是換到
+  更多記憶體的系統會好點。基本上這個 CommitLimit Committed\_AS 跟你目前
+  application 真正 allocated 的值加總起來是很奇怪的，主要是Committed\_AS 的
+  計算是 kernel 內部特殊計算，外面的 memory 加總是無法反應它的。總之如果確定
+  application 的記憶體沒有錯，看起來都對的，但就是很大塊 memory 不見了，也有
+  可能是 driver 寫的不好造成記憶體 memory leaking，尤其是外面公司自己寫的
+  software, driver 等等品質不是很好。
+  \\\\
+  通常這就是 L1, L2 cache這種概念。Linux現在有個 lscpu  可以看cpu 的重要資訊，
+  以我的E5-2630來看，我有兩個socket, 就有2個 numa node，但這不一定的，主要還是
+  cpu memory bus怎麼設計。上面的hugepages設定也有給特別node的，node0 上的 1G pagesize,
+  /sys/devices/system/node/node0/hugepages/hugepages-1048576kB/free\_hugepages
+  與node1上的2M pagesize設定
+  /sys/devices/system/node/node1/hugepages/hugepages-2048kB/nr\_hugepages 。
+
+  \subsection{ulimit/resource/sysconf}
+  系統對於使用者的資源是可以設定限制的，
+\begin{verbatim}
+$ ulimit -a
+$ prlimit
+\end{verbatim}
+  系統 resource 資源 C 程式中，使用 ulimit/getrlimit/setrlimit 呼叫
+  \begin{verbatim}
+getrlimit()
+  \end{verbatim}
+  通常在 memory 使用上限制某個 process 的使用量是常見的做法。
+  \\\\
+  POSIX 標準中，允許一個 process 對於系統常數是否支援與極限值做查詢，為
+  sysconf， C 程式中，在 <unistd.h> 與 <limits.h> 裡面有對於系統資源極
+  限的設定，例如 path 的最大字元長度，能夠 fork 出的最大 child proces 數目
+  等等。
+\begin{verbatim}
+$ getconf CHILD_MAX
+63074
+\end{verbatim}
+
+  \subsection{基本設備週邊}
+  週邊設備重要的是 CPU/memory 上的資訊如何跟眾多週邊溝通的管理方法，通常就是一
+  條通訊通道，也就是 bus 上，如何識別上面支援的設備(ID 識別)，設計上跟電子訊號
+  ，強度，傳輸距離都是有限制的屬於硬體要符合當初設下的目標。不同的名詞只是網路
+  傳輸 protocol 而已。
+  \\\\
+  基本上現在週邊已經被 pci 與 usb 兩大 bus 給一統天下了， 以前內部一些 bus，還
+  有外部週邊 bus 像 ieee 1248，可能很少用了。 storage 上面 scsi
+  用在很多應用層上，包括 SCSI, SATA, usb drive 等儲存設備還是應該會繼續存在，
+  除了之前安裝時用到的 systemd-hwdb (udev-hwdb) 外，最常用的就是 lspci, lsusb
+  ,lsscsi 等工具，他們有他們自己的硬體資訊格式。
+  \\\\
+  外接設備接收資料，送出資料需要能跟系統溝通，而資料存取變化只能在記憶體上而
+  已，所以只要晶片經由硬體連線，不管是經由直接 on-board 連線 CPU 晶片(例如早
+  期的 PS/2 鍵盤)，還是透過 bus 管理晶片連接的設備(例如顯示卡晶片)，控制記憶
+  體與資料記憶體一定在某個記憶體座標系統上 (address space)，用 CPU 提供的指令
+  存取某個位址就是存取遠方設備， x86 CPU 提供
+  \begin{itemize}
+    \item ioport, 此稱為 PMIO，一個從 0 \~{} 65535 位址的記憶體系統，PC 有特定
+      IO 位址留給 特定設備。x86 提供這種方法來自於古老 mainframe 的一種存取設備
+      的方法，他只是模仿而已，其他 CPU 系統例如 arm 就沒有這種東西。x86 CPU 給
+      的組合語言命令是 in/out。
+    \item memory map, 此稱為 MMIO，透過 bus 可以連接介面卡上的週邊晶片，然後
+      bus 的硬體把週邊的 data 線跟實體主記憶體 RAM 某位址連在一起的機制，能用記
+      憶體指令就能存取某週邊的機制。這也是所有標準電腦 CPU 系統的做法。這只須
+      用一般的記憶體存取 mov/lea 等命令即可存取。
+    \item interrupt, 當發生事件時，例如鍵盤有按鍵，可以通知中斷 CPU 運算來
+      處理週邊資料的機制。由於發生中斷時需要處理程式，所以記憶體中有個中斷跟對應
+      處理程式(interrupt service routine, ISR)的參照表格。x86 real mode 有 256
+      interrupt 稱 Interrupt Vector table (IVT)，protect mode 則因為當執行記憶體
+      存取時，必須先透過嚴格的 task/process 檢查權限，記憶體的 table 有不同權限的
+      Global Descriptor Table (GDT), Local Descriptor Table (LDT),
+      Interrupt Descriptor Table (IDT) 層層參照才找得到對應的 ISR。
+    \item dma, bus 提供能不使用 CPU 指令，而是讓一顆 DMA controller 做資料搬運
+      的工作，做完後，中斷 CPU 通知傳輸完成的機制。
+  \end{itemize}
+  當我們說某硬體設備的軟體定義，功能時，指的都是這段從設備 mapping 到主記憶體
+  的 registers 設計，所謂 register 在電路學上叫 flip-flop ，所有的記憶體都是這
+  種基本的 flip-flop 組成，他是一種輸出能維持一段時間不變，直到輸入改變某種條
+  件下，輸出才會在下個 clock 改變的裝置，所以所有的設備上晶片，CPU 的暫存記憶
+  體都是 registers。
+  \\\\
+  設備上面會有一群記憶體，會根據設定，硬體連線，變成主記憶體上可存取的一段位址
+  記憶體，而這裡面每一個 bit 的定義，管理辦法，錯誤處理就是不同硬體公司的設計
+  與軟體方法，所謂寫 driver 就是在這些設定與資料 copy 來 copy 去。例如同樣是網
+  路卡晶片，但這段 register 定義， Intel 公司與 Broadcom 公司的就會不一樣。
+  \\\\
+  如果有某工業標準連這個 register 的定義都規定大家要遵守，那這樣的規格就是
+  register level spec，這樣的 driver 幾乎是不用各家寫各家的，而是幾乎是通用
+  的。
+  \\\\
+  一般 micro controller 也大同小異， MMIO 與 Interrupt 是一定會有的機制，
+  根據系統上的 bus 提供的能力，晶片設計可以提供同時有以上功能的傳輸機制， driver
+  寫作就是根據這些機制控制記憶體 bit 010101... ，使得資料進出。
+  \begin{verbatim}
+  root@dell-9020:~# cat /proc/ioports
+  0000-0cf7 : PCI Bus 0000:00
+    0000-001f : dma1
+    0020-0021 : pic1
+    0040-0043 : timer0
+    0050-0053 : timer1
+    0060-0060 : keyboard
+    0064-0064 : keyboard
+    0070-0077 : rtc0
+    0080-008f : dma page reg
+    00a0-00a1 : pic2
+    00c0-00df : dma2
+    00f0-00ff : fpu
+      00f0-00f0 : PNP0C04:00
+    03c0-03df : vga+
+    03f8-03ff : serial
+    04d0-04d1 : pnp 00:04
+    0680-069f : pnp 00:01
+    0a00-0a0f : pnp 00:03
+  0cf8-0cff : PCI conf1
+  0d00-ffff : PCI Bus 0000:00
+    164e-164f : pnp 00:01
+    1800-1803 : ACPI PM1a_EVT_BLK
+    1804-1805 : ACPI PM1a_CNT_BLK
+    1808-180b : ACPI PM_TMR
+    1820-182f : ACPI GPE0_BLK
+    1830-1833 : iTCO_wdt.1.auto
+      1830-1833 : iTCO_wdt
+    1850-1850 : ACPI PM2_CNT_BLK
+    1854-1857 : INT3F0D:00
+    1860-187f : iTCO_wdt.1.auto
+      1860-187f : iTCO_wdt
+    1c00-1cfe : pnp 00:01
+    1d00-1dfe : pnp 00:01
+    1e00-1efe : pnp 00:01
+    1f00-1ffe : pnp 00:01
+    e000-efff : PCI Bus 0000:01
+        e000-e0ff : 0000:01:00.0
+    f000-f01f : 0000:00:1f.3
+      f000-f01f : i801_smbus
+    f020-f03f : 0000:00:1f.2
+      f020-f03f : ahci
+    f040-f05f : 0000:00:19.0
+    f060-f063 : 0000:00:1f.2
+      f060-f063 : ahci
+    f070-f077 : 0000:00:1f.2
+      f070-f077 : ahci
+    f080-f083 : 0000:00:1f.2
+      f080-f083 : ahci
+    f090-f097 : 0000:00:1f.2
+      f090-f097 : ahci
+    f0a0-f0a7 : 0000:00:16.3
+      f0a0-f0a7 : serial
+    ffff-ffff : pnp 00:01
+      ffff-ffff : pnp 00:01
+    ffff-ffff : pnp 00:01
+    \end{verbatim}
+    x86 real mode 一開機的 memory map
+    \begin{center}
+    \begin{tabular}{|c|c|c|c|}
+      \hline
+      start & end & size & description type \\
+      \hline
+      0x00000000 & 0x000003FF & 1 KB & Real Mode IVT (Interrupt Vector Table)\\
+      \hline
+      0x00000400 & 0x000004FF & 256 bytes & BDA (BIOS data area) 藏有 PC 週邊 MMIO 資訊\\
+      \hline
+      0x00000500 & 0x00007BFF & 29.75 KB & Conventional memory 以前 DOS 程式執行區\\
+      \hline
+      0x00007C00 & 0x00007DFF & 512 bytes & OS BootSector (MBR 進來的 512 bytes)\\
+      \hline
+      0x00007E00 & 0x0007FFFF & 480.5 KB & Conventional memory 以前 DOS 程式執行區\\
+      \hline
+      0x00080000 & 0x0009FFFF & 128 KB & EBDA (Extended BIOS Data Area)\\
+      \hline
+      0x000A0000 & 0x000BFFFF & 128 KB & 彩色螢幕 VGA graphic mode 320x200-256 色\\
+      \hline
+      0x000B0000 & 0x000B7777 & 32 KB & 單色螢幕 Text mode frame buffer\\
+      \hline
+      0x000B8000 & 0x000BFFFF & 32 KB & 彩色螢幕 Text mode frame buffer\\
+      \hline
+      0x000C0000 & 0x000C7FFF & 32 KB & 傳統上是 Video BIOS\\
+      \hline
+      0x000C8000 & 0x000EFFFF & 160 KiB & 傳統上是 Expansions 介面卡上的 ROM BIOS\\
+      \hline
+      0x000F0000 & 0x000FFFFF & 64 KiB & Motherboard BIOS\\
+      \hline
+    \end{tabular}
+    \end{center}
+
+  \subsubsection{PCI}
+  PCI 規格有標準化的 register，裡面有該有的格式，稱為 PCI configuration space，
+  有兩種 header
+  \begin{itemize}
+    \item PCI type 0, 一般 PCI 上設備，共 256 bytes。這是 PCI-X PCIe 也都使用
+      的 register，只是 PCI-X 2.0 有多的不常用的 extend 達 4096 bytes。
+    \item PCI-to-PCI bridge type 1, 特殊 PCI-to-PCI bridge 設備
+  \end{itemize}
+  type 0 header
+  \begin{center}
+    \includegraphics[width=0.5\textwidth]{images/pci-type0-header.png}
+  \end{center}
+  在卡上會有識別註冊的 vendor (製造廠家), device (商品號), class (用途分類)
+  等各種資訊，Linux 以
+  \begin{verbatim}
+<vendor>:<device>:<class>
+  \end{verbatim}
+  方法表示， 在板子上識別 ID 為 <domain>:<bus>:<slot>.<function>
+  \begin{scriptsize}
+  \begin{verbatim}
+# lspci
+00:00.0 Host bridge: Intel Corporation 4th Gen Core Processor DRAM Controller (rev 06)
+00:01.0 PCI bridge: Intel Corporation Xeon E3-1200 v3/4th Gen Core Processor PCI Express x16 Controller (rev 06)
+00:14.0 USB controller: Intel Corporation 8 Series/C220 Series Chipset Family USB xHCI (rev 04)
+00:16.0 Communication controller: Intel Corporation 8 Series/C220 Series Chipset Family MEI Controller #1 (rev 04)
+00:16.3 Serial controller: Intel Corporation 8 Series/C220 Series Chipset Family KT Controller (rev 04)
+00:19.0 Ethernet controller: Intel Corporation Ethernet Connection I217-LM (rev 04)
+00:1a.0 USB controller: Intel Corporation 8 Series/C220 Series Chipset Family USB EHCI #2 (rev 04)
+00:1b.0 Audio device: Intel Corporation 8 Series/C220 Series Chipset High Definition Audio Controller (rev 04)
+00:1c.0 PCI bridge: Intel Corporation 8 Series/C220 Series Chipset Family PCI Express Root Port #1 (rev d4)
+00:1c.1 PCI bridge: Intel Corporation 8 Series/C220 Series Chipset Family PCI Express Root Port #2 (rev d4)
+00:1d.0 USB controller: Intel Corporation 8 Series/C220 Series Chipset Family USB EHCI #1 (rev 04)
+00:1f.0 ISA bridge: Intel Corporation Q87 Express LPC Controller (rev 04)
+00:1f.2 RAID bus controller: Intel Corporation SATA Controller [RAID mode] (rev 04)
+00:1f.3 SMBus: Intel Corporation 8 Series/C220 Series Chipset Family SMBus Controller (rev 04)
+01:00.0 VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI] Oland XT [Radeon HD 8670 / R5 340X OEM / R7 250/350/350X OEM]
+01:00.1 Audio device: Advanced Micro Devices, Inc. [AMD/ATI] Oland/Hainan/Cape Verde/Pitcairn HDMI Audio [Radeon HD 7000 Series]
+03:00.0 PCI bridge: Texas Instruments XIO2001 PCI Express-to-PCI Bridge
+  \end{verbatim}
+  \end{scriptsize}
+  看 kernel driver 是什麼
+  \begin{verbatim}
+# lspci -k -s 01:00.0
+  \end{verbatim}
+  抓出 vendor 與 device code，這在將來虛擬環境 passthrough 需要的資訊
+  \begin{verbatim}
+# lspci -n -s 01:00.0
+  \end{verbatim}
+  更詳細的如 irq, PMIO, MMIO address region 用
+  \begin{verbatim}
+# lspci -vv
+  \end{verbatim}
+  PCIe 在軟體邏輯上跟 PCI 相容，但在硬體實做上是完全不同的，PCI 以前的 bus
+  設計概念都認為在板子內使用 8 bits 一次性傳遞的平行 bus 效率應該才好，但
+  PCIe 的 bus 採用遠距傳輸像 rs232 一樣的 Tx/Rx serial 傳輸，跟 ethernet
+  一樣用 hub/swithc 中心來連結各 device。 結構上就從 root complex 開始，root
+  complext 也叫 (root bridge) 連接 CPU 記憶體等傳統出來 bus ，但 每個 device
+  像接網路一樣的接 PCI complex 的 port ，然後可以串接不同 protocol，例如 PCIe
+  連 PCI，連 ISA 就是不同 protocol 的串接，也跟網路一樣用 bridge 隔開不同
+  protocol 的串接，例如就叫做 PCIe-to-PCI, PCI-to-ISA bridge 等等不同 bridge。
+
+  \subsubsection{USB}
+  USB 由於名字就是 serial bus，所以也是一樣 Tx/Rx 的線 1 bit, 1 bit 的傳輸，
+  因此也跟 ethernet, PCIe 一樣，有 root bridge (root hub)的概念， USB 週邊識別
+  一樣有 vendor product id，有 bus, port, device id 在 Linux 中以
+  [bus]:[devnum] 與 [vendor]:[product] 兩種識別方法。
+  \\\\
+  他的 register 定義也都定義很完整，並且在電腦上該對應的位址，register 也都
+  定義，這樣只要硬體製造商遵循定義，把 register 的每一 bit 都按照規定發生什
+  麼事時填上去， driver 只要寫一種就好，是為 register level 的規格，相對傳統
+  的 RS-232 ，如果去看他的 spec，其實是只有兩邊 protocol 的定義，Intel 控制
+  晶片 8250 裡面的 registers 定義，跟 AMD 或其他公司控制晶片的 registers 定義
+  是不一樣的，而 USB 的 register level 規格這樣的規定有
+  \begin{itemize}
+    \item USB 3.0 XHCI
+    \item USB 2.0 EHCI
+    \item USB 1.0 UHCI and OHCI
+  \end{itemize}
+  在 USB 應用層也有定義好的 device class，表示不同功能，例如 audio usb device
+  是 0x01 編號，usb 鍵盤老鼠之類的是 Human interface device (HID) 0x03，在
+  device class 之上還有應用層 protocol，例如 HID 裡面有鍵盤訊號傳遞的定義，
+  USB 儲存設備 (class 是0x08)，有 UAS (USB attach SCSI) 定義等等，這些不僅是
+  分門別類也有上層的 protocol 定義，所以 USB device 各廠買零件時，都是成套配好
+  ，也幾乎拼裝就好，不用特別寫 driver，因為早就都寫好了。
+  \\\\
+  由於現代 USB controller 晶片，都其實是 PCI/PCIe bus 上的 device，只是他們負
+  責 USB 設備的溝通並通過 PCI/PCIe 上傳，所以代表這些晶片的在 USB tree 結構的
+  就變成 'Linux Foundation x.0 root hub'
+  \begin{verbatim}
+# lsusb -t
+/:  Bus 001.Port 001: Dev 001, Class=root_hub, Driver=ehci-pci/3p, 480M
+    |__ Port 001: Dev 002, If 0, Class=Hub, Driver=hub/6p, 480M
+        |__ Port 004: Dev 003, If 0, Class=Human Interface Device, Driver=usbhid, 12M
+        |__ Port 004: Dev 003, If 1, Class=Human Interface Device, Driver=usbhid, 12M
+        |__ Port 004: Dev 003, If 2, Class=Human Interface Device, Driver=usbhid, 12M
+/:  Bus 002.Port 001: Dev 001, Class=root_hub, Driver=ehci-pci/3p, 480M
+    |__ Port 001: Dev 002, If 0, Class=Hub, Driver=hub/8p, 480M
+        |__ Port 004: Dev 003, If 0, Class=Hub, Driver=hub/4p, 480M
+/:  Bus 003.Port 001: Dev 001, Class=root_hub, Driver=xhci_hcd/15p, 480M
+/:  Bus 004.Port 001: Dev 001, Class=root_hub, Driver=xhci_hcd/6p, 5000M
+  \end{verbatim}
+  \begin{center}
+    \includegraphics[width=0.5\textwidth]{images/usb-topology.png}
+  \end{center}
+
+  \subsubsection{SCSI}
+  SCSI 是用最廣的 storage bus, 但由於 ATA 硬碟命令與 SCSI 命令能互通，在
+  Linux 上現在新的 SATA 硬碟甚至 NVMe flash drive 也都用 SCSI device node
+  表現，在 SCSI bus 上設備識別 ID (address) 也就是層級結構是
+  \begin{verbatim}
+<host>:<channel>:<target>:<LUN>
+  \end{verbatim}
+  例如 2:0:0:0，host 表示 SCSI 控制晶片 initiator，這通常是說晶片允許的 port，
+  target 表示 initiator 最後連結目標，channel 表示兩者建立的通道，而 LUN 是
+  logical unit number，就是某個設備，可能是硬碟，光碟等 /dev/sda sdb sdc ...。
+  \\\\
+  當然可以從 /sys 下得到一些資訊
+  \begin{verbatim}
+# cat /sys/bus/scsi/devices/1\:0\:0\:0/model
+ST1000DM003-1ER1
+  \end{verbatim}
+  有個 lsscsi 命令可以針對 scsi 設備發出命令諮詢
+  \begin{verbatim}
+# lsscsi --verbose
+[0:0:0:0]    disk    ATA      C400-MTFDDAK256M 070H  /dev/sdb
+  dir: /sys/bus/scsi/devices/0:0:0:0  [/sys/devices/pci0000:00/0000:00:1f.2/ata1/host0/target0:0:0/0:0:0:0]
+[1:0:0:0]    disk    ATA      ST1000DM003-1ER1 CC45  /dev/sda
+  dir: /sys/bus/scsi/devices/1:0:0:0  [/sys/devices/pci0000:00/0000:00:1f.2/ata2/host1/target1:0:0/1:0:0:0]
+[2:0:0:0]    cd/dvd  HL-DT-ST DVD+-RW GHB0N    A1B1  /dev/sr0
+  dir: /sys/bus/scsi/devices/2:0:0:0  [/sys/devices/pci0000:00/0000:00:1f.2/ata3/host2/target2:0:0/2:0:0:0]
+[N:0:0:1]    dsk/nvm WD Blue SN570 1TB__1                       /dev/nvme0n1
+  dir: /sys/class/nvme/nvme0/nvme0n1  [/sys/devices/pci0000:00/0000:00:1c.4/0000:05:00.0/nvme/nvme0/nvme0n1]
+  \end{verbatim}
+
+\section{Linux 系統特調}
+除了 Windows, Unix 系統很大不同外，很多人覺得 Linux 不就是 Unix 嗎？看檔案
+用 ls，看 process 用 ps，但事實上，這些命令實做內部還有選項都會不太一樣，
+除了應用層面外，kernel 系統提供的能力更是有很多是 Linux 特有的。
+\begin{itemize}
+  \item cgroups 是用來限制資源 resource 使用，能夠把 process 集中成一個
+    group，限制資源在這 group 中使用，例如只能使用 20\% 的 cpu，只能用
+    1G 的記憶體。 資源類似
+    \begin{itemize}
+      \item cpu usage
+      \item memory size
+      \item block i/o
+      \item network i/o
+      \item ...
+    \end{itemize}
+  \item namespaces 能將系統所需參照的元素唯一 id 變成多個但卻可以隔開在不同
+    獨立命名空間內，使得在此空間執行程序看到的 id 是唯一的，例如根目錄 / 可
+    以有好多個，但在不同空間，網路 interface lo 可以有好多個但在不同空間，
+    這樣的 id， 例如
+    \begin{itemize}
+      \item uid/gid
+      \item pid
+      \item net nterface
+      \item ...
+    \end{itemize}
+    namespaces 是做 container 的主要工具。
+  \item capabilities 是對 root 執行程式權限的進一步劃分。
+\end{itemize}
+這些功能可以做類似虛擬機器的使用。不管系統啟動的 systemd init，還是 docker
+container，新的 flatpak/snap 軟體安裝管理，與基於 container 的新式 atomic
+desktop 管理與 distro 像 baizzite，底層都使用這些功能來做管理。
+
+  \subsection{cgroups - control group}
+  subsystem 子系統是 kernel 內可以改變一個 cgroup 下的所有 process 行為的
+  控制元件，這必須要實做才有的，子系統又稱 resource controller 或就叫
+  controller，用來控制不同資源，例如 cpu 資源的控制就要寫個 cpu controller，
+  以此類推。
+  \\\\
+  管理就是分類，結構， hierarchy，最方便的就是檔案系統分類，所以 cgroups 使
+  用檔案系統 cgroupfs 來掛上後用他的檔案系統當 interface。每一個新建子目錄
+  ，等於創造一個新 group，跟 /sys 一樣自動產生很多參數檔，並繼承上個目錄的
+  cgroup 限制。
+  \\\\
+  cgroup 的 controller 由於歷史實做因素分 v1 v2 兩版本，但 controller 名字
+  有的是一樣的。
+  \begin{itemize}
+    \item blkio - 設定 block device 的 input/output 極限。
+    \item cpu - 使用 CPU scheduler 讓同 group 下 process 使用 CPU.
+    \item cpuacct - 建立同一 group 下 process  CPU 資源的自動報告
+    \item cpuset - 在多核 CPU 系統中，設定個別 CPU 跟 NUMA node 給 process 。
+    \item devices - 設定 /dev 的 device 給 process。
+    \item freezer - 暫停與繼續 process。
+    \item memory - 設定記憶體使用極限，與產生相對應的使用報告。
+    \item \verb=net_cls= - 網路 packets 的控制，這會對每個 cgroup 下的 packet
+      特別標注一個 class id 給 tc 使用，這下面有 \verb=net_filter= 子系統
+      controller， 是 kernel 內部有個 netfilter 模組專門做 packet 在 TCP/IP
+      network interface 流來流去的功能，標注同一 cgroup 下 packet 的 firewall
+      id 給 iptables 用的。\verb=net_prio= 是用來排列網路 traffic 的優先順序。
+    \item \verb=perf_event= - 同一 cgroups 下 process 效能 perf monitor 使用。
+    \item hugetlb - 允許同一 cgroup 下 process 使用 VM hugepage 與 page 設定
+      限制。
+    \item pids - 限制一個 cgroup 下最多的 process 數量。
+    \item rdma - remote DMA 與 infiniband 的資源控管 (RDMA/IB 是高速網路協定)。
+  \end{itemize}
+  cat /proc/cgroups 表示所有被編譯進 kernel 的 controller 使用
+  \begin{verbatim}
+#subsys_name    hierarchy      num_cgroups    enabled
+cpuset          4              1              1
+cpu             8              1              1
+cpuacct         8              1              1
+blkio           6              1              1
+memory          3              1              1
+devices         10             84             1
+freezer         7              1              1
+net_cls         9              1              1
+perf_event      5              1              1
+net_prio        9              1              1
+hugetlb         0              1              0
+pids            2              1              1
+  \end{verbatim}
+  cgroup v1 mount 使用 tmpfs，需要指定 controller 目錄在哪裡
+  \begin{verbatim}
+# mkdir -p /sys/fs/cgroup
+# mount -t tmpfs none /sys/fs/cgroup
+# mount -t cgroup -o cpu none /sys/fs/cgroup/cpu
+  \end{verbatim}
+  cgroup v2 mount 不需要這麼麻煩，就只要
+  \begin{verbatim}
+# mount -t cgroup2 -o none /sys/fs/cgroup
+  \end{verbatim}
+  就可以。但由於目前系統已經有一個 systemd 建造的 cgroup2 在 /sys/fs/cgroup
+  ，且 v2 只允許一個 cgroupfs ，所以現在 user 不能自己 mount 了。一旦
+  mount 起來，下面自動產生 cgroup 的參數檔，就像其他 sys 下檔案一樣，想創建
+  新 group， 只要 mkdir 就可以。
+  \\\\
+  v1 與 v2 的很大差別在於 process 與 thread 的控制
+  \begin{itemize}
+    \item v1 區別 process 與 thread 叫做 process 與 task，process 包含很多
+      task，而 task 是可以被散在各個不同的 cgroup 的，這有很大問題是 thread
+      是 share 同一個 virtual memory space 的， 如此散在不同 cgroup 的控制
+      會讓不同 cgroup 擁有控制權， v1 原本有個 task 參數檔，在 v2 被移除。
+    \item 不同 controller 在 v1 是能 mount 在不同 cgroupfs 下，但 v2 不行，
+      只能有一個 cgroupfs 被 mounted。所有可能的 controller 都自動被 mount
+      到下面，也不再需要特別的 controller 目錄產生，而是
+      <controller>.<parameter>。
+    \item 系統允許 v1 v2 同時存在，只要下面的 controller 沒有重複即可，不過
+      好像 systemd 掛 cgroup2 時，掛上所有的 controller ，所以好像只能有 v2。
+    \item v2 多加了 cgroup 分類 (type)，domain 與 thread type，domain
+      type 就是一般 process 使用情況， thread type 是 cgroup 內的 controller
+      能支援多 thread 使用。 需要在 cgroup.type 參數檔案裡面去設定 thread
+      type 且此時稱為建立 thread subtree，而且會多出 thread controller 相關
+      參數檔。
+    \item 在 thread type 下的 process 的 threads 只能在同一個 subtree 下
+      跨不同 cgroup。
+    \item 在 domain type 下的 process 的 thread 只能在同一個 cgroup，不能跨
+      不同 cgroup。
+    \item 在 Linux 4.14 後 v2 controller 多了 type 分類， domain 與
+      thread 型，在下面的 controller，能支援 cgroup thread 的有 cpu, cpuset,
+      \verb=perf_event=, pids 是 thread cotroller，其餘是 domain controller。
+      thread controller 能夠在 thread subtree 下不同 cgroup 分配資源。
+  \end{itemize}
+
+    \subsubsection{/sys/fs/cgroup}
+    當用 cat /proc/mounts | grep cgroup 時，會找到 cgroupfs 掛在系統哪裡，
+    目前很多 distro 通常 systemd 會掛一個在 /sys/fs/cgroup，下面的
+    system.slice 是第一個 systemd unit cgroup。
+    \begin{small}
+    \begin{verbatim}
+$ mount |grep cgroup
+cgroup2 on /sys/fs/cgroup type cgroup2 (rw,nosuid,nodev,noexec,relatime,nsdelegate,memory_recursiveprot)
+    \end{verbatim}
+    \end{small}
+    使用
+    \begin{verbatim}
+$ systemd-cgls
+$ systemd-cgtop
+$ systemd-cgls memory
+    \end{verbatim}
+    可以看出 systemd 的 cgroup 使用情況，cgls 後面跟著 controller 名字，表示看
+    使用這 controller 的 systemd unit 有哪些。
+    \\\\
+    看一個 process 屬於哪個 cgroup 限制
+    \begin{verbatim}
+$ cat /proc/1021/cgroup
+0::/user.slice/user-1000.slice/session-2.scope
+$ ps -efq 1021
+UID          PID    PPID  C STIME TTY          TIME CMD
+root        1021     847  0 07:37 ?        00:00:00 lightdm --session-child 15 26
+    \end{verbatim}
+    這表示 1021 pid 是 lightdm，有以下表示
+    \begin{verbatim}
+hierarchy-ID:controller-list:cgroup-path
+    \end{verbatim}
+    id 0 時表示 從 cgroupfs 的根目錄下，cgroupv2 的第二欄位是空的，第三欄位
+    表示去看 /sys/fs/cgroup/user.slice/user-1000.slice/session-2.scope
+    下面有 lightdm 的使用限制參數，例如。
+    \begin{verbatim}
+$ cat /sys/fs/cgroup/system.slice/lightdm.service/cpu.pressure
+some avg10=0.00 avg60=0.00 avg300=0.00 total=17003586
+full avg10=0.00 avg60=0.00 avg300=0.00 total=16777899
+$ cat /sys/fs/cgroup/system.slice/lightdm.service/cpu.stat
+usage_usec 1284727922
+user_usec 756481219
+system_usec 528246703
+    \end{verbatim}
+    systemd 可以在一開始使用 slice unit 設定在他的 cgroupfs 下的資源設定，
+    例如
+    \begin{verbatim}
+# mkdir -p /etc/systemd/system/user-.slice.d
+# cat /etc/systemd/system/user-.slice.d/50-memory.conf
+[Slice]
+MemoryMax=30G
+CPUQuota=800%
+
+# systemctl daemon-reload
+$ cat /sys/fs/cgroup/user.slice/user-1000.slice/memory.max
+32212254720
+$ cat /sys/fs/cgroup/user.slice/user-1000.slice/cpu.max
+800000 100000
+    \end{verbatim}
+    systemd 提供 systemd-run 設定資源，建造一個暫時 unit 來執行程式
+  \begin{verbatim}
+# systemd-run -p IOWeight=10 updatedb
+# systemd-run -p CPUQuota=50% -p MemoryMax=100M ls
+# journalctl -xe
+# systemctl set-property user-1000.slice MemoryMax=30G
+    \end{verbatim}
+    不過像 cpu 這個 controller 的限定只有發生在資源短缺時，如果資源充足，例
+    如 CPU 就明明一堆空閒著，那就不會限制他只能用很少資源跑，只有 CPU 很忙
+    ，才會把資源讓給其他 process。
+    \\\\
+    一開始 mount /sys/fs/cgroup 時，下面是沒有任何目錄的，只有 cgroup 開始
+    的檔名，與各 controller 開始的檔名， 當在 systemd 下 /sys/fs/cgroup 建
+    立目錄，就會自動有該有的 controller 與相對應的資源控制參數檔案出現，可
+    以繼續在 systemd 下的 cgroup 使用新目錄
+  \begin{verbatim}
+# mkdir -p /sys/fs/cgroup/example
+# ls /sys/fs/cgroup/example
+  \end{verbatim}
+  其中 cgroup 檔名有 8 個是根目錄產生的
+  \begin{itemize}
+    \item cgroup.controllers 可使用的 controller，這是 read-only。
+    \item cgroup.\verb=subtree_control= 正在 active 的 controller，這個要等
+      於子目錄的 cgroup.controllers，要加減用
+      \begin{verbatim}
+# echo '+pids -memory' > cgroup.subtree_control
+      \end{verbatim}
+    \item cgroup.porcs 就是這 cgroup 所有 pids，所以加減這個
+      檔案就可以把 process 移進移出 cgroup。
+      \begin{verbatim}
+# echo $$ >> cgroup.procs
+      \end{verbatim}
+    \item cgroup.threads 這 cgroup 的 thread id，ps -T -p <pid> 找出 <pid>
+      下的  TID。
+    \item cgroup.stat 目前 cgroup 的統計資訊，例如 \verb=nr_descendants= 表示
+      目前下面的子 cgroup 數量。
+    \item cgroup.max.depth 有多少子目錄能被建立，max 表示無限制。
+    \item cgroup.max.descendants 有多少子目錄能被 active，max 表示無限制。
+    \item cgroup.pressure 在 kernel 內有個
+      \href{https://www.kernel.org/doc/html/latest/accounting/psi.html#psi}
+      {pressure stall information (PSI)}
+      系統，1 表示 enable PSI，但這只有自己 cgroup 不會設定 subtree 的 PSI。
+      \\\\
+      在 /proc/pressure 下有 cpu, io, memory 延遲資訊，以 io 資源來說
+      \begin{verbatim}
+# cat /proc/pressure/io 
+some avg10=1.64 avg60=1.40 avg300=1.29 total=559306460
+full avg10=1.64 avg60=1.39 avg300=1.28 total=551815745
+      \end{verbatim}
+      some 表示某些 io tasks 有停滯現象。 full 表示所有非 idle 的 io tasks
+      有停滯現象， avg10, avg60, avg300 表示最近 10 60 300 秒的平均測量停滯
+      ratio，單位是 \%，1.64 表示 10 秒內有 0.164 秒有停滯現象， total 是總
+      停滯時間， 單位是 us $10^{-6}$ 秒。
+      \\\\
+      可以寫入 trigger，當壓力超過一段 threshold 時間則會觸發該做的事， 寫
+      入檔案格式為
+      \begin{verbatim}
+<some|full> <stall amount in us> <time window in us>
+      \end{verbatim}
+      例如 "some 150000 1000000” 寫入/proc/pressure/memory 會在某些 1 秒時間
+      記憶體的測量內如果壓力超過 150ms threshold，“full 50000 1000000” 寫入
+      /proc/pressure/io 則是所有的 io 1 秒內測量超過 50ms 的 threshold。則會
+      觸發一個 wake up event。 測量 window 為 500ms 到 10s
+      \\\\
+      這是必須寫程式來得到 wake up event 的，在 user space 程式 open
+      /proc/pressure/ 下檔案，會得到 fd，然後在 poll() 裡面
+      可以開多個 trigger，每個都要分開 open 得到不同 fd。
+  \end{itemize}
+  開新目錄後，多 4 個 cgroup 檔案。
+  \begin{itemize}
+    \item cgroup.freeze 可被寫入，設成 1 表示 subtree 下 process 在 frozen
+      state，所有 process 被停止，直到 unfrozen。
+    \item cgroup.kill 可被寫入，1 時表示 kill 掉 subtree 下面所有 cgroup。
+    \item cgroup.events 如果這 cgroup 下有任何活動的 process, populated 設成
+      1， 如果這 cgroup 在 frozen state, frozen 設成 1。
+    \item cgroup.type 
+      \begin{itemize}
+        \item domain\\
+          一般 procs 情況，所有的 threads 都只會在同一個 cgroup， 這是內定 type。
+        \item threaded\\
+          當寫入 threaded 時，這個 cgroup 變成 thread type 的， parent 會變成
+          domain threaded。
+        \item domain threaded\\
+          會隨著 subtree 的變化而變化，這相當是 thread subtree 的 root。
+        \item domain invalid\\
+          在 thread subtree 下的 cgroup 中， process 不能加到 cgropu.procs 去。
+          domain invalid
+      \end{itemize}
+  \end{itemize}
+  還會多了一些 cpu memory pids 的參數，但也少了些 io.stat。
+  \\\\
+  其他重要參數範例
+  cpu.max 使用 \verb=<cpu_quota>= 與 \verb=<cpu_period>= 兩個參數，單位是
+  $\mu$s，當用 "100000 100000" 時，表示整個 CPU 都被佔滿，用 50000 100000 時，
+  則是佔 50\verb=%=
+  \begin{verbatim}
+# echo "50000 100000" > /sys/fs/cgroup/mygroup/cpu.max
+  \end{verbatim}
+  io.max 參數檔用來設定 disk io
+  \begin{verbatim}
+# echo "259:0 wbps=1048576" | sudo tee io.max
+  \end{verbatim}
+  \begin{itemize}
+    \item riops: Max read I/O operations per second
+    \item wiops: Max write I/O operations per second
+    \item rbps: Max read bytes per second
+    \item wbps: Max write bytes per second
+  \end{itemize}
+
+  \subsubsection{delegation}
+  在 /sys/kernel/cgroup 下有
+  \begin{itemize}
+    \item delegation 表示把某些 subtree 下的管理權限交給非 root 使用者。
+      delegater 是有權力的使用者，delegatee 是沒有權力的使用者，
+      delegated subtree 是那些要被交付給 delegatee 的子目錄。
+      \begin{itemize}
+        \item cpu 需要 delegation 就能給一般使用者。
+        \item io 需要 delegation 就能給一般使用者。
+        \item memory 可以給一般使用者。
+        \item pids 可以給一般使用者。
+        \item rdma 不行給一般使用者
+        \item eBPF 不行給一般使用者
+      \end{itemize}
+    \item feature 表示
+  \end{itemize}
+  v2
+  \begin{verbatim}
+mount -t cgroup2 -o remount,nsdelegate none /sys/fs/cgroup/unified
+  \end{verbatim}
+  如果想用 CLI ，不是自己 mount cgroupfs ，有個 cgroup-tools package， 裡面
+  有些工具命令像 cgcreate cgdelete cgexec cgget cgset，不過這只是前面 mkdir,
+  cat, echo 的 wrapper 而已，沒有很大用處的 CLI。
+  \\\\
+  kernel 4.19 (October 2018) 可以讓 OOM killer 整個砍掉一個 cgroup 的
+  所有 process。
+
+  \subsection{Linux namespaces ns}
+  cgroups 是提供某一群 process 的資源效能大小限制，namespaces 是提供系統命名
+  id 空間，例如不同 ns 內可以有 root uid 0，彼此是可以共存的，彼此是沒有關聯
+  的。 
+  \\\\
+  在 kernel 內部做切割的，所以跟 kernel 有關的命名 id，ns 目前有以下分類
+  \begin{center}
+    \begin{tabular}{|c|c|}
+      \hline
+      Cgroup & 不同 cgroup 有自己 命名空間\\
+      \hline
+      IPC    & IPC 是需要不同的 key 名字，好在 kernel 區別的\\
+      \hline
+      Network& 自己的 interface 名, TCP/IP stacks 等等\\
+      \hline
+      Mount  & Mount points\\
+      \hline
+      PID    & pid 編號是獨立的\\
+      \hline
+      Time   & 時間計數\\
+      \hline
+      User   & uid/gid 也是獨立編號\\
+      \hline
+      UTS    & Hostname 跟 NIS domain name\\
+      \hline
+    \end{tabular}
+  \end{center}
+  namespace share 表示某個 namespace，例如 mount 可以被多個 process 共同享有，
+  因此整個結構就是多 ns, 有不同 type，有不同數目的 member process。某個 pid
+  會對應到某個 ns ，所以 pid 1 就是 init 會對應到熟悉的 console default ns。
+  \\\\
+  ns 的編號是以檔案系統的 inode 號碼為編號，這是因為 union filesystem,
+  bind mount， 
+  \begin{verbatim}
+# mount --bind /proc/$$/net /var/run/netns/my-priv
+# mount --bind /proc/$$/mnt /run/user/1000/nsmount
+  \end{verbatim}
+  正常內定是當某個 ns 沒有任何的 process，那這 ns 就會被 kernel
+  系統收回
+  \begin{verbatim}
+# lsns
+        NS TYPE   NPROCS   PID USER             COMMAND
+4026531834 time       88     1 root             /sbin/init
+4026531835 cgroup     88     1 root             /sbin/init
+4026531836 pid        88     1 root             /sbin/init
+4026531837 user       88     1 root             /sbin/init
+4026531838 uts        85     1 root             /sbin/init
+4026531839 ipc        88     1 root             /sbin/init
+4026531840 net        88     1 root             /sbin/init
+4026531841 mnt        84     1 root             /sbin/init
+4026532193 mnt         1   264 root             ├─/lib/systemd/systemd-udevd
+4026532194 uts         1   264 root             ├─/lib/systemd/systemd-udevd
+4026532205 mnt         1   485 systemd-timesync ├─/lib/systemd/systemd-timesyncd
+4026532206 uts         1   485 systemd-timesync ├─/lib/systemd/systemd-timesyncd
+4026532263 mnt         1   492 root             ├─/lib/systemd/systemd-logind
+4026532265 uts         1   492 root             └─/lib/systemd/systemd-logind
+
+ls -l /proc/264/ns
+total 0
+lrwxrwxrwx 1 root root 0 Jul 14 07:07 cgroup -> 'cgroup:[4026531835]'
+lrwxrwxrwx 1 root root 0 Jul 14 07:27 ipc -> 'ipc:[4026531839]'
+lrwxrwxrwx 1 root root 0 Jul 14 07:27 mnt -> 'mnt:[4026532193]'
+lrwxrwxrwx 1 root root 0 Jul 14 07:27 net -> 'net:[4026531840]'
+lrwxrwxrwx 1 root root 0 Jul 14 07:27 pid -> 'pid:[4026531836]'
+lrwxrwxrwx 1 root root 0 Jul 14 08:30 pid_for_children -> 'pid:[4026531836]'
+lrwxrwxrwx 1 root root 0 Jul 14 07:27 time -> 'time:[4026531834]'
+lrwxrwxrwx 1 root root 0 Jul 14 08:30 time_for_children -> 'time:[4026531834]'
+lrwxrwxrwx 1 root root 0 Jul 14 07:27 user -> 'user:[4026531837]'
+lrwxrwxrwx 1 root root 0 Jul 14 07:07 uts -> 'uts:[4026532194]'
+  \end{verbatim}
+  可以看出系統目前的 ns 有哪些，而 process 264 是屬於哪個 ns
+  \\\\
+  system call 中 process 有使用 ns 參數的呼叫
+  \begin{itemize}
+    \item clone() 新 process 用 clone 時，指定資源使用某 share 的 ns
+    \item ioctl() 呼叫底層 device, file 時，使用某 ns
+    \item setns() 已存在 process 重新設定進入某 ns，對應命令 nsenter
+    \item unshare() 已存在的 process 產生新 ns 並進入此 ns，對應 unshare 命令
+  \end{itemize}
+  創造一個新 ns 用命令 unshare 跑一個命令，例如創造一個 net type 的 ns，並且
+  讓後面命令進入此 ns 中
+  \begin{small}
+  \begin{verbatim}
+# unshare --net ip link
+1: lo: <LOOPBACK> mtu 65536 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+
+# unshare --net /bin/sh
+# ip link
+1: lo: <LOOPBACK> mtu 65536 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+
+# unshare --mount ip link
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+2: eno1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP mode DEFAULT group default qlen 1000
+    link/ether 98:90:96:b8:ea:40 brd ff:ff:ff:ff:ff:ff
+    altname enp0s25
+    altname enx989096b8ea40
+  \end{verbatim}
+  \end{small}
+  則會發現，裡面只有一個單一 lo 這個 interface，而且 state 也是 DOWN，那是因
+  為進入一個新 ns，裡面的 network device 只有最基本的 lo， 這跟 host 上的 lo
+  是不一樣的。但如果 create 的是 mount namespace，則 ip link 是跟原本系統上的
+  ns 一樣的，反而 mount 的根目錄可以變不一樣。
+  \\\\
+  同樣玩 UTS 這個 type 來改變 hostname
+  \begin{verbatim}
+# unshare --uts bash -c 'hostname newhost; hostname'
+newhost
+# hostname
+dell-9020
+  \end{verbatim}
+  nsenter 使用 pid 進入 /proc/<pid>/ns 下的任一 ns
+  \begin{verbatim}
+# nsenter --target 492 --mount ls /
+# readlink /proc/$$/ns/*
+  \end{verbatim}
+  ip 命令也能創造 network ns 與在 netns 下執行命令
+  \begin{verbatim}
+# ip netns add mynet
+# ip netns show
+# ip netns exec mynet ip link add dev eno1 type dummy
+# ip netns exec mynet ip link show
+1: lo: <LOOPBACK> mtu 65536 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+2: eno1: <BROADCAST,NOARP> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether 6e:88:a0:fb:80:d0 brd ff:ff:ff:ff:ff:ff
+
+# lsns -t net
+        NS TYPE NPROCS PID USER    NETNSID NSFS COMMAND
+4026531840 net     126   1 root unassigned      /sbin/init
+4026532169 net       0     root            /run/netns/mynet
+  \end{verbatim}
+  不過他這實際上是在 /var/run/netns 下的某 process 的 nsfs bind mount。
+  netns 通常搭配 veth 虛擬網路線，與 cgroup container 一起用。
+  \\\\
+  unshare 都需要 root 來執行創造新的 namespace，但有一個例外是 user namespace
+  ，因為 user namespace 是能創造從 0 開始的新 uid/gid 命名空間，這個功能也是
+  將來 container 使用的重點
+  \begin{verbatim}
+$ unshare --uts bash
+unshare: unshare failed: Operation not permitted
+$ unshare --user bash
+nobody@debian:~$ ps
+    PID TTY          TIME CMD
+   1117 pts/0    00:00:00 bash
+   1265 pts/0    00:00:00 bash
+   1267 pts/0    00:00:00 ps
+nobody@debian:~$ id
+uid=65534(nobody) gid=65534(nogroup) groups=65534(nogroup)
+
+$ unshare --map-root-user bash
+root@debian:~# touch myfile
+root@debian:~# ls -l myfile
+-rw-rw-r-- 1 root root 0 Sep  4 06:24 myfile
+
+root@debian:~# /sbin/capsh --print
+Current: =ep
+Bounding set =cap_chown,cap_dac_override,cap_dac_read_search,cap_fowner,
+cap_fsetid,cap_kill,cap_setgid,cap_setuid,cap_setpcap,cap_linux_immutable,
+cap_net_bind_service,cap_net_broadcast,cap_net_admin,cap_net_raw,cap_ipc_lock,
+cap_ipc_owner,cap_sys_module,cap_sys_rawio,cap_sys_chroot,cap_sys_ptrace,
+cap_sys_pacct,cap_sys_admin,cap_sys_boot,cap_sys_nice,cap_sys_resource,
+cap_sys_time,cap_sys_tty_config,cap_mknod,cap_lease,cap_audit_write,
+cap_audit_control,cap_setfcap,cap_mac_override,cap_mac_admin,cap_syslog,
+cap_wake_alarm,cap_block_suspend,cap_audit_read,cap_perfmon,cap_bpf,
+cap_checkpoint_restore
+Ambient set =
+Current IAB:
+Securebits: 00/0x0/1'b0 (no-new-privs=0)
+ secure-noroot: no (unlocked)
+ secure-no-suid-fixup: no (unlocked)
+ secure-keep-caps: no (unlocked)
+ secure-no-ambient-raise: no (unlocked)
+uid=0(root) euid=0(root)
+gid=0(root)
+groups=65534(nogroup),65534(nogroup),65534(nogroup),65534(nogroup),
+65534(nogroup),65534(nogroup),65534(nogroup),65534(nogroup),0(root)
+Guessed mode: HYBRID (4)
+  \end{verbatim}
+  現代 unshare 提供 mount root 與 mount proc，這是最基本的 container，以 live
+  linux 的 initrd 做例子
+  \begin{verbatim}
+$ mkdir -p rootfs/{bin,sbin,lib/x86_64-linux-gnu,lib64,usr/bin,usr/sbin,dev,proc,sys,run}
+$ cp -av /lib64/ld-linux-x86-64.so.2 rootfs/lib64/ld-linux-x86-64.so.2
+$ cp -av /lib/x86_64-linux-gnu/libresolve.so* rootfs/lib/x86_64-linux-gnu
+$ cp -av /lib/x86_64-linux-gnu/libc.so* rootfs/lib/x86_64-linux-gnu
+$ cp -av /bin/busybox roofs/bin
+$ (cd rootfs/bin && ln -s busybox sh)
+  \end{verbatim}
+  用 root 建立與用一般 user 建立
+  \begin{verbatim}
+root 可以不用 --user，不過這是危險的
+# unshare --uts --net --ipc --pid --fork --cgroup --mount \
+    --mount-proc=proc --root=/home/user/rootfs/ sh
+
+非 root 要用 --user
+$ unshare --user --map-root-user \
+    --uts --net --ipc --pid --fork --cgroup --mount \
+    --mount-proc=proc --root=/home/user/rootfs/ sh
+
+BusyBox v1.37.0 (Debian 1:1.37.0-6+b3) built-in shell (ash)
+Enter 'help' for a list of built-in commands.
+
+~ #
+  \end{verbatim}
+  進去 shell 後，用 /bin/busybox -{}-install -s 建立其他的工具，一般使
+  用者使用原本 host 的 / 去建立的 namespace， 使用 uid map -{}-map-root-user
+  可以用
+  \begin{verbatim}
+$ unshare -UrmunipCf bash
+root@host:~#
+  \end{verbatim}
+  這樣好像變成 root 一樣，可以做
+  \begin{itemize}
+    \item mount tmpfs, mount proc, mount sysfs, mount devpts 的動作
+    \item 無法做 mount devtmpfs，也就是 /dev 下無法真的 mount，但可以
+      mount -{}-bind，也無法 mknod
+  \end{itemize}
+
+  \subsection{Linux Capabilities}
+  傳統 unix 對 process 分
+  \begin{itemize}
+    \item privileged process ，effective uid 是 0
+    \item unprivileged process, effective uid 不是 0
+  \end{itemize}
+  privileged process 執行時，不會通過 kernel permission check，unprivileged
+  process 會經由 euid, egid 還有屬於哪個 group 的 permission check 檢查才能
+  執行。 Linux 因為有 cgroup/ns 獨立分別的作用層次與空間，所以相對來說使用者
+  權限的管理，就要更複雜， Linux 提出 Capabilities 來做 process 權限能力的管
+  理，並且 capabilities 是 per-thread 的控制。
+  \\\\
+  目前有
+  \begin{itemize}
+    \item \verb=CAP_AUDIT_CONTROL= (since Linux 2.6.11)
+    \item \verb=CAP_AUDIT_READ= (since Linux 3.16)
+    \item \verb=CAP_AUDIT_WRITE= (since Linux 2.6.11)
+    \item \verb=CAP_BLOCK_SUSPEND= (since Linux 3.5)
+    \item \verb=CAP_BPF= (since Linux 5.8)
+    \item \verb=CAP_CHECKPOINT_RESTORE= (since Linux 5.9)
+    \item \verb=CAP_CHOWN=
+    \item \verb=CAP_DAC_OVERRIDE=
+    \item \verb=CAP_DAC_READ_SEARCH=
+    \item \verb=CAP_FOWNER=
+    \item \verb=CAP_FSETID=
+    \item \verb=CAP_IPC_LOCK=
+    \item \verb=CAP_IPC_OWNER=
+    \item \verb=CAP_KILL=
+    \item \verb=CAP_LEASE= (since Linux 2.4)
+    \item \verb=CAP_LINUX_IMMUTABLE=
+    \item \verb=CAP_MAC_ADMIN= (since Linux 2.6.25)
+    \item \verb=CAP_MAC_OVERRIDE= (since Linux 2.6.25)
+    \item \verb=CAP_MKNOD= (since Linux 2.4)
+    \item \verb=CAP_NET_ADMIN=
+    \item \verb=CAP_NET_BIND_SERVICE=
+    \item \verb=CAP_NET_BROADCAST=
+    \item \verb=CAP_NET_RAW=
+    \item \verb=CAP_PERFMON= (since Linux 5.8)
+    \item \verb=CAP_SETGID=
+    \item \verb=CAP_SETFCAP= (since Linux 2.6.24)
+    \item \verb=CAP_SETPCAP=
+    \item \verb=CAP_SETUID=
+    \item \verb=CAP_SYS_ADMIN=
+    \item \verb=CAP_SYS_BOOT=
+    \item \verb=CAP_SYS_CHROOT=
+    \item \verb=CAP_SYS_MODULE=
+    \item \verb=CAP_SYS_NICE=
+    \item \verb=CAP_SYS_PACCT=
+    \item \verb=CAP_SYS_PTRACE=
+    \item \verb=CAP_SYS_RAWIO=
+    \item \verb=CAP_SYS_RESOURCE=
+    \item \verb=CAP_SYS_TIME=
+    \item \verb=CAP_SYS_TTY_CONFIG=
+    \item \verb=CAP_SYSLOG= (since Linux 2.6.37)
+    \item \verb=CAP_WAKE_ALARM=
+  \end{itemize}
+  使用者工具
+  \begin{verbatim}
+$ getcap /bin/sh
+$ capsh --print
+$ setcap 'cap_name=ep' /path/to/executable
+  \end{verbatim}
+
+\section{terminal}
+terminal 是人機介面最重要的一環，早期電腦是大家共用的，後來才有所謂的
+PC/workstation， 而以前大家同時共用這個系統，每個人前面面對的就是所謂的
+terminal，這些 terminal 在 minicomputer 時代，底層 layer 1 都是走 RS232
+的介面的。而所有的terminal 中有一個是特別的 terminal，叫 console，有關系統
+管理的一些訊息，kernel 丟出來的資訊只會在這個所謂的 console 中出現，這個
+console 通常會鎖在一個特定的房間內，只有系統管理者有權去看他。後來導致所有
+device上 去管理這個機子的 port 都叫 console port。
+\\\\
+PC / workstation ，由於硬體的設計最早是為了個人使用，所以一定有螢幕鍵盤連
+在系統上，所有的 output 都一定會往系統螢幕上丟，導致原本的 console / terminal
+觀念被混淆了，現在 PC 本身兼任 computer 與 terminal 的角色。所以後來延伸出
+所謂的 physical console, logical console, 所謂 physical console 就是 PC 上
+的螢幕鍵盤，logical console 就是 kernel 等重要資訊送出的地方，而 PC 的硬體
+設計中，他有所謂的 serial port，剛好就是用 RS232 介面來作為系統對外溝通的
+介面，而這剛好就是以前 terminal 的連接標準，所以表示 PC 的 4 個 RS232 的
+terminal 也可以有一個特別的 terminal 來作為 console，這也是為什麼後來叫
+serial console，這是 PC 下特有的名稱。雖然後來 PC 越來越強大，OS 一旦 load
+進來，已經不管 BIOS了，完全自己控制硬體介面，不過一些詞彙還是的傳了下來，
+不要忘了 console 原本的真正意義是指 kernel 丟出重要訊息的地方。
+\\\\
+terminal 因為是溝通的機子，所以後來五花八門，結果也是為了統一起見，又有了
+一些規定，有的是不成文的規定，有的是後來的規定了。基本上溝通就是控制跟資
+料，所謂控制就是例如換行，螢幕怎麼曉得呢？下命令? 顏色? 倒退? 等等這些都
+有特殊的眼睛看不到的訊號在傳遞。這些規定最通用的就是 DEC 這家公司的
+\href{https://vt100.net/docs/vt100-ug/contents.html}{vt100} terminal，
+vt100 最重要的是
+\begin{itemize}
+  \item rs232/uart 傳輸。
+  \item 統一一個 80x24 或 132x14 的 text mode 與鍵盤輸出 code 的界面，所以
+    他是一個抽象化標準，提供應用程式面對的統一 interface。
+  \item 有 text buffer 能夠存過往紀錄可以 scroll 回去。
+\end{itemize}
+後來 ANSI 也根據這個基礎製作了新規定。有了這些規定，terminal 就知道怎麼回應
+由 computer 傳來的訊息，目前通用的規定有
+\begin{itemize}
+  \item
+    \href{http://en.wikipedia.org/wiki/Control_character}
+    {單一字元的 control character}，就是在ASCII 8bit 中眼睛看不到的字元，如
+    10 表示 new line, 13 表示 enter。
+  \item
+    \href{http://en.wikipedia.org/wiki/ANSI_escape_code}
+    {多字元的 escape sequence}，由於控制的東西太多了，所以如果先送一個 27 的
+    字元，後面跟著的字元表示有特殊意義，terminal 會去解釋他。例如跟著
+    \verb=[2;10H= 則表示把游標移到第二行的第十個字元去，在 bash 中
+\begin{verbatim}
+$ echo -ne "\x1b[2;10H"
+\end{verbatim}
+    就可以移動游標非常方便，或者
+\begin{verbatim}
+$ echo -ne "\x1b[32malibuda\n"
+\end{verbatim}
+    則會印出綠色的 alibuda， terminal 的控制解讀說穿了就像是一層高層的
+    abstraction 函式庫與 protocol， 把底層通訊給包起來讓人好操作溝通而已。
+    \href{http://invisible-island.net/xterm/ctlseqs/ctlseqs.html}{xterm}
+    的能力可以處理 很多種的解釋，而且也有 vga 256 色的處理能力，例如
+\begin{verbatim}
+$ echo -ne "\x1b[38;5;100;255;100malibuda"
+\end{verbatim}
+    設置 foreground，或者\verb=\x1b[48;5;r;g;bm=設置 background RGB 三原色，
+    所以用 bash 也可以寫出一個旋轉方塊的遊戲。
+\end{itemize}
+這些都是藏在傳遞主體中的也就 in-band 的控制，不需要額外多一條控制線。terminal
+其實也就是一台 embedded system 負責跟 computer 溝通的一種機子，早期光作
+terminal 就可以產生一家公司，例如有名的 Wyse terminal。原本terminal 的軟體
+主要就是控制 rs232 跟螢幕鍵盤的處理，硬體上除了螢幕跑出東西，鍵盤輸入都有看
+不到的電子訊號在跑，鍵盤中有意義的英文數字等等可以打出來，但是一些控制符號
+怎麼送呢? 原來在 \href{http://en.wikipedia.org/wiki/ASCII_code}{ASCII} 鍵盤
+中，通常有一個 Ctrl key，這個鍵按下去會產生 64
+的電子訊號，所以鍵盤設計通常用他加上其他的按鍵合起來產生控制 ASCII code,
+也就是0 \~{} 32 的code, 因為 A 是 65 開始，所以 65 - 64 等於 1，Ctrl-A 就是1,
+以此類推 Ctrl-Z 就是 26，而 Ctrl-@ 就是0。但這種按鍵有可能被控制 terminal 的軟
+體重新解釋， 例如 Shell 中的 Ctrl-C 變成中斷一個執行的程式，Ctrl-Z 變成把目前
+foregroud 程式變成 suspend，或者像 screen，他把 Ctrl-A 當成是他的控制 esc 命令
+。真的要打出那個控制字元可以先 Ctrl-V 後，按下Ctrl-@ \~{} Ctrl-Z，就可以了。
+除了 Ctrl-@ \~{} Ctrl-Z 外，還有 ESC(27) 跟 DEL(127) 兩個比較特別，通常硬體
+terminal 設計是用 Ctrl-\verb=[= (64+27) 跟 Ctrl-? (64+63) 來表示，所以以前
+常看到 Ctrl-? 表示倒退鍵 (erase)，又 Backspace(8)，所以 Ctrl-H (64+8) 也表示
+倒退。
+\\\\
+除了這些字元外，RS232 是底層的layer 1，他有定義一個電子訊號叫做break，在
+receiver 上如果超過一段時間都在 0 的時候，稱為 break，很多軟體也可以產生這個
+rs232 break 出去。Linux 的 terminal根據硬體來有不同的處理，
+
+  \subsection{真實硬體動作}
+  真實鍵盤送出的碼不見得是這些 vt100 terminal 定義的碼，如 PC 鍵盤就完全不同。
+  \\\\
+  PC 鍵盤按下去有包含命令碼 command code (例如重送，點 LED 燈) 與所謂 scan
+  code，也就是敲 A, B, C ... 時， 鍵盤控制晶片經由傳輸線送到電腦的碼是特殊定義
+  的，因為他代表的意義不僅是字元，而是 event + 字元 + 位置，PC 鍵盤定義 event
+  包括了 press (按下)， release (鬆開)，press repeatly(typematic 持續按下)，
+  而位置像數字鍵與不同鍵盤 layout 的區分，這些對打電動設計也有幫助。
+  \\\\
+  不同傳輸會有不同 \href{https://wiki.osdev.org/PS/2_Keyboard}{scan code},
+  傳統 PC 鍵盤， PS/2 鍵盤，USB 鍵盤都不一樣， PS/2 的為 Set 2 code，PC XT/AT
+  的為 Set 1，USB 是定義在 HID 規格內，完全不一樣， scan code 可能 1 \~{}
+  3 bytes。 當年各家公司 Sun, DEC, IBM 的 workstation 鍵盤也不一樣，接頭與傳輸
+  protocol 也不同，所以也接不上 PC，但後來只要是 USB keyboard，他送出的 scan
+  code 就一定要是 HID 定義的，所以 Apple, Sun, IBM 的 USB 鍵盤，連上 PC 時，
+  大致上是可以動的。
+  \\\\
+  vt100 最後變成把可能的不同鍵盤，螢幕輸出入硬體統一的一個抽象層，上面的 ASCII
+  碼，escape sequence, Ctrl-@ 這些是給使用 terminal 的應用軟體例如 shell 等看
+  的，應用軟體不需要直接對硬體寫控制程式，在之前設備章節中提到 real mode 的
+  memory map， 其中 a0000 到 bffff 就是連到顯示卡上的 MMIO 位址，稱為 frame
+  buffer。因此 x86 real mode PC 鍵盤打字到單色文字模式螢幕顯示的大致邏輯是
+    \begin{itemize}
+      \item 使用者敲鍵盤
+      \item 鍵盤裡面的晶片會送出鍵盤 protocol 的一連串字串，
+      \item 電腦裡面的晶片接到 command 與 scan code，這些東西會傳到電腦上 IO
+        記憶體位址 0x60 與 0x64，這是 PC 的規定，連線就是這樣連的。
+      \item 電腦內處理鍵盤晶片會拉一個硬體 interrupt 1，CPU 會檢查 table 跳到
+        預先設定的 ISR 程式。 這 ISR 如果是 DOS 下，那就是原本藏在 BIOS 裡面的
+        firmware，如果是高級 OS 就是 OS 註冊的 driver 設定的 ISR。
+      \item ISR 程式去 ioport 上 0x60 0x64 存取並解讀 command/scan code。
+      \item 轉換後， 到 0xb8000 到 0xb7777 間改變內容。
+      \item 這段記憶體其實會跟顯示晶片裡面的記憶體重疊。
+      \item 顯示晶片不斷的掃描這段記憶體，並把內容變成 analog 訊號在螢幕顯示。
+    \end{itemize}
+    要注意的是鍵盤硬體中斷是 1，而 bios 中有個 int 9 號，這是鍵盤
+    ''服務副程式''，是寫應用程式需要玩鍵盤時，可以利用 int 9 的呼叫幫忙，而不
+    是 interrupt 9 跳到這來做事。
+    \\\\
+    vt100 是 80x24 所以大概是 2k bytes, 0xb0000 \~{} 0bx7777 總共是
+    8 * ($16^{3}$) = 32k ，所以正常講，可以放 16 個 vt100 虛擬螢幕，要用時
+    ，讓顯示晶片(會有其特殊命令切換)把整個內容切換到那塊記憶體就好。
+    0xa0000 是 vga 320x200x1byte, mode 13h，只用 64k而已。
+    新的 graphic mode 需要更多記憶體，如果現在寬螢幕，像 2560 x 1080 x 3bytes
+    true color，那就要 8MB，現在 GPU 上有的都好幾 GB 的， 可是不可能把整個
+    physical 記憶體都拿來 MMIO 成顯示卡上的記憶體，於是需要所謂 bank switching
+    或者像 process virtual memory 的 paging 技巧，這原理說穿了就是顯示晶片支援
+    快速替換某小塊記憶體 bank 或叫 page，來存取更多在顯示卡上的 VRAM，這不僅可存
+    取，也等於可做動畫，或做虛擬畫面。像我這台有 2G 的 VRAM。
+    \begin{verbatim}
+# dmesg | grep drm | grep -i vram
+  [    1.324079] [drm] Detected VRAM RAM=2048M, BAR=256M
+  [    1.324196] [drm] radeon: 2048M of VRAM memory ready
+  [    2.405905] [drm] vram apper at 0xE0000000
+    \end{verbatim}
+    所以像 wyse terminal 公司，他可能實做一個 terminal 時，只需要 micro p,
+    一點點 RAM， RS232 控制晶片，顯示晶片，鍵盤晶片就好了，完全可以用組合
+    語言寫成 firmware，terminal 一開機，就跑 firmware 只要處理
+    \begin{itemize}
+      \item 鍵盤的 command/scan code 成 vt100 碼送出 rs232，並且寫入 video
+        ram。
+      \item 甚至不需要像 PC 鍵盤那麼複雜，直接按鍵按下就送出相對應的 vt100
+        碼就好，這 terminal 又不是拿來打電動的。
+      \item 處理 RS232 過來的 vt100 碼，寫入 video ram。
+    \end{itemize}
+
+  \subsection{User interface 與 terminal}
+  在 Linux/Unix 這端的 computer 其實本來是沒有鍵盤螢幕的，但 PC/workstation
+  是帶有的，所以他混淆了 computer/terminal 功能。terminal 是 embedded 系統
+  ，其實可以不需要用高級 OS 就可以實做的，當然要兩台 PC Linux 一台做 computer
+  一台做 terminal 也可以這麼浪費，computer 對於 terminal 的控制在
+  /dev/ttyXX，當敲鍵盤時，等於送出一個 key 在 /dev/tty 上，去讀這個檔要能讀
+  到字元。 只要往這檔案送 terminal 定義的字元，下面 kernel 的 driver 就會
+  做相對應的處理。目前 PC Linux kernel 有
+  \begin{itemize}
+    \item /dev/tty0, /dev/tty1 ...\\
+      這是本機的 terminal，kernel driver 接到
+      terminal 字元解讀後用上面說的硬體方法到本機鍵盤跟螢幕。
+      PC 現在真正開機看到的文字螢幕是 /dev/tty1, 然後他可以有virtual terminal
+      /dev/tty1,/dev/tty2.....，而 X 目前佔據 /dev/tty7 或者 /dev/tty8，這些
+      virtual terminal 是可以用 Ctrl-Alt-Fn 來切換的。
+      如果先 ctrl-alt-f2，agetty 啟動 tty2，回到原本 tty1 變成 root，然後
+      echo 字串到 /dev/tty2 去， terminal 上跑的程式是 shell，所以 shell 會
+      open(/dev/tty2)，然後 write(fd) 寫字串，echo 相當於敲鍵盤
+      \begin{verbatim}
+(tty1)# echo "haha I am trouble maker" > /dev/tty2
+      \end{verbatim}
+      這時回到 terminal 2 就會看到這字串。所以 shell 來說，他完全不知道什麼
+      keyboard scan code，他看到的 h 就是 h ASCII 碼，轉換是 Linux tty driver
+      做掉的。而當 cat 時，相當於 open(/dev/tty2), read(fd)，
+      \begin{verbatim}
+(tty1)# cat < /dev/tty2
+      \end{verbatim}
+      這時在 tty2 上打字，會什麼都看不到，東西都被 cat 拿走到 tty1 了。
+      \\\\
+      Linux 的 "output console" 可以有很多個，但真正的 console 只有一個，在
+      kernel 的參數中，可以給定 console=tty0 console=ttyS0 console=ttyUSB0
+      等等， 但只有最後一個是真正的 /dev/console，才可以 interactive 的。
+    \item /dev/ttyS0\\
+      這是 serial RS232 port terminal，kernel driver 只是單
+      純往 RS232 register 送出 terminal 字元。
+    \item /dev/ttyUSB0\\
+      如果 USB port 連接 deive 的 USB device class 回報是
+      Communication ，這是 USB port rs232 不是 HID class，kernel driver 也
+      是單純往 USB 送 terminal 字元。
+    \item /dev/ptmx, /dev/pts\\
+      為了能遠端使用 terminal，Linux 提供 pseudotermianl 或叫 devpts 檔案系統
+      ， kernel 以 devpts filesystem mount 在 /dev/pts，而且每一次 mount 都是
+      獨立的 pts 系統， 使用上把他想成特殊的 IPC 雙向溝通機制，包含兩部份
+      \begin{itemize}
+        \item 一個 ptmx 端，一個用來模擬使用者輸入與讀進程式的 output。
+        \item 一個 pts 端，給需要 terminal 的程式使用。
+      \end{itemize}
+      當一個 process open(/dev/ptmx)，會得到 PTM (pseudoterminal master) 的fd
+      ，同時會產生一個 PTS (pseudoterminal slave) 建立在 /dev/pts 目錄裡面，可
+      以在 shell 用 \verb=# exec 3<>/dev/ptmx= 去開一個 ptmx 看 pts 下應會產生
+      slave terminal。 pty 是由 process 呼叫 \verb=posix_openpt()= 建立的
+      pseudotermianl，會打開 /dev/ptmx 有一對雙向溝通的 char devices。 ptm 部
+      份是用來模擬一個 terminal 用的，經由初始化，slave 部份會由 unlockpt()
+      unlock 掉， master 開始接收跟送字元到 slave device。 slave device 在
+      /dev/pts/x 經由 master 的呼叫 ptsname()，會像真的 tty 一樣工作，
+      \begin{center}
+        \includegraphics[width=0.6\textwidth]{images/ptmx-pts.png}
+      \end{center}
+      而每次 telnet/ssh/xterm 開出來的是所謂的 pseudo terminal，在 /dev/pts/ 下
+      ，這些 terminal emulator 只是提供像 termial 的模擬器，因為以前的 terminal
+      是 terminal 上的軟體控制硬體在處理這些進出的控制字元，computer 本身內不會
+      有 code 去處理螢幕鍵盤，是 terminal 控制螢幕跟鍵盤。而 emulator 只是個
+      software，控制螢幕跟鍵盤的事情是透過其他library 的，並沒有真正 touch 到硬
+      體，這就是為什麼叫 pseudo 的意思，她只是在 X 的 library 上開個窗子模擬
+      terminal 的長相， 然後他會開一個 pty，也就是 pts/下的terminal，並且處理螢
+      幕跟鍵盤的輸出輸入， 當有輸入時，pts 的檔案處理會把 stdio 進來的東西自動
+      加上控制字元，xterm 上的程式如果對 stdio/stdout 進出的，也會自然的從pts
+      拿進拿出，只是多加一層底層， 感受不到而已，例如 telnet/ssh 把這些字元串
+      送進相連接的 TCP socket, X socket 或者unix domain socket等等，這些字元串
+      就被送到遠方的 server 上去了，遠方的 telnetd 或者 sshd 的作用就像上面的
+      /bin/login會接收這些字元串，同樣也會打開遠端的一個 pts，然後這個 pts 的
+      相關stdio/stdout的處理能解讀送出這些控制字元串。 真正螢幕鍵盤的控制是在
+      client 這端的 xterm。只是以前 RS232 的傳輸改成 TCP/IP 的傳輸而已，或者說是
+      OSI 的 session 這一層。然後以前 RS232 時代是直接連著電腦的 ，例如
+      computer 在自己這邊的 /dev/ttyS2 上面等著，terminal 端在自己的 /dev/ttyS0
+      上收送，現在只是 client 端跟 server 端的程式各會打開自己端的一個 pts。
+    \item /dev/console\\
+      這個 /dev/console 從 kernel 2.1.71 開始由 kernel 直接控管，也就是說他不
+      能給所有的 user space 的程式控制，如果一般 shell 在這上面想要 open/ioctl
+      的話，是會失敗的，所以如果看到 bash 送出 "can not set terminal process
+      group" 之類的，就是可能玩到 console 這 device，這個 device 也因此 shell
+      等等的不能做 job control。/dev/console 就是之前說的所有 kernel message
+      會往裡面倒的 tty。
+    \item /dev/tty\\
+      表示目前程式控制的tty。/dev/tty0 則是表示"目前"所在virtual terminal 中的
+      tty1 tty2....的其中一個。命令 tty 可以顯示連在 tty 這隻程式 standard out
+      的 terminal 是誰
+      \begin{verbatim}
+$ tty
+      \end{verbatim}
+  \end{itemize}
+  座標移動作業都是下面 terminal 的能力所做，除了本機 /dev/tty0 ...　外，ttyS,
+  pts 真正畫面都是遠端 terminal 做的。
+  \\\\
+  當 login 時，或開 xterm，shell 會去開 ttyX 或者 pts/X，做為 interactive
+  terminal，這為 shell control terminal，才會有 background , foreground 等
+  shell job control。
+  \\\\
+  process 一定是從 parent fork 出來的，自動從 parent 那裡得到 fd 0,1,2 分別
+  為 stdin/stdout/stderr，即使沒有自己主動 open(/dev/ttyxx)，也會有 0,1,2
+  ，ttyname(fd) 會從給的 fd 參數抓到是否這個 fd 連到某個 terminal，tty 這個程
+  式會用 ttyname(STDIN)，如果沒有，顯示 not a tty，要將某個 terminal 指給某
+  個程式，就只要在 shell 用導向，把 stdin, stdout 都指向同一個 terminal 就好
+  \begin{verbatim}
+$ pgr < /dev/ttyX > /dev/ttyX 2>&1
+  \end{verbatim}
+  會發生 not a tty 情況為 process 也可能輸出入沒有 terminal，沒有 interactive
+  terminal， 可能 fd 0,1,2 關掉，使用 dup2() , pipe()，重新連結其他 fd
+  \begin{itemize}
+    \item 重導到另一個 fd， 例如 echo haha > file
+    \item 使用 pipe，例如 ls | grep text
+    \item 輸出入到 pts，例如 ssh
+    \item 在 boot 時，或者使用 container 時，都有可能發生 not a tty 情況，
+      \begin{itemize}
+        \item boot 時 /init, /sbin/init PID = 1，他沒有 tty，此時是 not a tty
+          的， init 直接輸出到 /dev/console，是 kernel 內部自己產生維護的
+          device， 所以感覺有輸出，這時還不是用 /dev/ttyX 的 driver，一直要到
+          真的 mount 上了
+          \begin{verbatim}
+mount -t devtmpfs dev /dev
+          \end{verbatim}
+          getty 執行了， 才得到 tty ，接下來的 login, shell 才有 tty，如果沒
+          有執行 getty， 是會發生 not a tty 的。
+        \item container 的情況也是類似，當轉過去新 root 時，/dev 下沒有
+          console，則連 tty 都沒有，因此需要 allocate 一個 tty 給 container
+          內的第一個 shell，或者 init，如果沒有 allocate 一個 terminal 時，
+          情況有點不同的是起始 container 會有一個呼叫 container 內 shell 的
+          runtime 程式，會把 shell 的 stdout 指到自己內部的 fd，抓到子程式的
+          stdout 也就是 shell 的 stdout，這時會把補抓到的字元都送到 runtime
+          程式的 stdout 去，由於只是補抓到的字元，看起來就沒有經過 terminal
+          的處理。
+      \end{itemize}
+    \item 在 chroot 時，移過去的 rootfs/dev 下沒有 device 檔，則程式無法 open
+      tty，通常 chroot, \verb=switch_root= 過去時，會叫一個 shell child，因此
+      沒有 /dev 下檔案，shell 也就沒有 control terminal，要過去前應該先把 /dev
+      下準備好。
+  \end{itemize}
+  從上可知，當寫應用程式有使用者界面時，是面對一個統一的 terminal UI 界面呼
+  叫與做事的，based 在 terminal 上的界面，有個 C 游標程式庫 ncurses 定義了
+  更高一層像 menu, window 等 Text UI (TUI)程式庫，他也定義了關於 key 的統一
+  code KEY SYMBOL，在 /usr/include/ncurse.h 可以看到，是 library 要把 terminal
+  的那些 code 轉成他自己的
+  \begin{verbatim}
+....
+#define KEY_DOWN        0402            /* down-arrow key */
+#define KEY_UP          0403            /* up-arrow key */
+#define KEY_LEFT        0404            /* left-arrow key */
+#define KEY_RIGHT       0405            /* right-arrow key */
+#define KEY_HOME        0406            /* home key */
+#define KEY_BACKSPACE   0407            /* backspace key */
+#define KEY_F0          0410            /* Function keys.  Space for 64 */
+....
+  \end{verbatim}
+  同樣在 Windows 系統上，新 UI 系統又對這些 key 重做了一個統一的
+  界面，例如 MS windows 是鍵盤 key code 轉為
+  \href{https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes}
+  {virtual key code}
+  \begin{verbatim}
+VK_LBUTTON	0x01	Left mouse button
+VK_RBUTTON	0x02	Right mouse button
+VK_CANCEL	0x03	Control-break processing
+VK_MBUTTON	0x04	Middle mouse button
+VK_XBUTTON1	0x05	X1 mouse button
+VK_XBUTTON2	0x06	X2 mouse button
+....
+  \end{verbatim}
+  X 是鍵盤 state code, key code 會轉為
+  \href{https://www.x.org/releases/X11R7.6/doc/xproto/x11protocol.html#keysym_encoding}
+  {X KeySyms}，蠻複雜的在 /usr/include/X11/keysymdef.h 定義，不過寫 code 時
+  ，是不管那些複雜 encode，直接用看得懂的 MACRO。
+  使用 xev 可以自己按鍵看 keysym 值為何
+  \begin{verbatim}
+$ xev -event keyboard
+更改鍵 mapping
+$ xmodmap -e "add Mod4 = Super_L Super_R"
+  \end{verbatim}
+  總之，只要是面對一個使用者(UI)界面工作的應用程式，就要遵守這使用者界面的
+  標準定義，所以工程師是哪一層的工程師，就熟悉哪一層的定義與呼叫，要當工程
+  師，就先決定想當哪一層訓練有素的汪汪而已。
+
+  \subsection{terminfo與termcap}
+  除了真實鍵盤的不同外，歷史上也有很多不同 terminal 標準，有的有彩色，有的有
+  新控制鍵，或有的支援更高的傳輸率 baud rate 等等，不同標準有不同能力。寫程式
+  每個都 open(/dev/tty)，然後一個個檢查可能的能力，就要瘋掉，所以又來了，
+  vt100 統整真實不同鍵盤，terminfo/termcap 統整可能不同 terminal 能力分類，
+  提供資料庫描述語言格式，並一個統一的程式庫呼叫來確定 terminal 能力。
+  \\\\
+  目前 terminal 的能力在 Linux 系統中是用 terminfo 這種格式的檔案來描述，這種
+  原始檔用 tic 命令轉成 binary 形式，目前可能藏在 /etc/terminfo,
+  /lib/terminfo, /usr/share/terminfo 下面，infocmp 可以知道目前 terminal 的
+  terminfo 原始檔定義。
+  \begin{verbatim}
+$ infocmp vt100
+#	Reconstructed via infocmp from file: /usr/share/terminfo/v/vt100
+vt100|vt100-am|DEC VT100 (w/advanced video),
+	am, mc5i, msgr, xenl, xon,
+	cols#80, it#8, lines#24, vt#3,
+	acsc=``aaffggjjkkllmmnnooppqqrrssttuuvvwwxxyyzz{{||}}~~,
+	bel=^G, blink=\E[5m$<2>, bold=\E[1m$<2>,
+	clear=\E[H\E[J$<50>, cr=\r, csr=\E[%i%p1%d;%p2%dr,
+	cub=\E[%p1%dD, cub1=^H, cud=\E[%p1%dB, cud1=\n,
+	cuf=\E[%p1%dC, cuf1=\E[C$<2>,
+	cup=\E[%i%p1%d;%p2%dH$<5>, cuu=\E[%p1%dA,
+	cuu1=\E[A$<2>, ed=\E[J$<50>, el=\E[K$<3>, el1=\E[1K$<3>,
+	enacs=\E(B\E)0, home=\E[H, ht=^I, hts=\EH, ind=\n, ka1=\EOq,
+	ka3=\EOs, kb2=\EOr, kbs=^H, kc1=\EOp, kc3=\EOn, kcub1=\EOD,
+	kcud1=\EOB, kcuf1=\EOC, kcuu1=\EOA, kent=\EOM, kf0=\EOy,
+	kf1=\EOP, kf10=\EOx, kf2=\EOQ, kf3=\EOR, kf4=\EOS, kf5=\EOt,
+	kf6=\EOu, kf7=\EOv, kf8=\EOl, kf9=\EOw, lf1=pf1, lf2=pf2,
+	lf3=pf3, lf4=pf4, mc0=\E[0i, mc4=\E[4i, mc5=\E[5i, rc=\E8,
+	rev=\E[7m$<2>, ri=\EM$<5>, rmacs=^O, rmam=\E[?7l,
+	rmkx=\E[?1l\E>, rmso=\E[m$<2>, rmul=\E[m$<2>,
+	rs2=\E<\E>\E[?3;4;5l\E[?7;8h\E[r, sc=\E7,
+	sgr=\E[0%?%p1%p6%|%t;1%;%?%p2%t;4%;%?%p1%p3%|%t;7%;%?%p4%t;5%;m%?%p9%t\016%e\017%;$<2>,
+	sgr0=\E[m\017$<2>, smacs=^N, smam=\E[?7h, smkx=\E[?1h\E=,
+	smso=\E[7m$<2>, smul=\E[4m$<2>, tbc=\E[3g,
+	u6=\E[%i%d;%dR, u7=\E[6n, u8=\E[?%[;0123456789]c, u9=\EZ,
+  \end{verbatim}
+  如果有個 terminal 連上來不在這支援裡面就會自動用 /lib/terminfo/d/dumb。通
+  常軟體都是透過 ncurses 這個 library 去送字元給 terminal 來控制，但也有的是
+  直接讀懂 terminfo 後自己處理。
+  \\\\
+  terminfo 用在 SysV/Linux，termcap 是以前舊有的格式與 library 用在古老 Unix
+  與 BSD 中。
+
+  \subsection{terminal 設定}
+  由於 terminal 兩邊底層溝通是有 rs232/uart protocol 的，如 parity, 多少 bits
+  傳輸代表一個字元， 因為以前資源少，英文字母又只有 26，所以有用 7 bits 就能
+  表示字元的設定，比較重要的還有 flow control，主要是兩邊傳輸時，怎麼知道什麼
+  時候開始，什麼時候結束，這有
+  \begin{itemize}
+    \item xon/xoff 軟體控制\label{sec:soft-flow-ctrl}，這是在一串 7 bits/8bits
+      前面多送一個 xon (0x11)， 尾巴送一個 xoff(0x13)。
+    \item rts/cts 硬體控制，rs232 的 pin 腳要有這兩根 rts/cts，並且 rs232/uart
+      晶片要能處理這兩根訊號。
+  \end{itemize}
+  使用 stty 命令設定 terminal 底層主要是 RS232/UART
+  \begin{verbatim}
+目前設定，設定前有減號表示沒有這設定
+$ stty -a
+特殊鍵，倒退鍵 erase
+$ stty erase ^?
+$ stty kill ^u
+$ stty intr ^C
+速度
+$ stty speed
+$ stty 19200
+長寬
+$ stty size
+$ stty cols 150
+$ stty rows 100
+flow control
+$ stty ixon ixoff
+$ stty crtscts
+  \end{verbatim}
+  其中設特殊鍵時，很多應用軟體用 Ctrl-v 鍵表示後面跟著的鍵不要雞婆把他解釋
+  用掉了，shell 也可以，不要傻傻用兩個字元打出 \verb=^H=，而是要先 Ctrl-v
+  再 Ctrl-h 就能送出真實 Ctrl-h 的碼。
+  \begin{itemize}
+    \item erase 就是倒退鍵 Ctrl-?
+    \item kill 砍掉整行鍵 Ctrl-u
+    \item interrupt 通常就是 Ctrl-C
+    \item quit 除了 interrupt 還會造成 core dump, \verb=Ctrl-\=
+  \end{itemize}
+  這些設定能力， POSIX 提供 termios API 組裡面使用。
+  tput, tset 玩高階 terminfo 的能力，主要是游標，顏色等等
+  \begin{verbatim}
+$ tput init
+$ tput clear
+$ tput reset
+$ tput cup 23 4
+目前是哪種 terminal
+$ tset -r
+  \end{verbatim}
+  OS 的 terminal mode 又分類有下列幾種，算是某種一團設定的集合 profile
+  \begin{itemize}
+    \item SVR4/POSIX canonicail mode 與 BSD cooked mode\\
+      輸入在 newline, EOF, EOL 字元後才處理， 有 echo 能力，鍵盤敲的字元會被
+      顯示回螢幕上， 提供行編輯能力，特殊字元像 ERASE KILL 是會被 terminal
+      程式解讀用來做編輯動作。
+    \item SVR4/POSIX non-canonicail mode 與 BSD raw mode\\
+      字元一個輸入就馬上處理，也沒有編輯能力，也不進行特殊字元解讀。
+    \item BSD cbreak mode\\
+      字元輸入馬上處理，沒有編輯能力，但特殊字元會解讀，例如 Ctrl-C。
+  \end{itemize}
+  所以 stty 設定一組預定的設定，不光是單項設定
+  \begin{verbatim}
+$ stty cooked
+$ stty raw
+$ stty cbreak
+$ stty pass8
+  \end{verbatim}
+  要 reset 目前 bash 關聯的 terminal
+  \begin{verbatim}
+$ stty sane
+$ reset
+$ clear
+  \end{verbatim}
+  要針對特別例如 ttyS0
+  \begin{verbatim}
+$ stty -F /dev/ttyS0 sane
+  \end{verbatim}
+
+  \subsection{init/systemd getty 啟動}
+  getty 是第一個控制 tty 的程式，通常由系統 init 叫起來，他會去 open(/dev/tty)
+  像用檔案般的 read/write fd ， 用 termios 裡面的 API，例如 tcsetattr()，設定
+  terminal 底層的參數， 例如速度 baud speed, 倒退鍵是什麼啦等等，會把
+  /etc/issue 的字串打在螢幕上，並且印出 login: 提示符號等待使用者輸入
+  id/password ，然後就負責叫出 login，login 會先去請 pam 模組檢查 /etc/security
+  看是否允許這個 user 從這邊連上來，例如有的設定中 root， 不准從遠端登入，一定
+  要在 console 前登入， 然後呼叫 API 檢查，如果通過，就叫出 shell, bash。
+  \\\\
+  這時變成 shell 會去 open(/dev/tty)，然後在 /dev/tty 上寫出 prompt 等待使用
+  者下命令， 在 shell 打字，通過 /dev/tty read 進來， shell 檢查，看看是不是
+  shell 保留的例如 if else fi 等 shell 內部命令，而碰到像 echo, 就又會把收進
+  的字串往 /dev/tty 丟。 tty 在 kernel 內解釋有特殊意義的就在硬體的記憶體上
+  放上特定的內容，硬體上看到這些內容就會印出來了，其實這過程很快，不用擔心。
+  \\\\
+  現代 systemd 啟動 getty 的方法除了叫用 systemd-getty@.service，
+  還會使用 systemd 的 generator 功能， systemd.generator 功能是
+  \begin{itemize}
+    \item 有需要資源時，才去產生 service，所以像虛擬 terminal tty2, tty3 ...直
+      到發現有連線了，才會去啟動 getty。
+    \item 當組態檔改變時，跑 systemctl daemon-reload 會重讀組態檔，把所有相關
+      unit 重跑一遍，例如 /etc/fstab 改變了，需要重 mount，才會重跑全部。
+  \end{itemize}
+  必須要實做一個 generator 程式放到 /usr/lib/systemd/system-generators 下面
+  ，systemd 會在 boot 與重新載入時，來執行相對應 service
+  \begin{verbatim}
+$ /sbin/getty `tty`
+  \end{verbatim}
+  agetty 的實做能有 -{}-autologin 選項，如果要做 live linux 像 archlinux 那樣
+  ，可以在 init 時使用 -{}-autologin root。
+
+  \subsection{連結外部的 terminal/modem 軟體}
+  如果要進行長距離傳輸時，terminal 通常要連著 modem, modem 是一種轉換 analog
+  訊號與 digital 訊號的裝置，目的在能使用傳統傳遞 analog 訊號的傳輸媒體能傳遞
+  digital 訊號， 例如透過電話線以前必須是 analog 訊號，到達遠方後，再反解回來
+  ，他跟上面的 terminal 一樣有不成文的工業標準命令就是
+  \href{http://en.wikipedia.org/wiki/Hayes_command_set}
+  {Hayes} 命令。也就是說上面的 ESC 命令是控制螢幕用的， 但Hayes命令是控制
+  modem 用的，ESC 命令現在都在 kernel 的 tty 模組內，而 minicom 有能力處理解釋
+  Hayes 命令。Hayes 命令以 AT 開頭，後面也是跟著一些規定，常見的如 dial(撥號)
+  ，hangup(掛斷)等等。
+  \\\\
+  當作 computer 用時，getty 也可以直接給一個init hayes 命令給外部 modem，然後等
+  在 ttyS? 上接受使用者遠方的 login。IBM 特別給了 DTE(data terminal equipment)
+  與 DCE (data circuit-terminating equipment)的名稱來函蓋泛 terminal 跟 modem
+  的 device。
+  \\\\
+  基本上不需要任何軟體，光是echo xxx > /dev/ttyS0 或者cat /dev/ttyS0 都可以送
+  出與收到ttyS0傳來的東西，但這樣無法方便的buffer一來一回，所以可以用
+  \begin{itemize}
+    \item cu 很簡單的純 terminal 軟體
+    \item screen 純 multiplex terminal 軟體
+    \item minicom 像古早 DOS 下的 modem 連接軟體telix，也就是說他把 Hayes AT
+      命令藏 起來，例如dial，就不需要自己打一堆 AT 字串，內定的 profile 是會
+      嘗試著連接 /dev/modem 這個 device，可以ln /dev/ttyS0 或者其他可能的
+      serial terminal。
+    \item sx/sb/sz rx/rb/rz 是在 modem 上的傳檔命令，用在 XMODEM/YMODEM/ZMODEM
+      的傳檔 protocol，如果直接兩台電腦用 rs232, modem 可以用這互傳檔案。
+  \end{itemize}
+  來跟某個裝置溝通。
+  \\\\
+  screen 是個可以在一個 screen 中切換很多不同的terminal，就像 vim/tmux
+  在一個可以同時改很多檔案
+  \begin{itemize}
+    \item Ctrl-a \verb="=  列出所有的terminal
+    \item Ctrl-a c 建立新terminal
+    \item Ctrl-a n 跑到下一個terminal
+    \item Ctrl-a S split一個新的region window
+    \item Ctrl-a |  split新region window但是是vertical的
+    \item Ctrl-a tab 跑到下一個region window
+    \item Ctrl-a X 砍掉這region window
+    \item Ctrl-a k 砍掉這terminal
+    \item Ctrl-a b 送出rs232 break
+  \end{itemize}
+  screen /dev/ttyS0 的話就會跟ttyS0直接溝通。如果連上後敲敲 enter 出來亂七八
+  糟的東西可能是 baud rate 不對，screen /dev/xxxx 後面可以跟著 stty 的設定。
+  例如
+  \begin{verbatim}
+# screen /dev/ttyUSB0 115200 cs8
+  \end{verbatim}
+  有時 detach 還是無法清掉他，可以用 -X kill 想辦法砍掉他
+  \begin{verbatim}
+# screen -ls
+There are screens on:
+	9184..dell-9020	(07/22/2025 06:12:48 PM)	(Detached)
+	8822.pts-4.dell-9020	(07/22/2025 05:51:45 PM)	(Detached)
+2 Sockets in /run/screen/S-root.
+root@dell-9020:~# screen -r 9184 -X kill
+  \end{verbatim}
+  而用 YMODEM 傳檔給 RS232 界面用 sb，例如 rs232 遠端已經有程式執行準備接收
+  ，在我們這端送出檔案
+  \begin{verbatim}
+# sb -T /srv/tftp/ap3g3-k9w8-ubifs-17_9_4_27.img
+  \end{verbatim}
+
+\section{firmware}
+電腦機器不會無緣無故就會讀鍵盤，畫螢幕，所以開機後到讀進 OS 前的動作都是靠原本
+就藏在機器 ROM 裡面的軟體執行的，這樣的軟體統稱為 firmware，所有出廠有指令的晶
+片通通都有 firmware，不然是不可能執行的。
+\begin{itemize}
+  \item firmware 也是軟體，傳統上只是藏在即使不通電，也不會消失的 ROM/flash 記
+    憶體中。 現代的 microcontroller 則內部會包一個 on-chip ROM 直接藏在裡面。
+    ROM 裡面的 firmware 是會一開機，就映射到某系統 RAM 的記憶體特殊位址的，而有
+    的位址是特別開機會去執行的。
+  \item 新 device 現在有所謂的 loadable firmware，是每次都要重新 load firmware
+    到 device 上的 RAM 去的，這有好處的是只要設計單一有 RAM 的硬體就可以適用不同
+    晶片選擇設計，等於當作一般軟體使用，客戶支援改版也容易。
+  \item 執行 firmware 一樣可以讓系統 CPU 來執行，但通常指的是自己本身的小系統
+    的不同 CPU 來執行，例如小系統是由 ARM CPU 跑的，也可以是 GPU 等等，只要是
+    有指令集的晶片都是可以執行 firmware 的。而現在板子內尤其 blade server
+    都有很多小系統有自己的 microp 與相對應的 ram, bus 藏在裡面的。
+  \item 只要是軟體，就意味他可能對應某個更複雜的管理機制， 硬體管理的複雜化與結
+    構化與提供更複雜的邏輯，例如多功能的硬體，以往硬體功能多散在各個晶片，但現代
+    晶片能一顆卻有多種功能， 很多工作模式等等，像顯示晶片後來有 HDMI, Display
+    port 有音效功能，又後來有 3D 遊戲的 3D GPU 有統計成像指令，還有串流影音的解
+    碼，解壓縮等一堆新功能，又或者像 RAID 這種處理備援硬碟的邏輯太複雜。這些管
+    理規則的分層分類與實做是沒有特定標準的，是私有公司在硬體上設計有分類結構的
+    ，需要特殊設定的。如理論上紅綠燈就只是紅燈停綠燈走，所以軟體設計抽象層，可
+    能就只有紅燈與綠燈的兩種分類，但後來延伸出有左轉綠燈，有小綠人快走閃秒綠燈
+    等硬體不同實做，是不同廠商需要特別設定的。同樣的問題出現在軟體中，硬體抽象
+    層 (HAL, hardware abstration layer) 即使被定義，但不可能滿足所有可能出現的
+    雜七雜八新可能硬體。
+  \item firmware 與 OS driver 都是可以對硬體做設定與要求的，不同在於 firmware
+    的 interface 就單純是某段實體記憶體位址上有某段 code，回傳結果放在特定記憶
+    體位址上，OS driver 則是還要兼顧 OS 的要求，提供 OS 或某個抽象化程式庫的呼
+    叫要求。例如車子操作，就是加油，煞車等等操作，可是 OS driver 的意思就是還
+    必須遵守交通規則的操作。 在沒有複雜 OS 環境的 device，或小系統不同 CPU 指
+    令情況下，通知 device 用他自己 firmware 呼叫是比較可行的。
+    應用程式可以根據權限呼叫想要 API，但最上層的應用程式主要還是要透過層層的
+    library 呼叫，如果是 host 上想要功能，則透過 memory map 設定 register
+    要求 device 自己叫用自己的 firmware。
+  \item 私有硬體公司有的為了保護硬體設計祕密，不願公開文件，也不願公開 source
+    code 的 firmware，使用 loadable binary firmware 的方法，沒有文件根本不知道
+    那串 010101010....指令在做什麼，也無法進行 reverse engineering。
+  \item firmware 通常指的是小小二元執行檔，稱為 binary blob，但有的 embedded
+    系統公司說的 firmware 根本就是整個 Linux 系統，整個 ROM 就是個小硬碟，升
+    級時等於把整個 Linux 蓋上去 ROM。 現代系統尤其是 blade server 機器，一塊
+    板子上，裡面其實都有很多獨立小系統帶著 OS (現代都是 Linux)在裡面，然後彼
+    此能傳資料，所以有的公司說的 firmware 是整個 embedded Linux distro image。
+  \item 公開的 firmware 也是有標準規格的，有的是工業標準，例如 PC BIOS，VGA
+    BIOS/VESA BIOS，UEFI, ACPI 等等，這些規格有特殊實體記憶體位址要放什麼東西
+    的規定與功能呼叫。
+\end{itemize}
+firmware 的作用
+\begin{itemize}
+  \item 做基本的初始檢查，所有機器一開，都要做健康檢查的。
+  \item 做基本的初始設定，晶片檢查完，要設定某些 bit 在某些狀態 01100....。
+  \item 在某些特定的記憶體位址提供程式庫等待呼叫。
+\end{itemize}
+firmware 不只開機的 BIOS/UEFI，現代新硬體很多沒有細部規格標準與更複雜的管理的像
+%https://superuser.com/questions/935217/how-is-microcode-loaded-to-processor
+\begin{itemize}
+  \item GPU 需要設定像 mode vga, 1080, 2k, 4k 等，音效，3D 指令，串流解壓縮等
+    複雜功能。
+  \item wifi 需要調整天線，設定頻率，頻道，處理無線認證等等。
+  \item network 最早像網路開機的 bootp / pxeboot 需要有 TCP/IP 與 dhcp client
+    ，tftp 傳檔等開機就能執行的功能。
+  \item storage 例如 RAID 硬碟壞掉了怎麼辦。
+  \item CPU 以往由於歷史因素，有些指令設計與後來的實際電路不見得很合，因此後來
+    當硬體設計有小瑕疵時，能夠用 microcode 做彌補。等於是組合語言的 interface
+    跟實際電路中間的轉換，提供工程人員設計除錯彈性等好處。BIOS/UEFI 更新能夠更
+    新 CPU microcode，但現在也用 loadable firmware 方式，每次開機都 load。
+\end{itemize}
+在 device 端也很多都需要 firmware，例如 USB 鍵盤，USB storage 都有上層 protocol
+跟硬體轉換需要處理，小小一顆裡面都藏有 microp 跟 firmware 的 ，只是一般使用者
+不知道而已。
+\\\\
+傳統的 firmware 都要靠抹寫(flashing)機器整個蓋掉某個 ROM， 因為是要傳輸資料的
+，所以一樣遵循網路7層協定時，layer 1 電子訊號不同， layer 2 傳輸除錯 protocol
+不同等因素，很多公司出的抹寫機器剛開始也只能處理特定 ROM device，後來越做越好
+，也有通用型抹寫工具。而在已經使用的系統(主機板)中，本身 firmware 就一定要提
+供升級工具程式來對某個 ROM 做抹寫，傳統公司都是自己做自己工具程式，掛在 bus
+上的晶片， 則會從 bus 上寫入。
+
+  \subsection{Linux /lib/firmware}
+  %https://unix.stackexchange.com/questions/455137/firmware-packages-what-do-they-actually-do
+  目前 Linux 對於私有公司 firmware 應用為 device driver 使用，他不是上述所說
+  的真的會去抹寫掉晶片上的 ROM 區域，而是現在新 device 需要的 loadable
+  firmware， device driver 會每次將藏在 /lib/firmware 下的 binary blob 從
+  device 所在 PCI/USB bus 用這 device 提供的特殊方法經由 BUS 傳過去 device 的
+  RAM 中，他不是一次性的而是每次 kernel 起來 load driver 時都要這麼做，這
+  firmware 不是給 kernel 用的，是給 bus 上的 device micro processor 執行的。
+  \\\\
+  除了 /lib/firmware 外，也可改變 path
+  \begin{verbatim}
+echo "/my_firmware/path" > /sys/module/firmware_class/parameters/path
+  \end{verbatim}
+  kernel device driver 可以是當初就 compiled built-in 在 kernel 內，也可以是
+  編譯成 module 的，所以 built-in driver 在 kernel image 裡面，firmware 必須在
+  initramfs 裡面，一般 module 的就放在真的 root filesystem /lib/firmware。
+  \\\\
+  有的 kernel driver 會實做註冊一個 firmware upload 的呼叫，讓 admin 使用者能
+  手動 upload firmware，他會在 /sys 下產生
+  \begin{verbatim}
+/sys/class/firmware/<device>/loading
+/sys/class/firmware/<device>/data
+  \end{verbatim}
+  data 是要 copy 的檔名， loading 是 1 時，會開始把檔案傳進 kernel，loading
+  是 0 時，表示傳輸結束。
+  \\\\
+  在 /etc/fstab 看有沒有啟用 atime，使用
+  \begin{verbatim}
+# find /lib/firmware -atime -1
+  \end{verbatim}
+  找出過去 24 小時內被使用的 firmware，就知道到底系統上多少 bin file 是被使用
+  的。
+  \\\\
+  目前
+  \href{https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain}
+  {Linux firmware}有些 device 須注意
+  \begin{itemize}
+    \item GPU AMD 的 ATI Radeon 或 AMDGPU 系列都必須要有相對應的 GPU firmware，
+      X server 或許還能用 VESA 標準強制在 text mode 下用 xinit 跑起來，但不管是
+      kernel KMS 設定或 Xorg AMD DDX driver 都起不來，這會連一般 tty console 都
+      顯示模式與字體大小怪怪的或讓 display manager 跑不起來。
+    \item GPU Intel 不需要特殊 firmware 就能跑 X，但從第九代 CPU 開始，必須有
+      firmware 才能使用新的 GuC, HuC (micro controller)，才有 H.265 解碼，與
+      加速好處。
+    \item GPU Nvidia RTX, GTX9xxx 需要 firmware 是 Nvidia sign 過的才能跑，
+      Xorg Nouveau driver 需要 firmware 才有加速效果。
+    \item Wifi 晶片一定要有 firmware 不然無法認證 access point。
+    \item 有些網路卡，螃蟹卡(realtek) 的dmesg 會有錯誤，但仍然可以動，只是有
+      bug, 但有的 realtek 晶片一定要有 firmware。
+  \end{itemize}
+  CPU microcode 跟 loadable firmware 同樣的觀念
+  \begin{itemize}
+    \item intel 使用 /lib/firmware/intel-ucode/<family>-<model>-<stepping> 檔案
+    \item amd 使用 /lib/firmware/amd-ucode
+  \end{itemize}
+  最後有些文件說到使用 Linux Vendor Firmware Service (LVFS) 的 fwupd 與 fwupmgr
+  ，這跟 /lib/firmware 下的是兩碼子事，這通常是用來做抹寫系統 ROM 用的，像是
+  BIOS/UEFI，或特殊硬體的 ROM 像特殊 keyboard，不過支援機器大部份是 dell 的，
+  不是很通用。
+
+  \subsection{on board firmware}
+  如之前所說機器一來，上面有很多工業標準的 firmware 已經在上面，在 /proc/iomem
+  會有所 map 到的主記憶體位址，只是進到 Linux，這時的 x86 已經是 protect mode
+  ，不過相對於 real mode， 整個 protect mode 只是對於 memory 存取
+  \begin{itemize}
+    \item 變成直接 linear address, real mode 用很神奇兩個 register 表示法定
+      址， 來表示真實的記憶體位址， protect mode 不再用這種奇怪的定址
+    \item 有更多對位址存取權限檢查。
+  \end{itemize}
+  這不影響 memory map，在 0xfffff (1M)下，只是原本的 BIOS 不會再使用，有些
+  firmware，可以丟掉，有的用途繼續保留。 protect mode 的 memory map 可以從
+  /proc/iomem 看到， real mode 用 BIOS 呼叫使用 INT 15h, EAX=0xE820 來得到可能
+  的 extended memory map
+    \begin{verbatim}
+root@dell-9020:# cat /proc/iomem
+00000000-00000fff : Reserved
+00001000-000917ff : System RAM
+00091800-0009ffff : Reserved
+000a0000-000bffff : PCI Bus 0000:00
+000c0000-000cffff : Video ROM
+000d0000-000d9dff : Adapter ROM
+000da000-000dafff : Adapter ROM
+000db000-000dbfff : Adapter ROM
+000e0000-000fffff : Reserved
+  000dc000-000e7fff : PCI Bus 0000:00
+  000f0000-000fffff : System ROM
+00100000-d4691fff : System RAM
+d4692000-d4698fff : ACPI Non-volatile Storage
+d4699000-d4ac9fff : System RAM
+d4aca000-d4f54fff : Reserved
+d4f55000-daeeafff : System RAM
+daeeb000-daffffff : Reserved
+db000000-db75ffff : System RAM
+db760000-db7fffff : Reserved
+db800000-dbfadfff : System RAM
+dbfae000-dbffffff : ACPI Tables
+dc000000-dd71bfff : System RAM
+dd71c000-dd7fffff : ACPI Non-volatile Storage
+dd800000-deb8bfff : System RAM
+deb8c000-deffffff : Reserved
+df000000-dfffffff : RAM buffer
+e0000000-feafffff : PCI Bus 0000:00
+  e0000000-efffffff : PCI Bus 0000:01
+    e0000000-efffffff : 0000:01:00.0
+  f7e00000-f7efffff : PCI Bus 0000:01
+    f7e00000-f7e3ffff : 0000:01:00.0
+    f7e60000-f7e63fff : 0000:01:00.1
+      f7e60000-f7e63fff : ICH HD audio
+  f7f00000-f7f1ffff : 0000:00:19.0
+    f7f00000-f7f1ffff : e1000e
+  f7f20000-f7f2ffff : 0000:00:14.0
+    f7f20000-f7f2ffff : xhci-hcd
+  f7f30000-f7f33fff : 0000:00:1b.0
+    f7f30000-f7f33fff : ICH HD audio
+  f7f35000-f7f350ff : 0000:00:1f.3
+  f7f36000-f7f367ff : 0000:00:1f.2
+    f7f36000-f7f367ff : ahci
+  f7f37000-f7f373ff : 0000:00:1d.0
+    f7f37000-f7f373ff : ehci_hcd
+  f7f38000-f7f383ff : 0000:00:1a.0
+    f7f38000-f7f383ff : ehci_hcd
+  f7f39000-f7f39fff : 0000:00:19.0
+    f7f39000-f7f39fff : e1000e
+  f7f3a000-f7f3afff : 0000:00:16.3
+  f7f3c000-f7f3c00f : 0000:00:16.0
+    f7f3c000-f7f3c00f : mei_me
+  f7fd0000-f7fdffff : pnp 00:06
+  f7fee000-f7feefff : pnp 00:06
+  f8000000-fbffffff : PCI ECAM 0000 [bus 00-3f]
+    f8000000-fbffffff : Reserved
+      f8000000-fbffffff : pnp 00:06
+fec00000-fec00fff : Reserved
+  fec00000-fec003ff : IOAPIC 0
+fed00000-fed03fff : Reserved
+  fed00000-fed003ff : HPET 0
+    fed00000-fed003ff : PNP0103:00
+fed10000-fed17fff : pnp 00:06
+fed18000-fed18fff : pnp 00:06
+fed19000-fed19fff : pnp 00:06
+fed1c000-fed1ffff : Reserved
+  fed1c000-fed1ffff : pnp 00:06
+    fed1f410-fed1f414 : iTCO_wdt.1.auto
+      fed1f410-fed1f414 : iTCO_wdt.1.auto iTCO_wdt.1.auto
+    fed1f800-fed1f9ff : intel-spi
+fed20000-fed3ffff : pnp 00:06
+fed40000-fed44fff : pnp 00:00
+fed45000-fed8ffff : pnp 00:06
+fed90000-fed90fff : dmar0
+fee00000-fee00fff : Reserved
+ff000000-ffffffff : Reserved
+  ff000000-ffffffff : INT0800:00
+    ff000000-ffffffff : pnp 00:06
+100000000-41dffffff : System RAM
+  157400000-1583fffff : Kernel code
+  158400000-158f81fff : Kernel rodata
+  159000000-15926d87f : Kernel data
+  159b29000-159ffffff : Kernel bss
+41e000000-41fffffff : RAM buffer
+  \end{verbatim}
+  我這台電腦是 16G 的。41fffffff 剛好可以 cover，最後 kernel 部份在
+\[ \mathsf{0x15a000000} = 1 * 16^{8} + 5 * 16^{7} + 10 * 16^{6} = 5804916736 \]
+  大概在 6GB 的地方。
+  \\\\
+  memory map 超過 1MB 以上的使用 extended memory，這部份是沒有標準的，
+  \begin{center}
+    \begin{tabular} {|c|c|c|c|}
+      \hline
+      start & end & size & description \\
+      \hline
+      0x00100000 & 0x00EFFFFF & 0x00E00000 (14 MiB)& 一般 DOS Extended memory\\
+      \hline
+      0x00F00000 & 0x00FFFFFF & 0x00100000 (1 MiB) & ISA MMIO 設備，不過新電腦都是 PCI了\\
+      \hline
+      0xC0000000 & 0xFFFFFFFF & 0x40000000 (1 GiB) & \parbox{8cm}
+      {PCI MMIO 設備(包括掛在 PCI 下的 USB 設備，
+      SPI/ISA PnP 設備, APIC interrupt DMA 設定)
+      ACPI table, ACPI BIOS,
+      }\\
+      \hline
+    \end{tabular}
+  \end{center}
+  不管怎樣，最後只在乎 I/O 是怎麼利用 firmware 的，其他 OS 控管的就讓 OS 去
+  傷腦筋，/proc/iomem 看得出大概在 0xC0000000 後 1GB 是設備 memory map 到
+  的地方。 有 ACPI Table，PCI bus 上的設備，SPI/ISA PnP 設備，interrupt APIC
+  ，DMA 控制都在這裡， ACPI table 與 ACPI BIOS 是有可能被 init 程式拿來使用的。
+
+  \subsubsection{PC BIOS 與 DOS}
+  real mode 從 0xF0000:0x0FFF0 = 0xFFFF0h 開始， 基本的 PC 開機後執行的程式，
+  一定跳到這裡開始。 F0000 - FFFFF 64k 都是開機後的程式，這裡面的程式執行檢查
+  與設定最後會把 MBR 載入到 0x7c00，就是 GRUB 開始地方，然後跳到那裡去載入 OS
+  ，整個 64K 是硬體會 map 到 ROM 去 的，也不可寫入的。
+  \\\\
+  PC BIOS 也提供
+  \href{https://en.wikipedia.org/wiki/BIOS_interrupt_call}
+  {BIOS interrupt} 的 ISR，包括鍵盤，顯示，儲存晶片的週邊發生
+  中斷了，會跳到的可能呼叫。
+  PC BIOS 也提供像是副程式(service)一樣的呼叫，例如之前在說明 PC 鍵盤時，雖
+  然我們了解整個硬體鍵盤規格，但每次存取時，不會希望每次都做同樣的一堆事，
+  而且不同應用軟體重複寫一樣的東西，不僅很笨，在執行時，記憶體更是浪費。
+  還有像鍵盤有傳統鍵盤，PS/2 鍵盤，現代還有 USB 鍵盤，每種的底層傳回 code
+  都不一樣，所以 BIOS 也有硬體抽象層的意義，把真實鍵盤的支援用一個副程式解決，
+  可以直接用 PC BIOS 的 int 組語界面呼叫，同樣的抽象意義也在磁碟存取，螢幕
+  存取上，例如
+  \begin{verbatim}
+mov ah, 0x0e    ; function number = 0Eh : Display Character
+mov al, '!'     ; AL = code of character to display
+int 0x10        ; call INT 10h, BIOS video service
+  \end{verbatim}
+  OS 像古老的 DOS 也算是上層應用軟體， 只是 DOS 也提供 DOS 的副程式(service)，
+  \href{https://en.wikipedia.org/wiki/DOS_API}{DOS API interface}，
+  在 int 0x21 \~{} int 0x2F 裡面，DOS 可以基於 BIOS 上，也能自己用已知
+  的硬體規格重寫， 古時 x86 沒有嚴格的記憶體轉換，保護權限使用，所以 OS
+  與實際應用軟體界線沒有很大區分，應用程式例如想寫一個編輯器 editor 時，
+  可以直接呼叫底層 BIOS 也能呼叫 DOS 提供的副程式。兩者的差別在於
+  \begin{itemize}
+    \item DOS 作為 OS 包括了 process 的執行離開管理，BIOS 是沒有上層管理
+      概念的，所以沒有什麼 process, 檔案系統管理，根目錄，檔名等東西能被
+      看見， 是有更上層的管理軟體才有的。
+    \item 更上層的 I/O 使用，例如在從鍵盤存取只有單純的拿出一個 key 的值
+      ，但在更多應用，像 terminal 是會打出一行字按下 Enter 才會送出，這樣
+      的處理是更多上層管理想法才有的。
+  \end{itemize}
+  當 firmware 載入 0x7c00 後，接著會載入兩個檔案 io.sys msdos.sys
+  最後啟動 command.com 執行檔，就相當於 shell, bash ...。這些 .sys 就是這
+  些 int 副程式，最後看到的
+  \begin{verbatim}
+C:>
+  \end{verbatim}
+  就是 command.com 發出的。
+  \\\\
+  \subsubsection{週邊卡 firmware - VGA BIOS}
+  在 BUS 的週邊插卡也能帶上自己的 firmware，並且在開機時，能夠自動執行， 這是
+  在 BIOS extension ROM 地方的程式 ， 在 BIOS 完成 POST (Power-on self-test)
+  ，在 load 0x7c00 (GRUB) 前會搜尋這地方，系統上的 BUS 會把卡上的 ROM map 到
+  這地方來 ，C0000 \~{} F0000 間， 在 C0000 上 20bits，或有的會 C0000 上 24/32
+  bits， 每 2KB 一個間隔掃描與執行，只要最後 0x55AA 就是一個合法的 ROM entry。
+  0x55AA 前面兩個數字，一個是 512B 的倍數，表示 firmware 的總大小，另一個是
+  offset entry 距離， 有可能會增加新的 BIOS 副程式或取代掉原本的 BIOS 副程式，
+  例如以前的 SCSI 介面卡，會增加原本 PC IDE/ATA 的硬碟讀取能力。
+  \\\\
+  C0000 \~{} C7FFF 這段是 VGA BIOS，也就是顯示卡上的 ROM 所 map 過來的程式。
+  因為顯示器很重要，跟人溝通的資訊都在顯示器上，通常也是馬上要完成初始設定
+  的地方，如果在 POST 例如記憶體不對，螢幕就會一片黑，就是 VGA ROM 沒進來
+  前，POST 就失敗了。
+  \href{https://en.wikipedia.org/wiki/Video_Graphics_Array}
+  {VGA} BIOS 實做了
+  \href{https://en.wikipedia.org/wiki/INT_10H}{int 10} 的規定，還有
+  \href{https://en.wikipedia.org/wiki/VESA_BIOS_Extensions}
+  {VESA BIOS Extensions} (VBE) 的公開規格，系統 firmware 對系統晶片像記憶體
+  ，IDE/ATA 等控制晶片做的，就是 VGA BIOS 對顯示晶片做的初始與公開規格的副
+  程式一樣。
+  \\\\
+  規格變化是 CGA -> EGA -> VGA -> VESA，傳統 VGA 的規格在 int 10h 最大在
+  640 x 480 x 16 顏色(4bit)， VESA 規格最大 1280x1024x24bit color，後來好的顯示
+  卡上的 ROM，開機會提供新 interrupt 服務。Linux kernel command option 有個
+  vga 設定 booting 時的 vga mode
+  \begin{verbatim}
+vga=0xHHH
+  \end{verbatim}
+  HHH 是他定義的 3 個 16 進位數字。
+  \\\\
+  VBE 在新 OS protect mode 也不用了，新的硬體的 driver 更高解析度更好功能都是
+  顯示晶片公司私有的 protocol 溝通了，只是 VBE 規格是公開的，所以在虛擬機器裡面
+  可以實做，另外還有 vmware 的 video SVGA 虛擬晶片規格也是有實做。
+  \\\\
+  現代作業系統除了開機的 grub 會去用 BIOS 呼叫外，不會再回到 real mode 下
+  用 BIOS 了，連 VGA BIOS 也都不再用，而是自己控制那些記憶體位址上的
+  register，自己的副程式呼叫， 這些就是 OS 的 driver。也就是
+  \begin{itemize}
+    \item 開機時應用程式像 GRUB 的硬體 driver 是那些 BIOS 副程式，當然也能
+      自己寫就是。
+    \item DOS 的 driver 也可能是 BIOS 也可能自己用組語重寫。
+    \item 新的 Linux, Window 不再使用 BIOS 與 DOS 呼叫，而都是自己對於硬體的
+      了解所寫出相對於這個 OS 的 driver，當然新 OS 也不會用什麼 int 21 了，
+      自己 system call 有自己中斷實做(Linux/Unix 在 int 0x80)，也有更複雜的
+      管理 service。
+    \item 如果碰到公司不願公開硬體軟體文件的，就用 loadable firmware ，這樣
+      的 memory map register 設定裡面，會有請求設備代勞運算的設定(命令)。
+  \end{itemize}
+
+  \subsubsection{DMTF 規格}
+  \href{https://en.wikipedia.org/wiki/Distributed_Management_Task_Force}
+  {Distributed Management Task Force (DMTF)} 是一個工業標準化的組織，成員是由各
+  大公司組成，目的是要提供一組分類完善的資料結構與 interface 呼叫，給 server,
+  storage, network 等商用環境管理用，一個公司內的環境，lab 等等，裡面成千上萬
+  的機器分類資料與管理。
+  \\\\
+  DMTF 很多規格，一般使用者會看到的
+  \begin{itemize}
+    \item SMBIOS (System Management BIOS)
+      規定BIOS裡面必須提供一些資料，像是CPU, 主機板廠商型號等等資料。
+      seabios free opensource bios，目前是虛擬機器 qemu 的內定 BIOS。
+    \item DMI (desktop management Interface)
+      SMBios 對外的 interface為 DMI ，他規定了這些資料要放在哪些特定的記憶體位
+      址讓大家讀取而不是雜亂的亂放。目前各板子廠商多有提供
+    \item Web-Based Enterprise Management (WBEM) 主機板的管理現在多用 web based
+      的方法，這個定義有關 Restful API 的實做。
+  \end{itemize}
+  在 Linux 上主要是 /dev/mem 是整個 memory 的 dump device node，所以從標準上的
+  位置去看去呼叫，就能得到一些 SMBIOS 資訊。
+  \begin{verbatim}
+# dmidecode --type 0是bios資訊
+# biosdecode
+# dmidecode --type 1是系統資訊
+# dmidecode --type 2是板子資訊
+# dmidecode --type 17是記憶體資訊
+  \end{verbatim}
+  所有的 type
+  \begin{itemize}
+    \item 0 BIOS
+    \item 1 System
+    \item 2 Base Board
+    \item 3 Chassis
+    \item 4 Processor
+    \item 5 Memory Controller
+    \item 6 Memory Module
+    \item 7 Cache
+    \item 8 Port Connector
+    \item 9 System Slots
+    \item 10 On Board Devices
+    \item 11 OEM Strings
+    \item 12 System Configuration Options
+    \item 13 BIOS Language
+    \item 14 Group Associations
+    \item 15 System Event Log
+    \item 16 Physical Memory Array
+    \item 17 Memory Device
+    \item 18 32-bit Memory Error
+    \item 19 Memory Array Mapped Address
+    \item 20 Memory Device Mapped Address
+    \item 21 Built-in Pointing Device
+    \item 22 Portable Battery
+    \item 23 System Reset
+    \item 24 Hardware Security
+    \item 25 System Power Controls
+    \item 26 Voltage Probe
+    \item 27 Cooling Device
+    \item 28 Temperature Probe
+    \item 29 Electrical Current Probe
+    \item 30 Out-of-band Remote Access
+    \item 31 Boot Integrity Services
+    \item 32 System Boot
+    \item 33 64-bit Memory Error
+    \item 34 Management Device
+    \item 35 Management Device Component
+    \item 36 Management Device Threshold Data
+    \item 37 Memory Channel
+    \item 38 IPMI Device
+    \item 39 Power Supply
+    \item 40 Additional info
+    \item 41 Onboard Device Extended info
+    \item 42 Management Controller Host Interface
+    \item 43 TPM device
+  \end{itemize}
+  可以用工具在 Linux 下直接與 SMBios 溝通
+  \begin{verbatim}
+# smbios-token-ctl | grep -i camera
+Token: 0x0285 - Camera (Enable)
+Desc: To enable Camera
+Token: 0x0286 - Camera (Disable)
+
+# smbios-token-ctl -i 0x0285
+================================================================================
+Token: 0x0285 - Camera (Enable)
+value: bool = true
+Desc: To enable Camera
+
+# smbios-token-ctl -i 0x0286 --activate
+Original Value
+token: 0x0286
+type: bool
+value: false
+Activating token...
+New value
+type: bool
+value: true
+
+# smbios-token-ctl -i 0x0285
+================================================================================
+Token: 0x0285 - Camera (Enable)
+value: bool = false
+Desc: To enable Camera
+Desc: To disable Camera
+  \end{verbatim}
+  在 /sys/devices/virtual/dmi/id/ 下面有標準 DMI 的資訊，只要板子製造商的 BIOS
+  有 DMI, SMBIOS 標準，例如
+  \begin{verbatim}
+cat /sys/devices/virtual/dmi/id/board_vendor
+  \end{verbatim}
+  這也是 dmidecode 的資訊。
+  \\\\
+  而另一個 /dev/nvram 提供 RTC 的 memory，儲存的是 BIOS 的設定，RTC memory 是
+  靠電池維持的 CMOS 晶片，裡面放著 BIOS 的設定資料與從 1970-1-1 到目前的秒數
+  時間， 所以每次開機說改變 BIOS 設定，就是趕快按 ESC 或者 F2, F10 ...然後跳
+  進去改 CMOS/nvram 資料。這不要跟後來的 UEFI 規格講的藏 UEFI 資料的 nvram
+  搞混了。
+
+  \subsubsection{uefi 規格}
+  有幾件事是 UEFI 取代掉傳統 BIOS
+  In UEFI systems, there is a general-purpose NVRAM which is accessible through "EFI variables", which Linux exposes through /sys/firmware/efi/efivars. You can create custom EFI variables and some programs already do so, e.g. you'll find a few variables created by systemd-boot. It might be better to use the efivar tool efibootmgr
+
+  \begin{itemize}
+    \item the INT 10H and the VESA BIOS Extensions (VBE) are replaced by the EFI UGA protocol. In widely used UEFI 2.x systems, the INT 10H and the VBE are replaced by the UEFI GOP.[1][2]
+  \end{itemize}
+  之前說的 boot manager 的設定，Linux 上有 efibootmgr
+  \begin{verbatim}
+# efibootmgr -v
+# efibootmgr
+# efibootdump
+  \end{verbatim}
+
+  \subsubsection{ACPI}
+  \href{https://uefi.org/specs/ACPI/6.5/Frontmatter/Overview.html}
+  {ACPI} (Advanced Configuration and Power Interface) 是 Intel 定義的電源控制
+  interface, ACPI 當初是要取代古老的 APM 與 PnP BIOS 的，例如有些 Event 的發
+  生，系統去做什麼動作，像 fan 不會轉，laptop 的蓋子蓋下後，進入省電模式等等，
+  傳統上這些邏輯並不在所謂的作業系統理論與實作上，對各種 devices 的控制也是
+  device 丟出訊號，然後上層的應用軟體有沒有支援控制，也因此沒有分門別類做
+  abstraction 的資料結構。ACPI 把這些定義好，並且在 device firmware 上也有
+  code 對應其 state 或者 event ，並且因為這樣，規格的立義就是要讓作業系統來
+  做這些統一的控制
+  Operating System-directed configuration and Power Management (OSPM)。
+  ACPI 跟 SMBIOS 的差別還有 ACPI 不光是有靜態資料結構的定義，他還有控制
+  的程式介面定義。
+  \\\\
+  ACPI 是經由系統 BIOS/UEFI 提供 OS 存取與呼叫的能力， ACPI 規格有三大部份
+  \begin{itemize}
+    \item ACPI tables: 是目前最重要的資料結構與管理操作動作的核心。
+    \item ACPI BIOS: 是用來幫助開機 boot 的程式。
+    \item ACPI registers:
+      是一組定義好的 register ，每個 bit 有其定義並且 MMIO 的位址是定義在 ACPI。
+  \end{itemize}
+  開機後，ACPI BIOS 產生 ACPI tables 與載入 ACPI tables，這些 firmware 是
+  使用一種叫 AML (ACPI Machine Language) 的語言來描述硬體與控制硬體，也就是除了
+  靜態資訊 (例如製造商名字，什麼功能等等)，AML 也用來作為 firmware 的控制動作，
+  他需要編譯成 byte code ， 而作業系統要有 AML byte code 解譯器來讀懂與執行這些
+  byte code 。AML byte code 用 ASL (ACPI Source Language，人看懂的格式) 編譯而
+  來，byte code 的好處好像在任何平台都可用，但其實最後還是要轉成真正機器語言。
+  \\\\
+  ACPI 定義一些 state ，例如 power state 有 working, sleeping, Soft off,
+  Mechanical off，總之把 device, cpu, 螢幕等等所有硬體的狀態分門別類的定義好
+  的資料結構，其中有名的例如 ACPI 定義的 processor states C0 - C3
+  \begin{itemize}
+    \item C0 正常工作狀態。
+    \item C1 (也叫 Halt state) Processor 沒有執行指令，但能立刻回到執行狀態，
+      ACPI 符合的 CPU 一定要支援 C1。
+    \item C2 (也叫 Stop-Clock) 保持所有軟體是在可見的條件下就好，需要較長時間
+      回復正常。
+    \item C3 (也叫 Sleep) CPU 不需要保持 cache 的資料跟 CPU 一樣，需長時間回復
+      到正常狀態。
+  \end{itemize}
+  在 /sys/firmware/acpi/tables 下可以看到系統的 table 的支援。其中有名的 DSDT
+  (Differentiated System Description Table)是如果玩黑蘋果都知道要來改動裏面
+  內容才有辦法安裝 Apple OS X。
+  \\\\
+  所謂 ACPI compliant system 就是有處理 AML firmware 的 BIOS，所謂 ACPI
+  compliant OS，就是作業系統內有 AML 解譯器能處理 ACPI data, tables 事件的 OS
+  ， ACPI 相當複雜，已經被 UEFI 全部吸收與維護了。
+  \\\\
+  如果支援 ACPI ，就等於在 kernel space 時，把控制權交給外來的 byte code 處理，
+  OS 本身不處理硬體控制，而這些外來 byte code 如果不是 open source 的，安全與
+  可靠性都相當令人擔憂，所以 open source, Linus 本人對這些外部程式有點反感，但
+  不幸的就是業界有錢是老大，機器賣的客人要的就是這樣，只能妥協。
+  \\\\
+  ACPICA 是一個 ACPI opensource 實做，也提供了一些工具，來編譯 ASL 成 hex 與
+  aml 檔。也能反組 AML 成 ASL 檔案。
+  \begin{verbatim}
+# cat /sys/firmware/acpi/tables/DSDT > dsdt.dat
+# iasl -d dsdt.dat (disassemble )
+# iasl -tc my.dsl (編譯)
+# iasl -sa my.dsl (編譯)
+# acpiexec table.dat (執行)
+# acpidump
+  \end{verbatim}
+
+\section{server 管理}
+這主要是指硬體 server 機器，有幾項
+\begin{itemize}
+  \item LOM (lightout management) 是遠端遙控機器的管理程式通稱，這主要是機器
+    裡面另有一個小硬體部份，這部份只需要很小電源就一直是 on 的，裡面有小
+    firmware 可以提供遠端的開機關機檢查等動作。原本 LOM 是各家作各家的，
+    並且給個很酷的名字宣說他們做 server management 像 HP(iLO), Dell(DRAC),
+    Sun (LOM port), IBM (RSA), Cisco (CIMC)....。
+  \item backplane sensor 是用來感測系統溫度，控制風扇等環境的監測晶片，rack
+    mount 的 server 盒子，通常會在盒子後面多加一條長長的 PCB 板子上面會掛上
+    這些晶片，會有排線連接主機板跟電源，所以稱為 backplane 的 sensor。
+  \item watch dog 是系統上的晶片，需要持續不斷的跟他溝通，類似網路的 hearbeat
+    ，如果斷掉這個溝通，就會觸發例如關機，發通知等動作。
+\end{itemize}
+所以，這樣的 server 裡面都不會只有平常認知的 x86 系統，而是可能有很多小系統，有
+多個 CPU 帶著自己的小 bus，掛著小特殊晶片在裡面，只是這些小 CPU 可能是 arm，是
+其他家的 microprocessor，這些大公司的 server 裡面不會只有一個一般人認知的 Linux
+，而是好多個 Linux 同時在裡面，即使關機時，只要電源還插著，也是有 LOM 系統在裡
+面執行。
+
+\subsection{IPMI}
+Intel 又來了，他提出 IPMI 這個 interface，把這些管理動作又 abstraction
+分類起來，大家來遵守，就可以一種命令格式通行所有電腦。在底層跟 host
+的溝通通常走i2c bus，不過管理上我們通常用 high level 的命令就可以，Linux 上的
+ipmi client 的package 目前有 ipmitool (openipmi) 與 freeipmi 兩套，ipmitool
+有比較久的歷史。
+\\\\
+IPMI 的架構裡面有一些名詞，說穿了也就是新瓶裝舊酒的一些名詞
+\begin{itemize}
+  \item ICMB (intelligent chassis management bus) chassis間的溝通 BUS。
+  \item IPMB (intelligent platform management bus) 單一系統內溝通的BUS，是低速
+    SMbus，上面連著一些溫度監控, 風扇監控晶片與可能對外 interface 的 LAN,
+    RS232 等等晶片。ICMB/IPMB 都是 high level 的名詞。
+  \item SMBus (System Management Bus) 這是 intel 由 I2C Bus 延伸來的實作，用在
+    IPMB 上，這跟I2C 低速bus很像，所以driver也幾乎是互通的只是多加一些處理，
+    往往人們把 i2c 跟 smbus 混成一樣。但其實兩者有所不同，就軟體工程師來說，
+    我們在意的是 bus 上發生 event 時，是否有 interrupt 可以給我們註冊 handler
+    來處理。SMBus比I2c好處是他有多一個Alert\#的訊號類似interrupt line。BMC 在
+    這 bus 上的內定位址是 0x20，從 host 上的 i2c/smbus 看過去 BMC 應該在 0x20
+    上。
+  \item Baseboard ：這其實就是指系統 Motherboard
+  \item BMC (Baseboard Management Controller) 就是那個不斷電的小硬體，
+    插在motherboard上，裡面跑各家的 server 管理 frimware，通常各公司會給個很
+    酷的 LOM 名稱，但本質說穿了就是個 Linux 小系統帶著管理 daemon。
+  \item FRU (Field Replaceable Unit)  這個是個EEPROM，裡面有一些定死的資料，
+    例如公司名稱，機器型號等等。
+  \item SDR (Sensor Data Repository) 監控晶片的資料庫，他有一定的格式儲存。
+  \item SEL (System Event Log) 系統event的logging資料。
+\end{itemize}
+\begin{center}
+  \includegraphics[width=\textwidth]{images/ipmi.png}
+\end{center}
+aspeed 是做 BMC 晶片的公司，很多系統用他們 IPMI solution。
+
+\subsubsection{溝通 interface}
+IPMI 對外 interface 有 local host system, serial/modem 與 LAN (其實是 TCP/IP)
+，這些 packet protocol 會不一樣的。
+\\\\
+host 或者所謂 x86 這邊通常提供幾種方式直接跟板子內 BMC 系統溝通，這是兩個系統
+在板子內的溝通，不走外面網路 port，硬體板子公司應該會把兩個系統用這幾種可能
+interface 串在一起，所以 KC 或 BT 也要有 driver 的。
+\begin{itemize}
+  \item keyboard controller style (KCS) 這很像用 keyboard 的 protocol，會用
+    I/O port 0xca0 與內定 interrupt 5。
+  \item block transfer (BT) 這是 memory mapping 0xe4 與內定 interrupt 5.
+  \item system management interface chip (SMIC)
+  \item SMBus system interface (SSIF)
+\end{itemize}
+當有 system interface 時，Linux 應該在 /dev/ 下看到 ipmi0，在 /proc/devices
+裡面也看得到 ipmidev。
+\\\\
+LAN 是走 Remote Management Control Protocol (RMCP) 用 UDP port 623，這也叫
+IPMI-over-LAN，所以 opensource 實做的工具會有所謂 LAN interface，這也是比較
+感興趣的。
+\\\\
+IPMI 硬體的實作中，也有把系統上的 network 連到 BMC 來，這樣一個 network port
+裡面有兩個 ip，一個是像平常 eth0 的interface ip，一個是如果走 ipmi 進來的，
+BMC 會把他交給後面 IPMI 處理。兩個是共用一個 network port 的，這可以像 LOM
+一樣作 remote 管理。
+\\\\
+Interface 與 BMC 的連線的 protocol 用 channel 分類法來說明，這也是一般 ipmi
+命令的大概長相，每次連線就是建立一個所謂 channel，channel 裡面有
+\begin{itemize}
+  \item channel number (id) 每個 number range 有特別定義。
+  \item session 裡面有 authentication, user/password 等，只有 serial, LAN
+    需要 session，因此每個 session 有相對這個 user 的 priviledge level。
+  \item priviledge level 命令執行權，例如 power 這種命令需要像 root 的
+    administrator privilege level。
+    \begin{itemize}
+      \item 0x1 - Callback
+      \item 0x2 - User
+      \item 0x3 - Operator
+      \item 0x4 - Administrator
+      \item 0x5 - OEM Proprietary
+      \item 0xF - No Access
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{ipmitool 命令}
+ipmitool 是 opensource 的實做，參數包含了上面所說的 interface, user/passwd,
+host, udp port, device, session, channel, command 等等。
+\\\\
+ipmitool 提供的 interface 選項 -I
+\begin{itemize}
+  \item open: 這是 system interface, 所以 lsmod 應該看得到 ipmi\_si
+    ipmi\_devintf ipmi\_msghandler 三個 kernel 模組，也要能存取 /dev/ipmi0。
+  \item lan: IPMI 1.5 RMCP， -A 選項有 NONE, PASSWORD, MD2, MD5, or OEM.
+  \item lanplus: IPMI 2.0 RMCP+ protocol，能用更好的 authentication protocol
+    與加密解密資料檢查方法，-C 選項可以選擇 SSL cipher， 內定為
+    \begin{itemize}
+      \item RAKP-HMAC-SHA256 authentication
+      \item HMAC-SHA256-128 integrity
+      \item AES-CBC-128 encryption algorithms.
+    \end{itemize}
+\end{itemize}
+常用命令
+\begin{itemize}
+  \item chassis 對 chassis 做事
+  \item mc 對 BMC 做事
+  \item power 等於 chassis power 的命令
+  \item raw 執行 ipmi raw 命令，這通常用在自家公司特有 ipmi 命令
+    \begin{verbatim}
+# ipmitool -v raw 0x0 0xf
+RAW REQ (netfn=0x0 cmd=0xf data_len=0)
+RAW RSP (5 bytes)
+3c 72 0c 00 00
+    \end{verbatim}
+  \item sdr info
+  \item session info
+  \item sensor info
+\end{itemize}
+命令範例
+\begin{itemize}
+  \item 用 -I open 看自己機器上的資訊
+    \begin{verbatim}
+# lsmod | grep ipmi
+ipmi_si                73728  0
+ipmi_devintf           20480  0
+ipmi_msghandler        77824  2 ipmi_devintf,ipmi_si
+
+# ipmitool -I open power status
+Chassis Power is on
+# ipmitool -I open chassis status
+System Power         : on
+Power Overload       : false
+Power Interlock      : inactive
+Main Power Fault     : false
+Power Control Fault  : false
+Power Restore Policy : unknown
+Last Power Event     :
+Chassis Intrusion    : inactive
+Front-Panel Lockout  : inactive
+Drive Fault          : false
+Cooling/Fan Fault    : false
+Front Panel Control  : none
+
+# ipmitool -I open mc info
+Device ID                 : 32
+Device Revision           : 0
+Firmware Revision         : 0.00
+IPMI Version              : 2.0
+Manufacturer ID           : 0
+Manufacturer Name         : Unknown
+Product ID                : 0 (0x0000)
+Product Name              : Unknown (0x00)
+Device Available          : yes
+Provides Device SDRs      : no
+Additional Device Support :
+    Sensor Device
+    SDR Repository Device
+    SEL Device
+
+# ipmitool -I open sdr list
+Watchdog         | 0x00              | ok
+# ipmitool -I open sdr info
+SDR Version                         : 0x51
+Record Count                        : 1
+Free Space                          : 16344 bytes
+Most recent Addition                : NA
+Most recent Erase                   : NA
+SDR overflow                        : no
+SDR Repository Update Support       : non-modal
+Delete SDR supported                : no
+Partial Add SDR supported           : no
+Reserve SDR repository supported    : yes
+SDR Repository Alloc info supported : no
+    \end{verbatim}
+  \item ipmitool 開關機
+    \begin{verbatim}
+# ipmitool -I lanplus -H 10.0.2.1 -p 9000 -U root -P test power on
+# ipmitool -I lanplus -H 10.0.2.1 -p 9000 -U root -P test power off
+    \end{verbatim}
+  \item ipmitool 檢查 power
+    \begin{verbatim}
+$ ipmitool -I lanplus -H 10.0.2.1 -p 9000 -U root -P test power status
+    \end{verbatim}
+  \item ipmitool 查看溫度
+    \begin{verbatim}
+$ ipmitool -I lanplus -U ipmiusr -P test -p 9001 -H localhost sdr list
+    \end{verbatim}
+  \item 設定 boot device
+    \begin{verbatim}
+$ ipmitool -I lanplus -H 10.0.2.1 -p 9000 -U root -P test chassis bootdev cdrom
+    \end{verbatim}
+\end{itemize}
+Server 管理除了 Intel IPMI，DMTF 也有制定 Common Information Model (CIM) 資料
+結構分類，與用 Web 技術管理的 Redfish interface，用 Restful API 走 https
+的設計，CIM 與 Redfish 都屬於 WBEM 的範圍。所以現在 BMC 也有 GUI console 最
+常見就是 ASPEED 這家公司(台灣公司信驊，世界上有七成 BMC 都用他們的)的系統，然
+後也都帶有 http server 做 Redfish 的服務 ，就是這些 CLI 操作目前也都有後端統一
+API 的 GUI 可以用。
+
+  \subsection{sensor}
+  server 管理上的溫度資訊仰賴主機板上有沒有 sensor 晶片，如果有，那也有工具
+  檢查，然後風扇有 PWM 風扇可以調整轉速。
+  JEDEC JC 42.4 compliant temperature sensors 有以下規格
+  \begin{center}
+  \begin{tabular}[b]{|c|c|}
+    \hline
+    temp1\_input & Temperature (RO) \\\hline
+    temp1\_min & Minimum temperature (RO or RW)\\\hline
+    temp1\_max & Maximum temperature (RO or RW)\\\hline
+    temp1\_crit & Critical high temperature (RO or RW)\\\hline
+    temp1\_crit\_hyst & Critical hysteresis temperature (RO or RW)\\\hline
+    temp1\_max\_hyst & Maximum hysteresis temperature (RO)\\\hline
+    temp1\_min\_alarm & Temperature low alarm\\\hline
+    temp1\_max\_alarm & Temperature high alarm\\\hline
+    temp1\_crit\_alarm & Temperature critical alarm \\\hline
+  \end{tabular}
+  \end{center}
+  在 /sys/class/hwmon 下有很多，例如 CPU 的溫度是 33 度攝氏
+  \begin{verbatim}
+# cat /sys/class/hwmon/hwmon2/name
+coretemp
+# cat /sys/class/hwmon/hwmon2/temp1_input 
+33000
+  \end{verbatim}
+  安裝 lm-sensors
+  \begin{verbatim}
+# modprobe coretemp
+# sensors-detect
+# sensors
+# watch -d sensors
+  \end{verbatim}
+  threshold 代表一個不同區域 boundary，進入或跨越某 threshold，有時不光是固定
+  一條線，而是一個區域，結界，在溫度上升進入一個溫度 threshold ，表示進入危險
+  區域，如果持續幾秒，風扇力度要加大多少百分比等等，是有多個 threshold 與相對
+  應的處理，不是單純的一個值，就馬上做動作。
+
+  \subsection{系統監控}
+  系統監視 event 可能是
+  \begin{itemize}
+    \item service daemon process 出問題掛掉了。
+    \item kernel 異常負載，memory leak，cpu load 太大，變太慢。
+    \item network 斷掉了。
+    \item security 資安侵入。
+    \item server 硬體出問題了，太熱了或者硬體回報錯誤。
+  \end{itemize}
+  基本上就是 server 掛掉不工作了，長時間沒人理他，要有辦法自動處理，處理的可
+  能辦法有
+  \begin{itemize}
+    \item service 重啟，但重啟幾次後，不再嘗試。
+    \item 重開機，但也可能幾次後，就不再嘗試。
+    \item 關機。
+  \end{itemize}
+  不管哪種都要 log 還有通知 (notify) 相關人員。 做法基本上有
+  \begin{itemize}
+    \item hardware watchdog 硬體晶片有個 watchdog timeout，在他 timeout 前
+      ，持續的 reset 他就沒事， 如果 timeout 了，晶片會自動去啟動關機，reboot
+      等動作。
+    \item software watchdog 就是自己每隔幾秒就 polling 的去 reset watchdog。
+  \end{itemize}
+  不管哪種都要有 watchdog daemon 固定週期性的執行，這個 daemon 如果是硬體的
+  ，那就 kernel 有 driver 去做了，如果是軟體的，那就 user space daemon 要去做。
+
+    \subsubsection{kernel watchdog timer - WDT}
+    Linux kernel 一些 watchdog 硬體模組與主機板上沒有硬體可以用 softdog 模擬
+    \begin{center}
+      \begin{tabular}{|l|l|}
+        \hline
+        Module & Description \\
+        \hline
+        iTCO\_wdt & Intel TCO based watchdog timers \\
+        \hline
+          ib700wdt & IB700 chipset watchdog \\
+        \hline
+        tpuwdt & TI TPS65950 PMIC watchdog \\
+        \hline
+        sbc60xxwdt & 60xx single board computer watchdog \\
+        \hline
+        softdog & Software watchdog emulation module \\
+        \hline
+      \end{tabular}
+    \end{center}
+    例如有兩個硬體 watchdog, 會如此顯示
+    \begin{verbatim}
+# lsmod | grep dog
+  watchdog               49152  2 iTCO_wdt,mei_wdt
+# ls /dev/watchdog*
+  /dev/watchdog  /dev/watchdog0  /dev/watchdog1
+    \end{verbatim}
+    關掉 watchdog
+    \begin{verbatim}
+停止 watchdog
+# echo V > /dev/watchdog
+
+關掉 file
+# exec 3>/dev/watchdog
+# echo 1 >&3
+或
+# fuser -k /dev/watchdog
+
+故意讓他 timeout 做測試，這時應該系統會 reboot
+cat /dev/watchdog
+    \end{verbatim}
+    這由於是硬體與 kernel 內軟體，所以外部不用做事，可以單純設定 watchdog
+    的 kernel 參數，則 kernel 會自動啟動 kernel 內部的 watchdogd ，每種不同
+    硬體有不同設定，必須去看 watchdog 硬體 driver 所提供的為何，以 DELL 機器上
+    為例。
+    \begin{verbatim}
+# wdctl 
+Device:        /dev/watchdog0
+Identity:      iTCO_wdt [version 2]
+Timeout:       30 seconds
+Timeleft:       2 seconds
+Pre-timeout:    0 seconds
+Pre-timeout governor: 
+FLAG           DESCRIPTION               STATUS BOOT-STATUS
+KEEPALIVEPING  Keep alive ping reply          0           0
+MAGICCLOSE     Supports magic close char      0           0
+SETTIMEOUT     Set timeout (in seconds)       0           0
+    \end{verbatim}
+
+    \subsubsection{systemd watchdog}
+    在 user space 上也可以設定 watchdog，尤其是 service daemon 的監視 watchdog
+    ，以往 embadded 系統都是自己寫 service watchdog，尤其在 SysV/BSD init 時代
+    ，現在 systemd 把這些基本上都寫全了，難怪工程師都失業了。
+    \\\\
+    systemd 對於 kernel 硬體的 /dev/watchdog 設定有一個統一的抽象參數設定在
+    \begin{verbatim}
+/etc/systemd/system.conf.
+    \end{verbatim}
+    設定 hardware watchdog
+    \begin{itemize}
+      \item WatchdogDevice 內定是 /dev/watchdog0
+      \item RuntimeWatchdogSec
+      \item RuntimeWatchdogPreSec
+      \item RuntimeWatchdogPreGovernor
+    \end{itemize}
+    也就是之前所說 kernel parameters 的不同硬體有不同參數設定在 systemd 中，可
+    以用統一的抽象參數設定。
+    \\\\
+    而系統 service unit 的 watchdog 在 xxx.service，時間的表示法可以 "5min 20s"
+    或 "100ms"。
+    \begin{itemize}
+      \item StartLimitIntervalSec
+      \item StartLimitBurst
+      \item Restart, RestartMode\\
+        定義在第一章。
+      \item RestartSec\\
+        重啟 Restart service 前的睡覺時間，內定是 100ms。
+      \item TimeoutStartSec\\
+        service 執行到 start 狀態前的時間，如果 service 沒有在這時間通知 systemd
+        完成 start，則這 service 會被認為失敗，會被 shutdown，但這動作是根據
+        TimeoutStartFailureMode= 設定而來。 DefaultTimeoutStartSec= 是內定值，
+        "infinity" 是 disable 掉，還有當 service Type=oneshot 時，這種 type
+        是沒有 timeout 的。
+      \item TimeoutStopSec\\
+        這跟上面試相反意思，ExecStop 命令會被認為失敗，會對 service 送 SIGTERM。
+        但如果下命令 systemctl stop 沒有 ExecStop 設定，systemd 送 SIGTERM 等到
+        這個時間還沒回報，systemd 會再送 SIGKILL。內定動作可由
+        TimeoutStopFailureMode= 改變，內定值是 DefaultTimeoutStopSec=
+      \item TimeoutAbortSec\\
+        這是因為 WatchdogSec timeout 後等待 service 到 terminate 狀態的時間，
+        如果 TimeoutStopSec 太短， 到 SIGKILL 的話，則 service 是無條件砍掉，
+        這個能讓系統有時間把 core dump 抓下來。
+      \item TimeoutSec\\
+        等於同時設定 TimeoutStartSec 跟 TimeoutStopSec
+      \item TimeoutStartFailureMode=, TimeoutStopFailureMode\\
+        三個值為
+        \begin{itemize}
+          \item terminate 內定都是 terminate， 內定 KillSignal = SIGTERM service
+            ，如果 service 還在，等待 TimeoutStopSec 後送內定 FinalKillSignal =
+            SIGKILL。
+          \item abort 送 WatchdogSignal，而且等 TimeoutAbortSec
+            FinalKillSignal。
+          \item kill 直接送 FinalKillSignal 沒有等待。
+        \end{itemize}
+      \item RuntimeMaxSec\\
+        service 最大執行時間，如果 service 在 active 狀態最大使用使用時間，則會
+        被 kill 並且放到 failure state，service Type=oneshot 也沒有作用，因為
+        一旦 active 馬上被 terminated
+      \item RuntimeRandomizedExtraSec\\
+        如果有 RuntimeMaxSec 還可以多設定一個秒數，在 0 到這個秒數的亂數中等待
+        ，變成是 RuntimeMaxSec += 這個亂數。
+      \item WatchdogSec\\
+        service 的軟體 watchdog，service 程式內要會持續呼叫 systemd 程式庫的
+        \verb=sd_notify=，不然沒有用，作用跟 watchdog 一樣，如果在這段時間內
+        沒有收到 service 的呼叫， 內在 TimeoutAbortSec 後送內定
+        WatchdogSignal = SIGABRT
+    \end{itemize}
+    例如
+    \begin{verbatim}
+[Service]
+Type=notify
+WatchdogSec=30
+Restart=on-watchdog
+    \end{verbatim}
+
+    \subsubsection{PSI}
+    前面有提到的 kernel 內部有個 pressure stall information (PSI)，這個必須
+    寫 daemon 程式，必須先 open( /proc/pressure 下檔案)
+    \begin{itemize}
+      \item 先 write() 寫入，設定一個 trigger。
+      \item 用 poll() 裡面放這個 open 得到的 fd，並且 daemon 就會停在這。
+      \item 系統如果有 stall (停滯) 現象，就會通知從 poll() 返回。
+      \item 做該做的事情。
+    \end{itemize}
+
+    \subsubsection{monit}
+    在 systemd 裡面的 Watchdog 或者 Restart 要用到 systemd 程式庫的呼叫，如果
+    沒有，那就沒有用， 有一個通用型的 monitor 套件，monit，可以自訂不同
+    resource 來監控，並且啟動自訂的動作。
+    \begin{itemize}
+      \item 網路
+      \item service
+    \end{itemize}
+
+    \subsubsection{collectd}
+    collectd 是能收集系統資訊的整合 daemon，他會輸出 rrd 的數字格式，使用
+    rrdtool 畫圖，很多 GUI 上漂亮的 CPU, 記憶體使用圖，都是 collectd/rrdtool
+    畫出的。他的 front end 工具很多，也有 web front end，管理多台機器包括虛擬
+    機器的 performance 都有工具使用，不過這大多 distro 不會內定安裝就是。

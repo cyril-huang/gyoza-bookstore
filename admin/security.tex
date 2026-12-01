@@ -1,0 +1,3690 @@
+\adminchapter{
+  宋元君夜半而夢丈夫被髮闚阿門，曰：「予自宰路之淵，予為清江使河伯之所。
+  漁者余且得予。」元君覺，使人占之，曰：「此神龜也。」
+}{images/turtle.pdf}
+\chapter{資訊安全}
+資訊安全最基本 3 件事
+AAA (authentication authorization accounting)
+\begin{itemize}
+  \item Authentication 指的是對使用者身份的確認過程，包括 user id, password,
+    token, 電子簽章等等的確認，通過才能進來。
+  \item Authorization 指的是對使用者權利的資源限制過程，包括可能 CPU 使用，網
+    路頻寬，可存取的權限，storage 使用大小等等。
+  \item Accounting 指的是對使用者使用的紀錄觀察。
+\end{itemize}
+機密資料，資料在儲存，交換傳輸時，都要能繼續保持機密不為一般人所輕易解讀，就
+有很多數學方法來做到對資料的加密，以及認證的交換 protocol 跟程序。
+\begin{itemize}
+  \item encrypt/decrypt與key\\
+    加密是最簡單的資料保護方法，數學函數裡面給一個 x 得到一個 y，所以後來的
+    資料變得無法判讀
+  \item plaintext\\
+    所有的x1,x2,x3...原始資料
+  \item cipher\\
+    轉換的計算方法algorithm, 例如在電影裡面看到，一篇郵件一個字一個字讀的時
+    候是家書，但是跳幾個字讀時，就變成間諜資訊了。
+  \item key\\
+    解碼所需要知道的特殊知識。cipher 需要一個 key 才能轉換出有用的結果，以上
+    面為例，跳 1 個字，跳兩個字等等就是關鍵的 key。
+  \item ciphertext\\
+    最後轉成的不可讀資訊
+\end{itemize}
+當加密解密用同一個 key 時，稱為 symmetric-algorithm，加密解密用不同的 key
+稱 asymmetric-algorithm 此時解碼的 key 有分 public key/private key， public
+key 是公開給公眾知道的，公眾可以用這來加密後傳送資料給自己，private key 是自
+己才知道藏在祕密地方用來解密。而key的長度目前認為最好要 80bit 以上，這樣才有
+$2^{80}$選擇。128bit 的key 感覺很強了，但是有些數學家還是有辦法用新 PC，就能
+在短短幾天內暴力破解掉，所以其實很多東西只能說相對安全，不是究竟安全的。key
+的選擇也是能盡量亂七八糟的random比較好。但還是很難。鑰匙的產生有openssl 工具
+製造，或者非對稱 key 可以用系統上的 ssh-keygen 或者用gpg 命令產生。總之產生
+出來兩個檔，一個就是 private 鑰匙，一個就是 public 鑰匙。private key 檔案要
+藏好，只能chmod 400，而 public key 就可以散佈給親朋好友全世界。
+\\\\
+Cipher algorithm 是很多道步驟數學運算來做加密解密的方法，例如
+\begin{itemize}
+  \item crypt 這是最早的一般 unix password 的方法。 local 機器很多都是
+    symmetric 的。
+  \item des 這是 data encryption standard, 是美國政府當年的研究之一。這有很多故事。
+  \item aes 這是 des的後續機種, advanced encryption standard，美國政府的 crypt,
+    des, aes, rc2, rc4 都是對稱式的cipher，這很多已經都不安全的方法了。
+  \item pgp 這是 phil Zimmerman 在1991年寫的Pretty Good Privacy程式，
+    是一種非對稱 public/private key的algorithm，這設計後來成為RFC文件，
+    也成為OpenPGP標準，但是程式本來是MIT opensource，最後變 symantec，GNU
+    最後根據這個寫了個 gnu gp。命令為gpg, 這也是 debian package 簽名使
+    用的方法。
+\end{itemize}
+algorithm 很多道步驟，但通常裡面包含了一些功能或者步驟，例如
+\begin{itemize}
+  \item encode 編碼定義，文字資料表現的數字代表，例如
+    ASCII的97表示'a'這個字，有很多種例如
+    BIG5, Unicode的utf8，base64等等是常用的。
+  \item hash 這就是我們學的 hash function 啊，在這邊主要用來餵給他亂七
+    八糟東西，都能產生一個固定長度的值出來，常見的有MD家族的MD5, 美國安全
+    局的SHA1, SHA2...。MD5 會產生一個128bit的hash vaule出來，SHA1會產生
+    160bit的。所以基本上這是真正加密的重要部份。原本的資料叫message，經由
+    hash產生的固定長度但內容亂七八糟的東西叫digest. ciphertext是指經由整個
+    algorithm產生的最後結果，digest只是經由hash產生的結果。hash 產生的東西
+    是單向的，所以如果只是你的密碼產生一個單向hash, 還是可以暴力一直猜，
+    一直送密碼給hash直到產生相同的hash就猜到密碼了，雖然很花時間但電腦
+    就是做這種笨事用的，所以如果有數學家用好的猜測手法可以讓電腦縮短猜測
+    時間。目前大概是用一個random產生的salt，加上真正的密碼，兩者丟進hash
+    產生hash值來，總之東西存成hash, 要match他就是input要有辦法一樣就能產
+    生相同的hash了，而我們只能儘量讓input變得複雜點而已。目前已經建議
+    sha256以上的才比較好。
+  \item compress : 資料壓縮，把產生的ciphertext 壓的更小一點，一樣需要
+    數學運算。
+  \item checksum : 資料最後的加總，放在尾巴，可以讓接到的人做先前的檢查
+    ，這樣的加總也是有方法的，簡單的parity是一個bit bit的總和，這只要
+    是偶數bit錯掉就掛掉了，parity 被證明是沒有用的，或者容錯比較大的
+    CRC checksum 等等
+\end{itemize}
+電子簽帳 digital signature 是因為
+光光資料加密其實沒有用，因為就像鑰匙一樣，別人可以偷鑰匙開門，所以要將鑰
+匙跟人關聯起來，稱為 authentication, identification 認證。基本上跟一般加密的
+algorithm 比起來，多了簽章跟認證 verify 的步驟，但是加密解密的 algorithm
+都是必須的。也就是除了內容的加密後，加密後的 ciphertext 還要用 private key
+跟它運算成為一個簽名，這個電子簽章的 private key 跟 public key 會跟原本加密
+解密的方法的例如 des 或者 aes 不一樣，也有可能內容加密解密用非對稱的方法，然
+後簽章運算又用另一個非對稱的方法。由於這都是用 private key 去簽名，所以一定是
+asymmetric 的鑰匙。
+\\\\
+目前的比較有名的簽章algorithm
+\begin{itemize}
+  \item DSA : digital signature algorithm, 美國聯邦政府的電子簽章標準。
+  \item RSA : RSA 是三個人名的姓氏開頭的 algorithm，RSA 號稱很難破，很多人用
+    ，算工業標準吧。
+  \item ECDSA : 這是用 DSA 的 Elliptic Curve Cryptography 變種，這通常只用
+    在電子簽章中。使用 curve 的好處是用很少的 bit 的 key 就能達到 RSA 的強度。
+\end{itemize}
+\begin{center}
+  \includegraphics[width=0.8\textwidth]{images/digital-sign.png}
+\end{center}
+所以當用 openssl 時，dgst 的命令例如 md5, sha1...這種的，enc 的命令為 base64,
+aes-128-cbc ...這種的編碼，而另外簽章的命令就是 rsa, dsa 等等這種命令， 網路上
+怎麼確保安全，就會有 cipher suite，所以 openssl 裡面的 ciphers 命令是整套網路
+交換安全使用的 cipher suite。
+\\\\
+而 PKI 與 PMI 是整個管理簽章認證的架構。
+\\\\
+人的身份是獨一無二的，所以電子簽章還是要跟人能綁上相對應的關係才是，這有很多
+做法，例如真實世界上我們每個人會跟身份證號碼綁在一起，或者指紋等等，在電腦世
+界裡，可能跟你的電子郵件地址，可能是電腦內的 CPU id, 主機板出廠號碼等等經過計
+算的一個數字，都有可能。這種 key 與身份的確認與管理需要管理規則，就像政府一樣
+，管理有管理的理論與組織架構，例如中央三權五權，有參議院或者國會，地方要有縣
+政府，區公所等等基礎定義。這種認證，授權的管理基本的架構理論有 PKI 跟 PMI
+\\\\
+PKI 是目前最流行的
+\begin{itemize}
+  \item PKI : Public Key Infrastructure ，一種藉由認證組織 (Certificate
+    Authority, CA) 提出的身份證明。綁上 public key 跟身份的架構。就像區公所在
+    真實世界扮演角色一樣，需要有大家都承認的 public 的公信力組織架構。包含了認
+    證的建立，儲存，管理等等。
+  \item CA : Certificate Authority, 負責發布認證與做認證的工作，這有點像區公所
+    。由於這 CA 要能確保客戶的資料安全，管理，認證發布等等，所以做為一個公認
+    的好 CA 也需要很多軟體管理工具的。這有人成立公司專門做這生意的，最有名的
+    就是 VeriSign，還有像 GoDaddy 等等。
+  \item RA : Registry Authority, 這是一個機構用來確認向 CA 發出 certificate
+    request 的個人，設備或組織是合法正確的。
+  \item CD : central directory, 存放 certificate 的中央集權地方。
+  \item Public Key Certificate : pkc 就是 CA 發布的公開 certificate，例如
+    veriSign 有個叫 microsoft 的客戶時，他會發布 microsoft 這個身份的
+    certificate。PKCS 是由 RSA security 這家公司定義的標準，雖然電子
+    certificate 的內容打開來看亂七八糟，但她裡面含有很多資訊，包括這個身份識別
+    的 public key 資訊藏在裡面，所以這 certificate 在密碼學中最重要的部份就是
+    他相當於是 public key。
+  \item CSR : certificate signing request, 這是客戶提出的 certificate 要求，
+    CA 會收到客戶的 CSR，這也是一個加密的一串亂七八糟的字串，但裡面含有客戶名
+    稱，國家，省份等等資訊藏在裡面，CA 根據這個 CSR 用 CA 本身的 certificate
+    跟 private key 產生一個客戶 certificate (pkc，目前最多用的是PKCS\#10這標準)
+    。並且放在 CD 公佈天下。一個客戶例如 microsoft 可能有好多個 CSR，每個對應
+    某個產品或 server。只有相對應於這個 CSR 的 private key 可以在這 certificate
+    上工作。
+  \item Certificate Chain 與 Root/Intermediate certificate : 在上面的 CA 這個
+    機構中，他會有一個各客人的 Root certificate ，Root 可以用來產生新的
+    certificate，每個網站都有 certificate ，實在是太多了，一般要檢查的程式，會
+    有所謂的 Root Store，儲存大公司的 Root certificate 而已，像 browser 內部會
+    儲存一些 Root Certificate。那麼 browser 訪問某個新網站，得到新 certificate
+    ，只要是這 root certificate 下產生的 certificate chain中的 certificate ，
+    那他就是可信任的。CA 是不會用真正的 Root Certificate 發佈公司 web server
+    最後那個 server certificate 的，通常會先產生一個 intermediate root
+    certificate，再用這個intermediate root certificate 產生最後給 web server
+    用的 server certificate ，這整個 chain 為 certificate chain，檢查時根據電
+    子簽章可以計算是否這個 certificate 為此 root certificate下。通常訪問一個
+    網站，server 也會送 intermediate root certificate 要求 browser 安裝。
+  \item Root CA/intermediate CA 與 cross signing : 所以 Root CA 就是本身擁有
+    很多 trusted certificate 的 CA，intermediate CA 就沒有擁有 root certificate
+    但可發行 server certificate 的CA，然後 chain 可以回到一個 third party
+    trusted 的 Root certificate，這種 intermediate CA 的發行稱為 cross-signing。
+\end{itemize}
+總之在實際操作上，會有 Root Certificate, Intermediate root certificate
+(或叫sub CA certificate, issue CA certificate) 與 server certificate
+(就是一般人認知的 certificate)。通常最後在 Apache 這些 web server 使用時，會把
+這些 certificate 檔推疊成一個檔為 stack certificate。順序就是 server 最前面，
+intermediate root, 然後 Root Certificate。
+\\\\
+而 PMI
+\begin{itemize}
+  \item PMI : Privilege Management Infrastructure，當需要對身份核對後所能進行
+    的權力做管理，要用到PMI，就像一個公司每個人用 badge 做確認後，可是可以進
+    到公司內的某區域是有限制的，在 clound 或者 grid computing 裡面也是，例如
+    可以用多少cpu，可以用多大 storage 等，進到系統後的使用權力限制要有 PMI
+    管理的架設。
+  \item SoA : Source of Authority
+  \item AA : Attribute Authority,
+  \item AC : Attribute Certificate, 不像PKI用PKC，PMI用AC這樣的certificate.
+\end{itemize}
+x.509 是 ITU-T 組織提出的標準，有 PKI 跟 PMI 實質定義，所有用 x.509 標準溝通
+的實體都要遵守這些資料結構，詳細點的 x.500 data model 解說請看 LDAP 的章節。
+PKI/PMI 只是 high level 的框架而已，她只有定義 CA,PKC 等等名詞並沒有對這些細
+節再定義，x.509 定義了更詳細的資料結構，下面是個 x509 的certificate資料結構，
+包括了版本等等資訊。在產生 CSR 時，CN是很重要的一個欄位，SSL 的 certificate
+中規定 CN 必須是跟 server 一樣的 FQDN 名字，例如 www.gyoza.com 的 certificate
+中 CN 必須就是 www.gyoza.com ，由此 CSR 產生的 certificate 才是 valid 的，不
+然 browser 一樣會彈出不安全的警告，新的 x.509 extension 中多了 SAN (Subject
+Alternative Name) 可以放多種名字，像 IP address 也可以了。從這邊可以看出 PKI
+是最廣的理論定義，實際操作延伸多種 certificate ，x.509 更是理論的精細定義，而
+SSL 是精細定義下更明白指出某欄位特別值有特別意義，所以層層的架構定義每一層是
+上層的子集合。
+\\\\
+x.509 版本 3 的資料結構 tree 結構展示
+\begin{verbatim}
+x.509 version 3
+
+Certificate
+  Version
+  Serial Number
+  Algorithm ID
+  Issuer
+  Validity
+    Not Before
+    Not After
+  Subject
+  Subject Public Key Info
+    Public Key Algorithm
+    Subject Public Key
+  Issuer Unique Identifier (optional)
+  Subject Unique Identifier (optional)
+  Extensions (optional)
+    ...
+  Certificate Signature Algorithm
+  Certificate Signature
+\end{verbatim}
+用自己系統上的 certificate 範例
+\begin{verbatim}
+$ openssl x509 -text -in /usr/lib/ssl/cert.pem
+
+Certificate:
+    Data:
+        Version: 3 (0x2)
+        Serial Number: 6828503384748696800 (0x5ec3b7a6437fa4e0)
+        Signature Algorithm: sha1WithRSAEncryption
+        Issuer: CN=ACCVRAIZ1, OU=PKIACCV, O=ACCV, C=ES
+        Validity
+            Not Before: May  5 09:37:37 2011 GMT
+            Not After : Dec 31 09:37:37 2030 GMT
+        Subject: CN=ACCVRAIZ1, OU=PKIACCV, O=ACCV, C=ES
+        Subject Public Key Info:
+            Public Key Algorithm: rsaEncryption
+                Public-Key: (4096 bit)
+                Modulus:
+                    00:9b:a9:ab:bf:61:4a:97:af:2f:97:66:9a:74:5f:
+                    d0:d9:96:fd:cf:e2:e4:66:ef:1f:1f:47:33:c2:44:
+                    a3:df:9a:de:1f:b5:54:dd:15:7c:69:35:11:6f:bb:
+                    c8:0c:8e:6a:18:1e:d8:8f:d9:16:bc:10:48:36:5c:
+                    f0:63:b3:90:5a:5c:24:37:d7:a3:d6:cb:09:71:b9:
+                    f1:01:72:84:b0:7d:db:4d:80:cd:fc:d3:6f:c9:f8:
+                    da:b6:0e:82:d2:45:85:a8:1b:68:a8:3d:e8:f4:44:
+                    6c:bd:a1:c2:cb:03:be:8c:3e:13:00:84:df:4a:48:
+                    c0:e3:22:0a:e8:e9:37:a7:18:4c:b1:09:0d:23:56:
+                    7f:04:4d:d9:17:84:18:a5:c8:da:40:94:73:eb:ce:
+                    0e:57:3c:03:81:3a:9d:0a:a1:57:43:69:ac:57:6d:
+                    79:90:78:e5:b5:b4:3b:d8:bc:4c:8d:28:a1:a7:a3:
+                    a7:ba:02:4e:25:d1:2a:ae:ed:ae:03:22:b8:6b:20:
+                    0f:30:28:54:95:7f:e0:ee:ce:0a:66:9d:d1:40:2d:
+                    6e:22:af:9d:1a:c1:05:19:d2:6f:c0:f2:9f:f8:7b:
+                    b3:02:42:fb:50:a9:1d:2d:93:0f:23:ab:c6:c1:0f:
+                    92:ff:d0:a2:15:f5:53:09:71:1c:ff:45:13:84:e6:
+                    26:5e:f8:e0:88:1c:0a:fc:16:b6:a8:73:06:b8:f0:
+                    63:84:02:a0:c6:5a:ec:e7:74:df:70:ae:a3:83:25:
+                    ea:d6:c7:97:87:93:a7:c6:8a:8a:33:97:60:37:10:
+                    3e:97:3e:6e:29:15:d6:a1:0f:d1:88:2c:12:9f:6f:
+                    aa:a4:c6:42:eb:41:a2:e3:95:43:d3:01:85:6d:8e:
+                    bb:3b:f3:23:36:c7:fe:3b:e0:a1:25:07:48:ab:c9:
+                    89:74:ff:08:8f:80:bf:c0:96:65:f3:ee:ec:4b:68:
+                    bd:9d:88:c3:31:b3:40:f1:e8:cf:f6:38:bb:9c:e4:
+                    d1:7f:d4:e5:58:9b:7c:fa:d4:f3:0e:9b:75:91:e4:
+                    ba:52:2e:19:7e:d1:f5:cd:5a:19:fc:ba:06:f6:fb:
+                    52:a8:4b:99:04:dd:f8:f9:b4:8b:50:a3:4e:62:89:
+                    f0:87:24:fa:83:42:c1:87:fa:d5:2d:29:2a:5a:71:
+                    7a:64:6a:d7:27:60:63:0d:db:ce:49:f5:8d:1f:90:
+                    89:32:17:f8:73:43:b8:d2:5a:93:86:61:d6:e1:75:
+                    0a:ea:79:66:76:88:4f:71:eb:04:25:d6:0a:5a:7a:
+                    93:e5:b9:4b:17:40:0f:b1:b6:b9:f5:de:4f:dc:e0:
+                    b3:ac:3b:11:70:60:84:4a:43:6e:99:20:c0:29:71:
+                    0a:c0:65
+                Exponent: 65537 (0x10001)
+        X509v3 extensions:
+            Authority Information Access:
+                CA Issuers - URI:http://www.accv.es/fileadmin/Archivos/certificados/raizaccv1.crt
+                OCSP - URI:http://ocsp.accv.es
+            X509v3 Subject Key Identifier:
+                D2:87:B4:E3:DF:37:27:93:55:F6:56:EA:81:E5:36:CC:8C:1E:3F:BD
+            X509v3 Basic Constraints: critical
+                CA:TRUE
+            X509v3 Authority Key Identifier:
+                D2:87:B4:E3:DF:37:27:93:55:F6:56:EA:81:E5:36:CC:8C:1E:3F:BD
+            X509v3 Certificate Policies:
+                Policy: X509v3 Any Policy
+                  User Notice:
+                    Explicit Text:
+                  CPS: http://www.accv.es/legislacion_c.htm
+            X509v3 CRL Distribution Points:
+                Full Name:
+                  URI:http://www.accv.es/fileadmin/Archivos/certificados/raizaccv1_der.crl
+
+            X509v3 Key Usage: critical
+                Certificate Sign, CRL Sign
+            X509v3 Subject Alternative Name:
+                email:accv@accv.es
+    Signature Algorithm: sha1WithRSAEncryption
+    Signature Value:
+        97:31:02:9f:e7:fd:43:67:48:44:14:e4:29:87:ed:4c:28:66:
+        d0:8f:35:da:4d:61:b7:4a:97:4d:b5:db:90:e0:05:2e:0e:c6:
+        79:d0:f2:97:69:0f:bd:04:47:d9:be:db:b5:29:da:9b:d9:ae:
+        a9:99:d5:d3:3c:30:93:f5:8d:a1:a8:fc:06:8d:44:f4:ca:16:
+        95:7c:33:dc:62:8b:a8:37:f8:27:d8:09:2d:1b:ef:c8:14:27:
+        20:a9:64:44:ff:2e:d6:75:aa:6c:4d:60:40:19:49:43:54:63:
+        da:e2:cc:ba:66:e5:4f:44:7a:5b:d9:6a:81:2b:40:d5:7f:f9:
+        01:27:58:2c:c8:ed:48:91:7c:3f:a6:00:cf:c4:29:73:11:36:
+        de:86:19:3e:9d:ee:19:8a:1b:d5:b0:ed:8e:3d:9c:2a:c0:0d:
+        d8:3d:66:e3:3c:0d:bd:d5:94:5c:e2:e2:a7:35:1b:04:00:f6:
+        3f:5a:8d:ea:43:bd:5f:89:1d:a9:c1:b0:cc:99:e2:4d:00:0a:
+        da:c9:27:5b:e7:13:90:5c:e4:f5:33:a2:55:6d:dc:e0:09:4d:
+        2f:b1:26:5b:27:75:00:09:c4:62:77:29:08:5f:9e:59:ac:b6:
+        7e:ad:9f:54:30:22:03:c1:1e:71:64:fe:f9:38:0a:96:18:dd:
+        02:14:ac:23:cb:06:1c:1e:a4:7d:8d:0d:de:27:41:e8:ad:da:
+        15:b7:b0:23:dd:2b:a8:d3:da:25:87:ed:e8:55:44:4d:88:f4:
+        36:7e:84:9a:78:ac:f7:0e:56:49:0e:d6:33:25:d6:84:50:42:
+        6c:20:12:1d:2a:d5:be:bc:f2:70:81:a4:70:60:be:05:b5:9b:
+        9e:04:44:be:61:23:ac:e9:a5:24:8c:11:80:94:5a:a2:a2:b9:
+        49:d2:c1:dc:d1:a7:ed:31:11:2c:9e:19:a6:ee:e1:55:e1:c0:
+        ea:cf:0d:84:e4:17:b7:a2:7c:a5:de:55:25:06:ee:cc:c0:87:
+        5c:40:da:cc:95:3f:55:e0:35:c7:b8:84:be:b4:5d:cd:7a:83:
+        01:72:ee:87:e6:5f:1d:ae:b5:85:c6:26:df:e6:c1:9a:e9:1e:
+        02:47:9f:2a:a8:6d:a9:5b:cf:ec:45:77:7f:98:27:9a:32:5d:
+        2a:e3:84:ee:c5:98:66:2f:96:20:1d:dd:d8:c3:27:d7:b0:f9:
+        fe:d9:7d:cd:d0:9f:8f:0b:14:58:51:9f:2f:8b:c3:38:2d:de:
+        e8:8f:d6:8d:87:a4:f5:56:43:16:99:2c:f4:a4:56:b4:34:b8:
+        61:37:c9:c2:58:80:1b:a0:97:a1:fc:59:8d:e9:11:f6:d1:0f:
+        4b:55:34:46:2a:8b:86:3b
+-----BEGIN CERTIFICATE-----
+MIIH0zCCBbugAwIBAgIIXsO3pkN/pOAwDQYJKoZIhvcNAQEFBQAwQjESMBAGA1UE
+AwwJQUNDVlJBSVoxMRAwDgYDVQQLDAdQS0lBQ0NWMQ0wCwYDVQQKDARBQ0NWMQsw
+CQYDVQQGEwJFUzAeFw0xMTA1MDUwOTM3MzdaFw0zMDEyMzEwOTM3MzdaMEIxEjAQ
+BgNVBAMMCUFDQ1ZSQUlaMTEQMA4GA1UECwwHUEtJQUNDVjENMAsGA1UECgwEQUND
+VjELMAkGA1UEBhMCRVMwggIiMA0GCSqGSIb3DQEBAQUAA4ICDwAwggIKAoICAQCb
+qau/YUqXry+XZpp0X9DZlv3P4uRm7x8fRzPCRKPfmt4ftVTdFXxpNRFvu8gMjmoY
+HtiP2Ra8EEg2XPBjs5BaXCQ316PWywlxufEBcoSwfdtNgM3802/J+Nq2DoLSRYWo
+G2ioPej0RGy9ocLLA76MPhMAhN9KSMDjIgro6TenGEyxCQ0jVn8ETdkXhBilyNpA
+lHPrzg5XPAOBOp0KoVdDaaxXbXmQeOW1tDvYvEyNKKGno6e6Ak4l0Squ7a4DIrhr
+IA8wKFSVf+DuzgpmndFALW4ir50awQUZ0m/A8p/4e7MCQvtQqR0tkw8jq8bBD5L/
+0KIV9VMJcRz/RROE5iZe+OCIHAr8Fraocwa48GOEAqDGWuzndN9wrqODJerWx5eH
+k6fGioozl2A3ED6XPm4pFdahD9GILBKfb6qkxkLrQaLjlUPTAYVtjrs78yM2x/47
+4KElB0iryYl0/wiPgL/AlmXz7uxLaL2diMMxs0Dx6M/2OLuc5NF/1OVYm3z61PMO
+m3WR5LpSLhl+0fXNWhn8ugb2+1KoS5kE3fj5tItQo05iifCHJPqDQsGH+tUtKSpa
+cXpkatcnYGMN285J9Y0fkIkyF/hzQ7jSWpOGYdbhdQrqeWZ2iE9x6wQl1gpaepPl
+uUsXQA+xtrn13k/c4LOsOxFwYIRKQ26ZIMApcQrAZQIDAQABo4ICyzCCAscwfQYI
+KwYBBQUHAQEEcTBvMEwGCCsGAQUFBzAChkBodHRwOi8vd3d3LmFjY3YuZXMvZmls
+ZWFkbWluL0FyY2hpdm9zL2NlcnRpZmljYWRvcy9yYWl6YWNjdjEuY3J0MB8GCCsG
+AQUFBzABhhNodHRwOi8vb2NzcC5hY2N2LmVzMB0GA1UdDgQWBBTSh7Tj3zcnk1X2
+VuqB5TbMjB4/vTAPBgNVHRMBAf8EBTADAQH/MB8GA1UdIwQYMBaAFNKHtOPfNyeT
+VfZW6oHlNsyMHj+9MIIBcwYDVR0gBIIBajCCAWYwggFiBgRVHSAAMIIBWDCCASIG
+CCsGAQUFBwICMIIBFB6CARAAQQB1AHQAbwByAGkAZABhAGQAIABkAGUAIABDAGUA
+cgB0AGkAZgBpAGMAYQBjAGkA8wBuACAAUgBhAO0AegAgAGQAZQAgAGwAYQAgAEEA
+QwBDAFYAIAAoAEEAZwBlAG4AYwBpAGEAIABkAGUAIABUAGUAYwBuAG8AbABvAGcA
+7QBhACAAeQAgAEMAZQByAHQAaQBmAGkAYwBhAGMAaQDzAG4AIABFAGwAZQBjAHQA
+cgDzAG4AaQBjAGEALAAgAEMASQBGACAAUQA0ADYAMAAxADEANQA2AEUAKQAuACAA
+QwBQAFMAIABlAG4AIABoAHQAdABwADoALwAvAHcAdwB3AC4AYQBjAGMAdgAuAGUA
+czAwBggrBgEFBQcCARYkaHR0cDovL3d3dy5hY2N2LmVzL2xlZ2lzbGFjaW9uX2Mu
+aHRtMFUGA1UdHwROMEwwSqBIoEaGRGh0dHA6Ly93d3cuYWNjdi5lcy9maWxlYWRt
+aW4vQXJjaGl2b3MvY2VydGlmaWNhZG9zL3JhaXphY2N2MV9kZXIuY3JsMA4GA1Ud
+DwEB/wQEAwIBBjAXBgNVHREEEDAOgQxhY2N2QGFjY3YuZXMwDQYJKoZIhvcNAQEF
+BQADggIBAJcxAp/n/UNnSEQU5CmH7UwoZtCPNdpNYbdKl02125DgBS4OxnnQ8pdp
+D70ER9m+27Up2pvZrqmZ1dM8MJP1jaGo/AaNRPTKFpV8M9xii6g3+CfYCS0b78gU
+JyCpZET/LtZ1qmxNYEAZSUNUY9rizLpm5U9EelvZaoErQNV/+QEnWCzI7UiRfD+m
+AM/EKXMRNt6GGT6d7hmKG9Ww7Y49nCrADdg9ZuM8Db3VlFzi4qc1GwQA9j9ajepD
+vV+JHanBsMyZ4k0ACtrJJ1vnE5Bc5PUzolVt3OAJTS+xJlsndQAJxGJ3KQhfnlms
+tn6tn1QwIgPBHnFk/vk4CpYY3QIUrCPLBhwepH2NDd4nQeit2hW3sCPdK6jT2iWH
+7ehVRE2I9DZ+hJp4rPcOVkkO1jMl1oRQQmwgEh0q1b688nCBpHBgvgW1m54ERL5h
+I6zppSSMEYCUWqKiuUnSwdzRp+0xESyeGabu4VXhwOrPDYTkF7eifKXeVSUG7szA
+h1xA2syVP1XgNce4hL60Xc16gwFy7ofmXx2utYXGJt/mwZrpHgJHnyqobalbz+xF
+d3+YJ5oyXSrjhO7FmGYvliAd3djDJ9ew+f7Zfc3Qn48LFFhRny+Lwzgt3uiP1o2H
+pPVWQxaZLPSkVrQ0uGE3ycJYgBugl6H8WY3pEfbRD0tVNEYqi4Y7
+-----END CERTIFICATE-----
+\end{verbatim}
+一般副檔名
+\begin{itemize}
+  \item .pem - (Privacy Enhanced Mail) Base64 encoded DER certificate,
+    enclosed between
+    \begin{verbatim}
+    "-----BEGIN CERTIFICATE-----"
+    "-----END CERTIFICATE-----"
+    \end{verbatim}
+  \item .cer, .crt, .der - usually in binary DER form, but Base64-encoded
+    certificates are common too (see .pem above)
+  \item .p7b, .p7c - PKCS\#7 SignedData structure without data, just
+    certificate(s) or CRL(s)
+  \item .p12 - PKCS\#12, may contain certificate(s) (public) and private keys
+    (password protected)
+  \item .pfx - PFX, predecessor of PKCS\#12 (usually contains data in PKCS\#12
+    format, e.g., with PFX files generated in IIS)
+\end{itemize}
+這些 format 在真實產品中，都有用過，所以每種副檔名都有他的用途。
+\\\\
+上面的基本理論在使用上如果每一種應用都要去實做這樣的東西，例如 email
+要做，web 的 browser 跟 server 兩端也要做，一個出錯又要大家一起改，很麻煩，
+原本如果只是單一系統下統一的API，最後不如乾脆在網路傳輸層上加上這些保全的
+機制實作，則原本的應用一樣專注本身的 protocol 上就好，加密保密的流程 protocol
+交給底下的 protocol 負責，所以通常這是在 layer 4 的 protocol。另外 key 一開
+始的交換，確認等等在上面的理論裡面並沒有真正的規定，也就是真正兩個實體的資訊
+交換流程是定義在網路 protocol 裡面的。在目前網路的使用以 TLS/SSL 為主流
+\\\\
+TLS/SSL 為在 netscape 時期就提出的 SSL，但 1.0 沒有 release 過，2.0 一堆問題，
+3.0 才在 1996 年使用，TLS 基於 3.0 成為標準而跟 3.0 是差不多的。目前比較安全的
+為 TLSv1.2，之前的能 disable 掉就 disable 掉。TLS 在layer 4 上有兩大功能，一開
+始的 handshake 跟後來 application 的加密解密。
+\\\\
+Key exchange 是兩邊傳輸端如何一開始交換彼此 public key 的演算法，網路的
+protocol 中特別跟上面的資安理論差異是多了client 與 server 兩者間的 key
+exchange algorithm，也就是前面講的理論中，並沒有說到兩者實體間如何交換鑰匙，
+只有說 private key 要好好保管喔，public key 要公開喔，那一開始網路傳輸兩邊需
+要的 key 到底如何確保是正確無誤的給對方而沒有被偷改呢？ 其中比較有名常用的是
+Diffie-Hellman ，這也有很多變種，但同一家族中 ECDHE 是比較好的。在 SSL 中混
+合以上的所有方法為一個 cipherSuite，有很多的 cipherSuite 被定義了，例如
+ECDHE-RSA-AES256-GCM-SHA384 表示這個 suite 使用 ECDHE 的 key exchange
+algorithm, 然後電子簽章是用 RSA 的，使用 aesGCM256 的 encryption，然後 digest
+algorithm 是 SHA384。
+\\\\
+TLS protocol 的特點
+\begin{itemize}
+  \item 認證必須基於PKI的基礎架構
+  \item 幾乎是目前網路主流，用於web/browser間的認證。
+\end{itemize}
+protocol 的流程基本上就是
+\begin{verbatim}
+handshake
+
+Client                                               Server
+===============================================================================
+ClientHello(內含能支援的TLS,cipher,壓縮方法還有一個亂數)
+                              ----->
+                              ServerHello(從clientHello裡面挑出他有辦法支援的回應)
+                              Certificate (server的certificate)
+                                           CertificateRequest
+                              <-----       ServerHelloDone
+Certificate (client的ceritifica)
+ClientKeyExchange
+CertificateVerify
+
+ChangeCipherSpec
+
+Finished                      ----->
+                              ChangeCipherSpec
+                              <-----               Finished
+==============================================================================
+\end{verbatim}
+從現在開始兩邊都認證對方，可以送資料了。
+\\\\
+使用 openssl 來看他支援的 ciphers
+\begin{verbatim}
+$ openssl ciphers
+ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-SHA384:
+......
+
+OpenSSL> ciphers -v ECDHE-RSA-AES256-GCM-SHA384
+ECDHE-RSA-AES256-GCM-SHA384 TLSv1.2 Kx=ECDH     Au=RSA  Enc=AESGCM(256) Mac=AEAD
+
+OpenSSL> ciphers -v PSK-RC4-SHA
+PSK-RC4-SHA             SSLv3 Kx=PSK      Au=PSK  Enc=RC4(128)  Mac=SHA1
+\end{verbatim}
+所以有的 cipher suite 是 SSLv3 的，有的是 TLSv1.2 的定義的，所以有的現在是不
+安全的，要避免使用，尤其是 RC4 編碼的。一般可以在編譯 openssl 時就拿掉，或者
+Web server 裏面的模組要能 configure 只用某些，例如在 Apache 中的 \verb=mod_ssl=
+(通常相對應的 conf 檔是 httpd-ssl.conf) 裏面可以指定 SSLProtocol 與 CipherSuite
+的使用。
+\\\\
+kerberos 是 MIT 原本為了保護 Athena 計畫中的 server 不被任意使用所提出的網路
+認證流程，只是單純的 client/server 互相確認對方的機制，MS windows 2000/2003
+都用她做為內定的網路認證方法，並且多加了一些規則，unix 系列的是有其實做，也
+就是遠端 login 時，可以先要求做 kerberos 認證確認允許連上來，所以不管 Windows
+或者 Unix 系列，當要用這種 protocol 來login時，網路上都還要建置這個 protocol
+所需的一些其他 server 與 service，以 unix 來說，不能單純的像本機 /etc/passwd
+的檢查，也不光光單純的 NIS 建置了。2007 年 MIT 成立組織推動，各大公司都加入。
+\\\\
+有些特點
+\begin{itemize}
+  \item 基本架構不走 PKI，有自己的一套認證架構跟術語
+  \item KDC (Key Distributed Center) : 這有些像PKI裡面的CA，做為key的管理中心。
+  \item AS (Authentication Server)
+  \item 使用DES/AES, symmetric key
+  \item 商用公司比較大的就是 Cybersafe.com 這家公司。相比於 PKI，感覺處於下風。
+\end{itemize}
+simple authentication security layer (SASL) 是一種 framework 而已，OSI 7 layer
+中，他不像 TLS/SSL 在network protocol layer而在application layer，他試著把一般
+application protocol 應用程式層的像 smtp, svn, ...等裡面的認証 authentication
+抽離出來，企圖讓一般 application protocol 使用 SASL 能完成 authentication，不
+需要自己 implement 認証的 protocol 與 code，所以他必須搭配其他的security
+protocol 稱為 sasl mechanism, 才能通力完成 authentication，所以必須看上層的
+實做有沒有支援呼叫 SASL，有就有沒有就沒有，目前比較有名使用sasl的有ldap, svn,
+smtp, pop, vnc ... libvirt 也有用。而 SASL mechanisms 比較有名的有
+\begin{itemize}
+  \item EXTERNAL : network protocol 已經使用 TLS 或像 IPSec 的認証方法的
+    protocol 就指定用 EXTERNAL。
+  \item CRAM-MD5 : based 在 HMAC-MD5 的簡單認証。
+  \item DIGEST-MD5 : 類似http digest authentication的方法
+  \item NTLM : 當使用Windows NT LAN manager的方法。
+  \item EAP-AES128
+  \item GSSAPI : 使用GSSAPI 來做 Kerberos V5 的認証
+\end{itemize}
+Federal Information Processing Standards (FIPS) 是美國聯邦政府所制定的一個密碼
+模組標準，所有要賣給美國政府的硬體軟體 firmware 等組件，必須要透過 third-party
+的 lab 例如 Cryptographic Module Testing laboratories 通過標準檢測流程(CMVP
+Cryptographic Module Validation Program ) 這個標準才行。目前是 FIPS 140-2，由
+NIST 制定公佈，FIPS 140-3 正在定義中。而所謂的密碼模組，最常見的例如加解密演算
+法的 library, ssl library等等。在 openssl 中例如 libcrypto.so 要編譯時，必須多
+加上美國政府合格的 FIPS module，以 openssl 來說，必須多下載 openssl-fips 這個
+套件。並且在 compile openssl 時，額外指定要加入這個 fips， 四個等級，以level 4
+為最高。
+\\\\
+Common Vulnerabilities and Exposures
+(\href{https://www.cve.org/}{CVE}) 是個美國政府 Department of Homeland
+Security 與 MITRE Corporation 維護的資安問題資料庫
+，目前在 nvd.nist.gov 公佈， 所有資安問題都會有個編號， 如
+\href{https://nvd.nist.gov/vuln/detail/CVE-2025-2025}{CVE-2025-10756}，詳述問
+題，解方，相關 library 等文件，裡面有個欄位是
+\href{https://en.wikipedia.org/wiki/Common_Vulnerability_Scoring_System}{CVSS}
+Common Vulnerability Scoring System 評分系統，用來決定這個問題重大等級，美國
+大公司要 release 軟體都要通過內部 security 系統檢查，也都會參照這裡面資訊做
+檢查，是相當嚴格的，有時項目多達幾千項，作為系統管理者，或者 platform 工程師
+建造一個執行環境給 embedded 系統使用者，就是要時時注意這些消息，一有重大問題
+要馬上能修補系統。。
+
+\section{本機基本認證與權限}
+local 機器的 OS 一般 authentication 與 authorization 手段，有些是 Linux 才特
+有的。
+
+  \subsection{/dev/random}
+  在很多 *nix 系統中，都會有個 /dev/random 來做為亂數產生器，這個 device 有很多
+  種實做方法，不管如何，他最重要是要得到真正跟任何東西沒有 dependent 的隨機亂數
+  串。如果有寫過 fortran, c 的亂數的人都知道，一開始都要給一個亂數種子 seed，由
+  這個 seed 去產生後續的亂數，但只要 seed 是一樣的，那後續的亂數串會一樣，是跟
+  seed 有關的。科學再怎麼厲害，最重要的就是有一個參考座標點做為觀察的所依。只
+  要有所依，就會有缺陷，二戰時，美軍就是抓到了日軍亂數產生的規則，從而破解了日
+  軍情報。
+  \\\\
+  Linux 的做法是使用一個 entropy pool，entropy 在物理熱力學是一種對混亂程度的
+  測量，古典熱力學是指系統能量從某一狀態到另一狀態\emph{變化}時所需的熱量與溫
+  度相對變化，在統計力學是指某一系統(系統可能從宇宙到某個觀察封閉系統）狀態的
+  測量值。linux 從環境中蒐集所有他可能得到的環境資料(backgroud noise)，例如時
+  間，例如硬碟大小，記憶體大小，cpu 使用率等等經由 sha1 運算得到一個 hash value
+  ，拼湊出 0101101..的亂數串為 entropy pool，有 application 要求亂數，就從
+  entopy pool 拿給他，然後繼續產生。如果不夠 applicaton拿，讀取就會 block 凍住
+  \begin{verbatim}
+  $ cat /proc/sys/kernel/random/poolsize
+  $ cat /proc/sys/kernel/random/entropy_avail
+  \end{verbatim}
+  /dev/urandom 是另一個不會 block 的 random 產生器，會重複過去產生一個比較差的
+  亂數給 user。用 shell 產生一段 seed，
+  \begin{verbatim}
+  $ dd if=/dev/urandom of=random-seed count=128
+  \end{verbatim}
+  任意產生一個可讀字元的random string
+  \begin{verbatim}
+  $ < /dev/urandom tr -dc '~!@$%^*()_+=[]{}|<>?/A-Z-a-z-0-9'|head -c8; echo;
+  \end{verbatim}
+
+\subsection{passwd/shadow}
+passwd 與 shadow 是 *nix 系統的 local authentication 第一道防線。含有 account
+的資訊，由於歷史因素，passwd 這個檔當初是可以被所有人讀取，所以新的系統都是把
+hash 的 password 放到 shadow 檔去了。目前在 Linux 上的 password 用 glibc 的
+crypt function，所以有下面的格式
+  \begin{verbatim}
+$id$salt$encrypted
+  \end{verbatim}
+其中 id 為 hash 方法，有
+
+\begin{table}[H]
+  \begin{center}
+  \begin{tabular}{|c|c|}
+    \hline
+    ID & Method\\
+   \hline
+    1 & MD5\\
+   \hline
+    2a & Blowfish\\
+   \hline
+    5 & SHA-256\\
+   \hline
+    6 & SHA-512\\
+   \hline
+  \end{tabular}
+  \end{center}
+  \caption{/etc/passwd id hash 方法}\label{tab:id-hash}
+\end{table}
+而 glibc 中的 crypt (passwd, salt) 使用就是 salt 是整段 \verb=$id$salt$=。shell
+可以用 perl 處理，假設 input一個uid password
+\begin{small}
+\begin{verbatim}
+#!/bin/bash
+uid=$1
+password=$2
+pfield=$(</etc/shadow awk -v user=$uid -F : 'user == $1 {print $2}')
+salt=${pfield%"${pfield#\$*\$*\$}"}
+crypted=$(echo "$password" | perl -e '$_ = <STDIN>; chomp; print crypt($_, $ARGV[0])' "$salt")
+[ "$pfield" = "$crypted" ] && echo matched
+\end{verbatim}
+\end{small}
+建立改變 user 的 passwd/shadow/group/gshadow 工具在歷史上有兩組
+\begin{table}[H]
+  \begin{center}
+    \begin{tabular}{
+        |p{\widthof{groupmod}+5pt}|p{\linewidth - \widthof{groupmod}}|
+      }
+      \hline
+      groupadd
+      groupdel
+      groupmod
+      useradd
+      userdel
+      usermod
+      passwd
+      &
+      這是基本原始工具，比較多選項必須給，像 HOME 目錄不會自動建立，就只是
+      單純加字串到 passwd/shadow 下，但這工具是所有 distro 一定有的。
+      \\
+      \hline
+      adduser
+      addgroup
+      deluser
+      delgroup
+      &
+      這是基於原始工具的 perl script，只是自動增加 HOME，如果沒給 password，還
+      會自動會問 password 是什麼，一堆使用者誤以為一定有的參數，會在問答中出現
+      。
+      \\
+      \hline
+    \end{tabular}
+  \end{center}
+  \caption{兩組操作 user/group 工具}
+\end{table}
+
+另外除了基本的 uid/gid/other 外，現在多了 subuid (subordinate user IDs)， 
+subgid (subordinate group IDs)，這是 Linux 特有用在 Linux namespace 中，不同
+id namespace 的 mapping，允許 user 開新 namespace 下的 uid/gid 能對應到允許的
+subuid 與 subgid，例如 container 使用， 一般 user 使用 container 稱為 rootless
+container，執行 container 的 process 是一般 uid，可是 container 的 root 執行時
+在 kernel 內不是真 root，因此 container 內所有的 id 會對應出來外面此 user 允許
+的 subuid 與 subgid。
+\\\\
+在 /etc/subuid /etc/subgid 中設定。
+\begin{verbatim}
+$ cat /etc/subuid
+alibuda:100000:65536
+\end{verbatim}
+
+表示 alibuda 這個 user 能使用 65536 後 100000 個 id 在不同 namespace container
+中使用。也可以用命令 usermod 更改
+
+\begin{verbatim}
+# usermod --add-subuids 100000-165535 --add-subgids 100000-165535 alibuda
+\end{verbatim}
+
+\subsection{setuid/setgid/stick bit}
+一般 unix 的檔案權限就是 read/write/execute，在 ls -l 下看到的
+
+\begin{itemize}
+  \item r 可讀
+  \item w 可寫
+  \item x 可執行，目錄是可 cd 可搜尋 ls。
+  \item s setuid/setgid bit
+  \item t restricted deletion flag/sticky bit
+\end{itemize}
+chmod +X 選項通常是搭配 -R 來用的， 對某個目錄下所有目錄檔案設定 x，但對於檔
+案只有檔案有執行 x 的才會設定，沒有 x 的就不會設定，如果用 -R +x 則所有檔案
+目錄都強制設成有 x。
+\\\\
+有些時候本機使用者想要做一些
+動到硬體的動作，例如接上 usb drive 時要能 mount 檔案系統，或者像改變自己的密碼
+等需要不同權限時，那這個可執行檔必須是個 setuid 檔案，通常為執行 run time 時期
+變成 root 權限，所以一般所謂 setuid 檔案是為 setuid root 檔案。
+
+\begin{verbatim}
+# chmod ug+s printid
+\end{verbatim}
+
+ls -l 時會看到在 execute 的地方為 s
+
+\begin{verbatim}
+$ ls -l /usr/bin/umount
+-rwsr-xr-x 1 root root       67824 Aug 25 02:55 umount
+\end{verbatim}
+
+這樣在執行時，umount 對其他檔案存取會變成 root 權限。
+
+\begin{itemize}
+  \item setuid root 檔案，user 執行，run time 時期變成 root。
+  \item setuid user 檔案，root 執行，run time 時期變成一般 user。
+\end{itemize}
+不過現代 Linux 系統如果是執行檔是 shell script 則不會變身
+\\\\
+目錄也能setuid/setgid，在 unix/linux 與在 freebsd 有點不一樣，
+\begin{itemize}
+  \item Unix/Linux setuid 無效，setgid 其功能是讓其下新建檔案目錄都繼承這個目
+    錄的 gid，但以前建立的檔案並不改變，這在公司管理上有很大好處，例如新進人員
+    屬於 engineer 這個 group ，可以在建立 HOME 後，改變目錄 setgid。
+  \item FreeBSD setuid 是能讓新建檔案 uid 變成這個目錄的 uid, setgid 一樣功能。
+\end{itemize}
+
+一般來說 id 的變化也是分為檔案程式執行時期與檔案靜態存在時期，但有的檔案不是
+能執行的，所以 setuid 非執行檔沒有用，對管理者來說， setuid 是靜態檔案，但對
+於程式寫作者來說，setuid 是 C 呼叫 setuid() 程式，在說 setuid 時要分清楚。一
+般系統內部 id 有以下
+
+\begin{itemize}
+  \item uid <user id>， 此為靜態檔案所有者的 id。
+  \item ruid <real user id>， 此為檔案執行時，開始執行的 id 為何。
+  \item euid <effective user id>, 此為檔案執行時，建立將來其他檔案與其他檔案
+    存取的 id。當建立檔案時，新檔的 uid, gid 根據 euid/egid 決定。修改檔案不會
+    改變原本檔案的 uid。
+    \\\\
+    但是 root 執行程式跟一般使用者不一樣，他會 bypass 掉所有檢查。但其他一般
+    使用者例如 user-a 用 vi 開啟一般 user-b 檔案，那使用者檔的 uid
+    為使用者，但 vi 執行的 euid 為 user-a，所以 user-a 最大可以亂改檔案
+    的內容存檔，但這檔案卻不會變成 user-a 的。euid 是 kernel 用來決定檔案存
+    取的 id。
+  \item suid <saved user id>, 程式變成 root 執行時，euid 想要先變回一般使用者
+    時，系統會暫存 root 的 euid 到一個 suid slot，因為已經變身成普通人了，要
+    再變回來必須靠拿先前存的 suid 變回。
+  \item fuid <filesystem user id>， 此為 Linux 特有的。
+\end{itemize}
+當用 setuid 檔案執行時，其實是 ruid 不變，euid 變身 uid，suid 設成 uid。
+\\\\
+程式由於會變成 root，所以使用上要很小心，尤其是 buffer overflow run 這種利用
+傳遞變數，然後故意傳一段很長的 code 進去程式內，程式設計師沒有檢查傳進來的東
+西，以至於這段長字串跑到不該去的記憶體位址，而這段位址卻是蓋住原本的程式使執
+行跳到這裡面來，古早的漏洞與 system call exec(), shell system() 等有關連使得
+一般 user 會拿到一個 root 的 shell，但現在很多都會針對這種攻擊做防範。
+\\\\
+程式一開始執行的變身 root 只有靠 chmod 時對靜態檔案的設定，執行時期變來變去
+要靠 system call 裡面的 setuid() 與 seteuid()，但一旦變成普通人後，就無法再
+變回來，只能靠拿回 suid() 變回 root，setuid() 無法再變回來，要變回來只能靠
+seteuid()/setresuid() 來變來變去。
+
+\begin{itemize}
+  \item setuid() 對於一個 root 執行 process，馬上改變 ruid, euid, suid 為新
+    uid，等於丟掉 root 權限，不會再回 root。
+  \item setuid() 對於一個非 root 執行 process，只能改自己 uid 變成目前 ruid,
+    euid, suid，通常不太有用。 
+  \item seteuid() 對於 root 執行 process，只有光改自己的 euid，允許 root 暫時
+    丟掉權限變成一般 uid， 可以再 seteuid() 回當初用 saved uid 存下來的 id。
+  \item seteuid() 對於非 root 執行 process，能改變自己 euid 成為自己的 ruid,
+    suid，也不太有用。
+\end{itemize}
+
+總之，root 權限執行時，能亂設定 ruid, euid 成為任何 id，所以要小心 setuid 檔案
+執行時，內部的呼叫順序。
+\\\\
+chmod 另外可以設定檔案的 sticky bit，如果某個目錄，使用者有 w 權限，即使不是
+檔案擁有者，還是能夠把檔案砍掉或改名字，這在多人共享目錄例如 /tmp 或者檔案擁
+有者，想要把自己內部某目錄分享出去時
+
+\begin{verbatim}
+$ ls -ld /tmp
+drwxrwxrwt 12 root root 280 Oct 22 07:43 /tmp
+
+$ chmod +t mydirectory
+\end{verbatim}
+
+傳統 UNIX 也可以讓 sticky bit 作用在可執行檔案，表示執行後，cache 這個執行檔
+的程式在記憶體中，下次啟動執行會比較快，不過由於安全考量，現在已經不再如此。
+
+\subsection{檔案系統 ACL}
+最早的 uid/gid/other 與 stick bit 的基本設定到後來是很不是夠用， 更多的想法與
+管理需要更多的設定。 acl (access control list) 是很多系統對於存取的規則條列手
+法，在網路中也有類似觀念，檔案系統中，在 1990 年代，工作小組在制定 POSIX 標準
+的草案 drafts POSIX 1003.1e (system call 標準) POSIX 1003.2c (shell utilities)
+時，本來是有考慮的，只是最後考慮範 圍太大，失去資金支持，最後沒有成案，因此目
+前各 BSD, Linux, Solaris 的 filesystem ACL 是根據 POSIX 1003.1e draft 17 而來
+，並不算正式的標準。 各家都有的管理工具 setfacl getfacl 都是據此草案， 只有檔
+案系統支援 xattr 才有 ACL， ext4 是有的。
+
+\begin{verbatim}
+$ getfacl dir
+# file: dir
+# owner: agruen
+# group: suse
+user::rwx
+group::r-x
+other::---
+
+$ setfacl -m user:joe:rwx dir
+\end{verbatim}
+設定 user 叫 joe 的有 rwx 這個 dir 的權力，如果是 group 或 other 就一樣，可以
+用 u g o 設定就好，，要移除 ACL 就用 -x
+\begin{verbatim}
+$ setfacl -x u:john:rwx project.txt
+\end{verbatim}
+
+\subsection{su/sudo}
+su 變身成另一個 user 的命令
+\begin{verbatim}
+$ su - otheruser
+$ su -
+\end{verbatim}
+不加參數就是變成 root，而用 - 表示變成另個使用者時，使用的 shell 環境是 login
+shell，使用 login shell 跟非 login shell 進去時，執行的 script 是不同的。
+
+\begin{itemize}
+  \item /etc/profile \~{}/.bash\_profile \~{}/.bash\_login \~{}/.profile
+    (login shell) 。
+  \item /etc/bash.bashrc \~{}/.bashrc
+    (非 login shell, 例如呼叫 shell script 時) 。
+\end{itemize}
+
+sudo 是一般使用者變成 root 來執行命令，主要是系統設定上完全不准 root 直
+接 login，所有需要 root 作的事，必須靠 sudo 來變身來做，他會紀錄出所有變身者
+的身份與做的事情，將來出事情好追蹤，還有 sudo 可以限制某使用者只能執行某些
+特定命令的精細控制。
+
+\begin{itemize}
+  \item sudo \emph{<command>}
+  \item sudo -l 檢查自己是否屬於 sudo 下某 group
+  \item /etc/sudoers 與 /etc/sudoers.d/ 記載了誰有權可以變身，可以作那些
+    commands。
+  \item visudo /etc/sudoers 必須用 visudo 命令改寫或者想在 /etc/sudoers.d 下
+    新增檔案，用 visudo -f /etc/sudoers.d/filename。
+\end{itemize}
+
+sudoers 檔的主要設定
+\begin{itemize}
+  \item 定義個別使用者或 group 使用者的執行權限
+  \item 定義整個 host 的執行權限
+  \item 命令別名的設定
+\end{itemize}
+
+sudoers 檔案最簡單規則範例
+
+\begin{verbatim}
+username ALL=(ALL:ALL) ALL
+%groupname ALL=(ALL) ALL
+username ALL=(ALL) /usr/bin/mount
+\end{verbatim}
+
+用 \verb=%= 來設定 group 名字， 第一個 ALL 表示所有 host，第二個(ALL:ALL) 表示
+能變為任何 target user 與 target group，第三個 ALL 表示所有命令，如果只允許
+mount 就不要用 ALL 改直接設定命令即可。規則分別代表
+
+\begin{verbatim}
+User HOST=RunAs(User:Group) Command
+\end{verbatim}
+
+全部 sudoers 檔由兩種設定組成，Alias 與 user specifications，一個 user 有很
+多規則可以限制，有很多條規則符合的話，那會取最後一條。 最基本定義由以下組成
+\begin{verbatim}
+symbol ::= definition | alternate1 | alternate2 ..
+\end{verbatim}
+括號 ( ) 用來 group 一群 symbol
+\begin{itemize}
+  \item Alias 想成是變數宣告，定義為
+    \begin{verbatim}
+    Alias_Type Name = item1, item2 .... : Name = item4, item5 ...
+    \end{verbatim}
+    Name 必須是大寫字母開頭，數字與底線 \verb=_= 組成，多個定義可以用 : 隔開。
+    有四種內定變數 type 設定
+    \begin{itemize}
+      \item User\_Alias
+      \item Runas\_Alias
+      \item Host\_Alias
+      \item Cmnd\_Alias
+    \end{itemize}
+  \item user specifications 表示誰能變身成為誰執行什麼的規則，這是大家比較感
+    興趣的。
+\end{itemize}
+例如
+\begin{verbatim}
+User ::= ‘!’* user name |
+‘!’* #uid |
+‘!’* %group |
+‘!’* %#gid |
+‘!’* +netgroup |
+‘!’* %:nonunix_group |
+‘!’* %:#nonunix_gid |
+‘!’* User_Alias
+\end{verbatim}
+  表示定義一個 User 這個 symbol 可能是 user name (/etc/passwd 裡面的 user name
+  設定) 或 \verb=#uid= 或 \verb=%group= \verb=%#gid= ... 還有最後另一個變數叫
+  User\verb=_=Alias 的，還有這些可能以\ ! 開頭或都沒有以\ ! 開頭，所有可能都是
+  User 這個 symbol 的定義。 ! 是表示 not，而 * 是類似 regular express 意思，
+  表示零個以上前面字元，這個可以設定非此 user 的定義。這類似 xml 的 DTD 定義，
+  是所有資料型別的最前面基本定義，表示這 symbol 的可能 constraint 字串是什麼。
+  \\\\
+  基於以上定義所做的 Alias 變數設定與 Spec 規則，例如
+\begin{verbatim}
+Cmnd_Alias  POWER     = /usr/bin/shutdown -h now, /usr/bin/halt, /usr/bin/poweroff, /usr/bin/reboot
+Cmnd_Alias  STORAGE   = /usr/bin/mount -o nosuid\,nodev\,noexec, /usr/bin/umount
+Cmnd_Alias  SYSTEMD   = /usr/bin/journalctl, /usr/bin/systemctl
+Cmnd_Alias  KILL      = /usr/bin/kill, /usr/bin/killall
+Cmnd_Alias  PKGMAN    = /usr/bin/pacman
+Cmnd_Alias  NETWORK   = /usr/bin/netctl
+Cmnd_Alias  FIREWALL  = /usr/bin/iptables, /usr/bin/ip6tables
+Cmnd_Alias  SHELL     = /usr/bin/zsh, /usr/bin/bash
+%power      ALL       = (root)  NOPASSWD: POWER
+%network    ALL       = (root)  NETWORK
+%storage    ALL       = (root)  STORAGE
+root        ALL       = (ALL)   ALL
+admin       ALL       = (root)  SYSTEMD, KILL, FIREWALL
+devel	    ALL       = (root)  PKGMAN
+archie	    ALL       = (devel) SHELL, (admin) SHELL
+  \end{verbatim}
+  以這例子看，就是有 \verb=_=Alias 的都是變數宣告，後面的都是 Spec 規則，例如
+  屬於 network 這 group 下的 user 在所有 host 上才能變身為 root 執行 NETWORK
+  這個定義下的命令。
+  \\\\
+  基本上那些 ALL 啊什麼的都已經定義好了，大家只注重在 SPEC 怎麼做的，其中有個
+  Alias 變數叫 Defaults 是對一些預設內定值改變的設定，例如只能從 secure\_path
+  這個內定變數下執行
+  \begin{verbatim}
+Defaults secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"
+  \end{verbatim}
+  除了 = 號外，通常會用 $+=$ $-=$ 這樣的加減設定。
+  \\\\
+  而 user specification 就是最前面舉的簡單例子，其格式為
+  \begin{verbatim}
+who where = (as_whom) what
+  \end{verbatim}
+  由 User Spec 定義字串限制如下
+  \begin{verbatim}
+User_Spec ::= User_List Host_List '=' Cmnd_Spec_List \
+              (':' Host_List '=' Cmnd_Spec_List)*
+Cmnd_Spec_List ::= Cmnd_Spec |
+Cmnd_Spec ‘,’ Cmnd_Spec_List
+Cmnd_Spec ::= Runas_Spec? SELinux_Spec? Solaris_Priv_Spec? Tag_Spec* Cmnd
+
+Runas_Spec ::= ‘(’ Runas_List? (’:’ Runas_List)? ‘)’
+  \end{verbatim}
+  RunAs Spec 這是在 User Spec 裡面的 \verb=as_whom= 的格式規定，能變身成為誰的
+  格式
+  \begin{verbatim}
+(user1, user2 ... : group1, group2)
+  \end{verbatim}
+  Cmnd Spec 可能由 RunAs, SELinux, Solaris Priv 與可能多個的 Tag Spec 組成， 是
+  最後命令的部份，而 Tag Spec 有以下預定字串
+  \begin{verbatim}
+Tag_Spec ::= (‘EXEC:’ | ‘NOEXEC:’ | ‘FOLLOW:’ | ‘NOFOLLOW’ |
+‘LOG_INPUT:’ | ‘NOLOG_INPUT:’ | ‘LOG_OUTPUT:’ |
+‘NOLOG_OUTPUT:’ | ‘MAIL:’ | ‘NOMAIL:’ | ‘PASSWD:’ |
+‘NOPASSWD:’ | ‘SETENV:’ | ‘NOSETENV:’)
+  \end{verbatim}
+
+  所以最後 User Spec, RunAs Spec, Tag Spec的例子例如
+
+  \begin{verbatim}
+alan	ALL = (root, bin : operator, system) NOEXEC: /usr/bin/more, /usr/bin/vi
+  \end{verbatim}
+  表示 alan 在所有 HOST 能變身 root,bin 變 group 為 operator, system，但不能
+  執行 more 與 vi。
+  \\\\
+  有些基本設定
+    \subsubsection{引進環境變數}
+    原本有的環境變數引進 sudoers 的檔案中使用
+    \begin{verbatim}
+Defaults env_keep += "DISPLAY HOME"
+    \end{verbatim}
+    \subsubsection{允許從 /dev/tty 與 ssh pty 登入}
+    \begin{verbatim}
+Defaults requiretty
+Defaults use_pty
+    \end{verbatim}
+    \subsubsection{改變 log 檔位置}
+    \begin{verbatim}
+Defaults logfile="/var/log/sudo.log"
+    \end{verbatim}
+    \subsubsection{設定最多嘗試幾次登入}
+    \begin{verbatim}
+Defaults passwd_tries=3
+    \end{verbatim}
+    \subsubsection{不需要密碼執行}
+    這必須用 Tag Spec 的 NOPASSWD:
+    \begin{verbatim}
+webadmin 10.0.2.18=(ALL) NOPASSWD: /usr/bin/systemctl restart apache2, /usr/bin/systemctl restart nginx
+    \end{verbatim}
+    \subsubsection{不允許變身 login}
+    不允許 john 執行 shell
+    \begin{verbatim}
+john ALL=(ALL:ALL) ALL, !/bin/sh, !/bin/bash, !/bin/su, !/usr/bin/sudo -i, !/usr/bin/sudo -s
+    \end{verbatim}
+
+\subsection{PAM}
+傳統上的unix最簡單的就是基本帳號管理，基本上 security 管理AAA (Authentication,
+Authorization and Accounting) 中，authentication 就是 login 檢查密碼確定無誤，
+那 authentication 的步驟說起來大致就是那幾樣，例如本來使用者很簡單的在本機上用
+login簽入，也就是說 login 這隻程式裡面他要負責去找 /etc/passwd，然後要能讀懂每
+個欄位的意義，然後要解碼比對來決定後續動作，但是後來提供的服務越來越多, ssh,
+email, www, git ... 等等太多了，每支程式做的事情大同小異，但程式都要自己寫一遍
+這大同小異的邏輯是很笨的，於是 Linux 上有個 PAM - Pluggable Authentication
+Modules 這樣的 API，把這些 authentication 的邏輯分門別類抽取出一些步驟等等，提
+供程式設計師更方便的呼叫， 這就是 PAM 的程式庫。PAM 的設計中把 authentication
+分為四部份。其實還是去看 pam 的 source code 比較清楚每個階段在做什麼
+\begin{itemize}
+  \item account management 與 authentication 無關的工作都在這裡做。
+  \item authentication management 這通常就是對於密碼的確認，但其實密碼確認有很
+    多種方法，加密方法不一樣等等。
+  \item password management 這是對於密碼的改變所需做的管理 API，密碼過期時怎麼
+    辦等等.
+  \item session management 這個是指 login 進來到 logout 出去整段時空內的設定。
+\end{itemize}
+基本上 /lib/libpam.so 只是提供了 abstract 的 API 而已，一樣對於不同的 service
+，不同的 service 要自己寫 plugin 的 module 來嵌進去 PAM 這個組織架構裡面，這些
+modules 都在 /lib/security 或在 /lib/\verb=x86_64=-linux-gnu/security/ 下面的
+\verb=pam_xxx.so=，例如如果要為資料庫像 mysql, pgsql 的認證提供統一的呼叫 API
+, 就必須安裝特別的 \verb=pam_mysql.so= 等模組。 而 PAM 的 source 裡面提供了一
+些常用 default 的處理。像是
+\begin{itemize}
+  \item \verb=pam_unix.so= 這是處理 /etc/passwd
+  \item \verb=pam_nologin.so= 處理像 root 有的設定不准遠端 ssh login
+  \item \verb=pam_xauth.so= X authtication 的特別處理
+  \item ...
+\end{itemize}
+其他的就要個別 service 自己去 implement 了，例如 mysql login 如果不用系統上
+uid/passwd 改用自己資料庫裡面的 table，那就要自己實做上面抽象四部份的 callback
+呼叫。如果 service (application) 沒有呼叫，那就算設定一堆也是沒有用，用
+\begin{verbatim}
+# objdump -T /bin/login
+# objdump -T /bin/passwd
+# objdump -T /usr/sbin/sshd
+\end{verbatim}
+看他裏面呼叫了什麼 \verb=pam_xxxx= ，像 /bin/passwd 他根本就沒有呼叫
+\verb=pam_open_session=，所以即使設定 session 部份也一點沒有用。
+要寫程式使用 PAM authentication時，例如 login 這隻程式他要去找系統上的
+/etc/passwd 等等邏輯，他不需要自己去 implement 這些邏輯了，他只要呼叫
+\verb=pam_start()=  然後呼叫 \verb=pam_authenticate()=, \verb=pam_acct_mgmt()=
+等呼叫，最後呼叫 \verb=pam_end()= 就好了，同樣的另一隻程式想要檢查系統 uid 跟
+passwd的合法性時，他也可以一樣呼叫 PAM 就好，有一天有安全漏洞時，只要更改 PAM
+的 library，原始程式都可以不用改變就完成漏洞修補了。那每支程式使用 PAM 的方法
+是可以自己定義的，所以對於系統管理者的設定中，有下列需要注意的
+
+\begin{itemize}
+  \item /etc/pam.d/\verb=xx_service=\\
+    每支程式使用 pam 的方法規定，這是 /lib/libpam.so 讀得懂的。每支程式需要叫
+    用 \verb=pam_start()=, 裏面要設定 \verb=xx_service= 名字。
+  \item /etc/security\\
+    每個模組自己特有的資料要處理，所以這檔名跟格式都不是固定的，而是
+    /lib/security 或 /lib/\verb=x86_64=-linux-gnu/security/ 下的寫作人員自己
+    定義的格式。這格式必須去看 source code 裡面的 README 等等文件才知道。參數
+    也是自己定義的，這參數也可以跟在 so 檔的後面。
+\end{itemize}
+/etc/pam.conf 與 /etc/pam.d 下的格式跟 Makefile 很像稱為rule，一個 rule 通式
+寫法就是
+\begin{verbatim}
+service type control module-path module-arguments
+\end{verbatim}
+/etc/pam.d 下的檔案只是檔名變 service 的設定檔， 多個rule 可以堆疊 stack 起來
+包括多個service檔去完成一個task
+\begin{itemize}
+  \item service 就是程式名字，例如 sshd, login, passwd 等等，如果在 /etc/pam.d
+    下的話，那檔名就是 service，所以 service 就不用寫了。每個使用 libpam 的程式
+    要叫用 \verb=pam_start()=，必須指定一個 service 名字，如果沒有指定，內定就
+    是/etc/pam.conf。
+  \item type 就是前面講的認證流程中的四種情況, 如果最前面是 dash, - 那表示如果
+    找不到後面的 module-path, 不會 log error 到 syslog 去。
+    \begin{itemize}
+      \item account 這其實會來呼叫對應模組的 \verb=pam_sm_acct_mgmt()=。跟
+        auth 無關的工作，例如檢查 expirary 時間，或者像 tty 是什麼等工作。
+      \item auth 這其實會來呼叫對應模組的 \verb=pam_sm_authenticate()=，做
+        authentication 的時候，以上面 login 來說，第一條 rule 就是會來呼叫
+        \verb=pam_faildelay.so= 的 \verb=pam_sm_authenticate()=，並且傳進
+        delay=3000000 這個參數。
+      \item passwd 同樣呼叫對應模組的 \verb=pam_sm_chauthtok()=, 這只有要改變
+        password 時候才會被呼叫。
+      \item session 同樣呼叫對應模組的 \verb=pam_sm_open_session()=. 使用
+        service 前後所執行的工作。
+    \end{itemize}
+  \item control 碰到時的控制，有以下值
+    \begin{itemize}
+      \item required 如果 rule 是 required，則呼叫成功或失敗都繼續下一條 rule
+        的認證，所有的 rule 都完了後，才 return 成功或失敗。
+      \item requisite 如果 rule 是 requisite, 則呼叫失敗時馬上停止認證不往下看
+        下一條 rule ,表示這程式的 PAM 認證失敗。
+      \item sufficient 如果 rule 是 sufficient, 則呼叫成功時就不往下看下一條
+        rule 了，表示這程式的 PAM 認證已經成功。
+      \item optional 是說可有可無，所以除非這個 service+type 只有他這麼一個
+        module , 不然他不是很重要。
+      \item include 包含其他檔案中與前面 type 一樣的 rules 到這個 type 來。
+      \item substack 跟include一樣是包含其他的模組檔，但跟 include不一樣的是
+        當他碰到 done, die 兩種模組傳回的 action 時，並不會停止剩下的其他模組
+        檔，他只會停止自 己這個 substack 的其他動作。
+      \item 能對模組 function 回傳值做反應, [value1=action1 value2= action2 ...]
+        ， 例如
+        \begin{verbatim}
+        [success=ok authtok_err=die]
+        \end{verbatim}
+        表示回傳值是0 (success) 時，就ok，\verb=authtok_err= (這在 module 寫
+        作裏面會知道是 PAM 定義的常數之一), 就死掉。這跟上面的substack, include
+        , required, requisite 有關。
+    \end{itemize}
+  \item module-path 相對於 library 的模組 path, 通常就是模組名，\verb=pam_unix.so=
+    \verb=pam_nologin.so=, \verb=pam_ftp.so= .......
+  \item module-arguments 就是要傳進去module的參數。
+\end{itemize}
+以 debian 下的 /etc/pam.d/login 做例子，這是 /bin/login 的使用，debian 的 pam
+設定檔都會把解說寫成 comment，這是把 comment 拿掉的內容
+\begin{verbatim}
+auth       optional   pam_faildelay.so  delay=3000000
+auth       requisite  pam_nologin.so
+session [success=ok ignore=ignore module_unknown=ignore default=bad] pam_selinux.so close
+session    required     pam_loginuid.so
+session    optional   pam_motd.so motd=/run/motd.dynamic
+session    optional   pam_motd.so noupdate
+session [success=ok ignore=ignore module_unknown=ignore default=bad] pam_selinux.so open
+
+session       required   pam_env.so readenv=1
+session       required   pam_env.so readenv=1 envfile=/etc/default/locale
+@include common-auth
+
+auth       optional   pam_group.so
+session    required   pam_limits.so
+session    optional   pam_mail.so standard
+session    optional   pam_keyinit.so force revoke
+@include common-account
+@include common-session
+@include common-password
+\end{verbatim}
+當 login 裡面呼叫 \verb=pam_xxx= 時，就會對應到這個 .so 裡面的程式，後面的參數
+是必須去讀模組的文件才知道意義的， 根據 return 的 true, false ，決定是不是
+authentication 成功。 這裡面有 @include 其他設定， 這是不同 distro 給的，不同
+distro 對 security 的要求不一樣，會有事先設定。
+\\\\
+man pam.d 有詳細的解說，由於 pam 的設定蠻 tricky 的，所以不同的 distro 會
+有工具做設定也有 default 設定，也帶有不同 default 的共同 configuration，而用
+include 來使用，redhat/centos的 可能叫system-auth-xx, passwd-auth-xx, ...
+debian/ubuntu 的可能叫 common-auth，common-account, common-xxxx，所以不同
+service 只要 include 這些就好。
+\\\\
+由於 pam 設定很 tricky，一個設不好系統就進不去了，redhat/centos 提供工具程式
+authconfig，他會根據 /etc/sysconfig/authconfig.conf 來更改 /etc/pam.d 下的
+configuration, 如果用 autoconfig -{}-updateall 就是把 system-auth 指向
+system-auth-local, 然後 xxx-auth-ac 的檔案都會回復到
+/etc/sysconfig/authconfig.conf
+的設定中，以防止系統 login 被搞壞了。設定也以 authconfig 來對 system-auth 更改
+比較保險，例如
+\begin{itemize}
+  \item authconfig -{}-test 能看出目前的系統pam 設定
+  \item autconfig -{}-enablenis -{}-nisdomain=xx.xx -{}-nisserver=10.10.10.10
+    -{}-update 這會enable nis 認証。
+\end{itemize}
+debian 也不建議直接改 /etc/pam.d/ 裡面的 common-xxxx 的 規則， 提供
+pam-auth-update，如果壞掉的話可以用這工具回復原本的設定。
+
+  \subsection{polkit}
+  過去 UNIX 所處時代有很清楚界線與使用權限，但在 workstation/PC 使用上
+  \begin{itemize}
+    \item computer 與 terminal 混淆不清了，尤其現代桌面系統身兼是 computer 與
+      console 兩種角色。
+    \item admin 與 user 混淆不清了，常常 desktop/PC 使用者自身也必須管理所有硬
+      體設備，身兼 admin (root) 也是一般使用者。
+    \item 新式可移除設備使用不能只是 admin 才能存取，任何在 console 的使用者都
+      有權力使用自己帶的可移除設備，例如 usb drive，但不在 console 前的使用者
+      則不應該有使用 console 前設備的權力。
+  \end{itemize}
+  policy kit, polkit 是用來處理 user authorization 的工具，能讓一般使用者
+  不用像 su/sudo 一樣獲得整個 root 使用權限，而是將一些動作拆解分的更細膩，
+  透過 polkitd 溝通其他 process，檢查 policy 規則，鑑別一個 user 是否有權執行
+  某個動作。
+  \\\\
+  例如操作 disk，如果是 root 的使用者，mkfs 與 mount 要先區別開來，就算在
+  visudo 設定中可以只設定 mount 與 mkfs 執行分開，但 mkfs 一個內部硬碟跟 mkfs
+  一個 usb drive 是同一個操作，也就是 sudo 無法再拆解更細的分別，而 polkit
+  可以設定 policy 檔，拆解出讓一般使用者也能做的目標，或者限制像 ssh 進來的
+  user 無法做一些動作的區別。
+  \\\\
+  polkit 的整體架構
+  \begin{itemize}
+    \item 一個 polkit 的 application 必須把自己拆成兩半，一半是 privilege 執行
+      的 mechanism， 一半是 user interface 的非 privilege 執行叫 subject。當一
+      般 user 從 user interface 的 subject 啟動要求，mechanism 接到要求則透過
+      一個仲裁中心 Authority，來做裁策， 來告訴 mechanism 是否能執行， 如果不
+      行，選擇性的彈出 authentication agent 詢問密碼，再來決定是否執行。
+    \item 以上必須 application 自己要實做一個 mechanism，這應該會是 root 執行，
+      例如能讓一般 user 操作 disk 的 udisk 有個 /usr/libexec/udisks2/udisksd，
+      然後 udisk 程式也會有非 root 執行的 subject 程式， /usr/bin/udisksctl，
+      當 udisksctl 要操作，會跟 udisksd 請求執行，udisksd 會跟 authority，
+      也就是 polkitd 要求檢查 policy，再來決定是否執行。
+  \end{itemize}
+  因此要使用 polkit 需要
+  \begin{itemize}
+    \item Authority 一個中心管制的裁決單位，實做上就是 polkitd，本身也是 D-BUS
+      service 提供者， org.freedesktop.PolicyKit1 裡面有提供呼叫去做檢查，
+    \item Policy Cofiguration
+      \begin{itemize}
+        \item actions 一個 XML 檔， 在 /usr/share/polkit-1/actions 裡面， 必須
+          是由 mechanism 定義的一組動作來利用 polkit，是 \ .policy 副檔名，
+          actions 檔裡面的設定有一些 polkit 內部已做好的檢查 rule 設定，例如
+          檢查是否在 console 前 session 的 process。
+        \item authorization rules 一個 Javascript 檔，是 \ .rules 副檔名，
+          polkitd 會由以下順序讀進
+          \begin{itemize}
+            \item /etc/polkit-1/rules.d
+            \item /run/polkit-1/rules.d
+            \item /usr/local/share/polkit-1/rules.d
+            \item /usr/share/polkit-1/rules.d
+          \end{itemize}
+          這是新增除了內定規則外的判斷規則，所以不是所有都需要寫 rules 檔，
+          這其實是個 Javascript。Action 經由內定 rules 與需要的新增 rules
+          來控制 authorization。
+      \end{itemize}
+    \item authentication agent，這是隻 optional 的程式，當使用者在 policy 中
+      ，沒有權力執行時，可以選擇彈出一個 agent ，用來認證 subject 是某 login
+      session 的 user，或者是 root admin，所以通常是 systemd 裡面的 login
+      session systemd-logind，不然就是 GUI desktop 環境的 session manager 要起
+      來一個 agent 程式，並且註冊到 polkitd 等待呼叫，在目前 GUI 環境中，
+      policy 檔設定有個特定 message 與 icon 就是彈出時的訊息與小圖案。
+      \begin{figure}[H]
+        \center
+        \includegraphics[width=0.3\linewidth]{images/auth-agent.png}
+        \caption{authentication agent}\label{fig:auth-agent}
+      \end{figure}
+      這跟 actions XML 檔對照就知道那些 XML 元素是什麼意思了。
+    \item mechanism 必須呼叫 polkit 給的 D-BUS 呼叫
+      \begin{verbatim}
+$ busctl tree org.freedesktop.PolicyKit1
+└─ /org
+  └─ /org/freedesktop
+    ├─ /org/freedesktop/LogControl1
+    └─ /org/freedesktop/PolicyKit1
+      └─ /org/freedesktop/PolicyKit1/Authority
+$ busctl introspect org.freedesktop.PolicyKit1 /org/freedesktop/PolicyKit1/Authority
+NAME                                    TYPE      SIGNATURE         RESULT/VALUE      FLAGS
+org.freedesktop.DBus.Introspectable     interface -                 -                 -
+.Introspect                             method    -                 s                 -
+org.freedesktop.DBus.Peer               interface -                 -                 -
+.GetMachineId                           method    -                 s                 -
+.Ping                                   method    -                 -                 -
+org.freedesktop.DBus.Properties         interface -                 -                 -
+.Get                                    method    ss                v                 -
+.GetAll                                 method    s                 a{sv}             -
+.Set                                    method    ssv               -                 -
+.PropertiesChanged                      signal    sa{sv}as          -                 -
+org.freedesktop.PolicyKit1.Authority    interface -                 -                 -
+.AuthenticationAgentResponse            method    s(sa{sv})         -                 -
+.AuthenticationAgentResponse2           method    us(sa{sv})        -                 -
+.AuthenticationAgentResponse3           method    s(sa{sv})(sa{sv}) -                 -
+.CancelCheckAuthorization               method    s                 -                 -
+.CheckAuthorization                     method    (sa{sv})sa{ss}us  (bba{ss})         -
+.EnumerateActions                       method    s                 a(ssssssuuua{ss}) -
+.EnumerateTemporaryAuthorizations       method    (sa{sv})          a(ss(sa{sv})tt)   -
+.RegisterAuthenticationAgent            method    (sa{sv})ss        -                 -
+.RegisterAuthenticationAgentWithOptions method    (sa{sv})ssa{sv}   -                 -
+.RevokeTemporaryAuthorizationById       method    s                 -                 -
+.RevokeTemporaryAuthorizations          method    (sa{sv})          -                 -
+.UnregisterAuthenticationAgent          method    (sa{sv})s         -                 -
+.BackendFeatures                        property  u                 1                 emits-change
+.BackendName                            property  s                 "js"              emits-change
+.BackendVersion                         property  s                 "127"             emits-change
+.Changed                                signal    -
+      \end{verbatim}
+      其中的 CheckAuthorization method。
+  \end{itemize}
+  目前 policy 檔的 xml 中，重要的 <action> 元素中
+  \begin{itemize}
+    \item <defaults> 表示 polkit 內部檢查 authorization 的 subject (client)，裡
+      面的值是 rule 檔裡面檢測回傳值 polkit.Result 中的可能值 。
+      \begin{itemize}
+        \item \verb=allow_any= 任何 subject (client) 是否都可以。
+        \item \verb=allow_inactive= 所有在 local console 前 inactive session
+          的 client 要求是否可以。
+        \item \verb=allow_active=  所有在 local console 前的 active session
+          的 client 要求是否可以。
+      \end{itemize}
+    \item <annotate> 這是用 key/value 對 action 註解使用，這個註解會被特定
+      程式拿來使用，設定用 <annotate key="key-string"> value </anaotate>，例如
+      \begin{verbatim}
+<annotate key="org.freedesktop.policykit.exec.path">/usr/bin/thunar</annotate>
+      \end{verbatim}
+      這個 key 的值會被 shell 工具命令 pkexec 執行。另一個 key 是
+      \begin{verbatim}
+org.freedesktop.policykit.owner
+      \end{verbatim}
+      這是一個 string array，表示哪個 user 能夠查詢是否一個 subject (client)
+      被 authrized 執行這個 action。
+      \begin{verbatim}
+org.freedesktop.policykit.imply
+      \end{verbatim}
+      這是用空白分開的其他 action id，表示暗指其他的 action id 也同樣獲得
+      跟這個 action 一樣的授權。
+  \end{itemize}
+  以 xfce4 的電力管理 policy 檔，
+  /usr/share/polkit-1/actions/org.xfce.power.policy 來說
+  他定義了兩個 action，一個是調整筆記電腦的螢幕背板亮度，一個是讓電腦進入
+  休眠，這本來應該是只有 admin 才能做的工作。
+  \begin{verbatim}
+  ...
+<action id="org.xfce.power.backlight-helper">
+  ...
+</action>
+  ...
+<action id="org.xfce.power.xfce4-pm-helper">
+<message ....>
+<message ....>
+  <defaults>
+    <allow_any>auth_admin</allow_any>
+    <allow_inactive>auth_admin</allow_inactive>
+    <allow_active>yes</allow_active>
+  </defaults>
+  <annotate key="org.freedesktop.policykit.exec.path">/usr/sbin/xfce4-pm-helper</annotate>
+</action>
+\end{verbatim}
+  message 部份就是 authentacation agent 會來顯示的提示訊息，內定的 subject 是
+  允許所有 admin subject，也允許不在 console 前 active 的 admin subect，也允許
+  所有在 console 前 active sessioin 中的 subject。 如果符合條件了，就讓
+  pkexec 執行 annotate value 設定的程式。
+  \\\\
+  目前 rules.d 下 rules 檔是給新增 rule 用的，提供的 Javascript 呼叫有
+  \begin{itemize}
+    \item addRule(polkit.Result function(action, subject) {...});
+    \item void addAdminRule(string[] function(action, subject) {...});
+    \item void log(string message);
+    \item string spawn(string[] argv);
+  \end{itemize}
+  addRule 是新增一個當檢查 action 或 subject 時，所需做的呼叫。而
+  回傳的 polkit.Result 必須是給 policy 檔的 defaults 用的，有以下
+  \begin{verbatim}
+  polkit.Result = {
+             NO              : "no",
+             YES             : "yes",
+             AUTH_SELF       : "auth_self",
+             AUTH_SELF_KEEP  : "auth_self_keep",
+             AUTH_ADMIN      : "auth_admin",
+             AUTH_ADMIN_KEEP : "auth_admin_keep",
+             NOT_HANDLED     : null
+         };
+  \end{verbatim}
+  兩個 KEEP 回傳值表示相同 action id 的檢查會保留 YES 幾分鐘，這通常獲得權力
+  執行後，允許一段時間還在這個檢查結果中，例如要 mount 檔案系統，有時使用者
+  會拖個幾秒， 這類似 sudo，而回傳 null 或 undefined 會繼續下個 rule 檢查。
+  addAdminRule 是當 administrator authentication 需要時所多加的 rule，
+  裡面的判斷需要對傳進去的 action 物件做判斷，有 type member 與 method 呼叫
+  \begin{itemize}
+    \item string id 例如當 id ==  org.freedesktop.policykit.exec 時要做什麼。
+    \item string lookup(string key); 尋找從 mechanism 傳進的 polkit 變數，
+      例如 pkexec 設的參數可以從 lookup("program") 得到，如果沒有值，傳回
+      undefined。
+  \end{itemize}
+  subject 物件的 type member 與 method 可以用的有
+  \begin{itemize}
+    \item int pid
+    \item int uid
+    \item string user
+    \item string[] groups
+    \item string seat
+    \item string session
+    \item string \verb=system_unit= subject 的 process 屬於哪個 system unit。
+    \item boolean local 如果 seat 是 local
+    \item boolean \verb=no_new_privileges= 如果 \verb=system_unit= 不是 empty
+      而且參考的 systemd service unit 有 NoNewPrivileges 設定。這保證 process
+      不能經由執行 setuid 程式得到新的 privilege。
+    \item boolean active 在 session 是 active 時，才是 true。
+    \item boolean isInGroup(string groupName);
+    \item boolean isInNetGroup(string netGroupName);
+  \end{itemize}
+  以 /usr/share/polkit-1/rules.d/systemd-networkd.rules 做範例
+  \begin{verbatim}
+/ This file is part of systemd.
+// See systemd-networkd.service(8) and polkit(8) for more information.
+
+// Allow systemd-networkd to set timezone, get product UUID,
+// and transient hostname
+polkit.addRule(function(action, subject) {
+    if ((action.id == "org.freedesktop.hostname1.set-hostname" ||
+         action.id == "org.freedesktop.hostname1.get-product-uuid" ||
+         action.id == "org.freedesktop.timedate1.set-timezone") &&
+        subject.user == "systemd-network") {
+        return polkit.Result.YES;
+    }
+});
+  \end{verbatim}
+  原來 systemd-networkd 有實做 DHCP client，會根據 DHCP 回傳的 options 值，
+  設定 hostname, timezone 這些設定， 他這邊對於 action.id 有這 3 個還有
+  當 subject.user 是 systemd-network 時， 才會回應 YES，所以去找
+  /usr/share/polkit-1/actions 下面看誰定義了
+  org.freedesktop.hostname1.set-hostname，並且發現定義為
+  \begin{verbatim}
+<action id="org.freedesktop.hostname1.set-hostname">
+  <description gettext-domain="systemd">Set hostname</description>
+  <message gettext-domain="systemd">
+    Authentication is required to set the local hostname.
+  </message>
+  <defaults>
+    <allow_any>auth_admin_keep</allow_any>
+    <allow_inactive>auth_admin_keep</allow_inactive>
+    <allow_active>auth_admin_keep</allow_active>
+  </defaults>
+</action>
+  \end{verbatim}
+  表示當 mechanism 想要使用這個 set-hostname action 時，透過 polkitd D-BUS
+  請求檢查，結果回應是保留 YES 幾分鐘。
+  \\\\
+  整個 polkitd 處理流程為
+  \begin{verbatim}
+client request (subject 要求 mechanism) ->
+action mapping (對應到所有 action 定義) ->
+polkit check (polkitd 檢查) ->
+policy evaluation (根據 policy 判斷) ->
+verdict (裁決回答 mechanism) ->
+execution (執行)
+  \end{verbatim}
+
+  polkit 套件也提供了些工具
+  \begin{itemize}
+    \item pkexec 一個 mechanism，允許一個 authorized user 用另一個身份執行
+      一個程式，例如 pkexec -{}-user joe restart-httpd。
+    \item pkaction 顯示所有 action id 資訊，pkaction -{}-verbose。
+    \item pkcheck 檢查一個 process 是否給與權限執行 authorized。
+  \end{itemize}
+  GUI 應用軟體現在多用 polkit 來做一些本來要 root 才能做的工作，
+  例如 mount 一個 usb drive filesystem，或者可以從 GUI 調整音量大小，設定
+  網路，還有最後可以關掉電腦 poweroff 這些事。
+
+  \subsection{cgroup delegation 與 capabilities}
+  \begin{verbatim}
+# capsh --print
+# getcap
+  \end{verbatim}
+
+\section{LSM}
+  過去保安軟體都是建構在 kernel 之上的 user space 軟體，Linux 的 kernel 接受了
+  美國國家安全局（United States National Security Agency）的 code，在 kernel 內
+  部有個 LSM (Linux Security Module) 的 framework, 提供了 kernel 內部對 process
+  完全控管的 access control，這不只是像 file system 的 ACL 而已，而是對於一些
+  service process 像 apache, sshd 等從 kernel 抓住的 access control。給予所謂
+  MAC，即使外部檔案系統用 ls -l 看到好像可讀可寫可執行，但只要 LSM 的內部實做
+  設定不准，那就是更改了也沒有用，這在 embedded 系統防止終端使用者亂改寫系統，
+  或者系統安全監視等應用上非常有用。
+  \begin{verbatim}
+# cat /sys/kernel/security/lsm 
+lockdown,capability,yama,selinux,bpf,landlock,ipe,ima,evm
+  \end{verbatim}
+  過去 computer security 有些抽象化的理論架構，這些抽象技術名詞光看英文解釋，
+  是不知所云的，LSM 的設計實做根據理論而來，所以文件裡面充斥這些 term，
+  需要先了解一番
+  \begin{description}
+    \item [secured environment] 也叫 trusted execution environment，是一個
+      系統實做控制儲存與資訊存取的能力，能保護個人機密資料的系統。實際上可能
+      是 OS，是個 database 等等。
+    \item [mandatory access control] (MAC)
+      一個 secured environment 有能力限制一個 subject/initator 去存取改變一個
+      object/target，對所有資訊存取都要通過 rule sets 檢查。
+    \item [discretionary access control] (DAC)
+      對於 object/targe 的存取只仰賴物件的識別 id 或物件所屬群組 group。在傳統
+      UNIX 的檔案 rwxrwxrwx 的屬性存取屬於 DAC。
+    \item [role-based access control] (RBAC)
+      存取 object/target 基於系統角色，例如一家公司只憑 id 刷卡進入屬於 DAC，
+      但某些區域，資料只有總經理才能存取，這屬於 RBAC。
+    \item [type enforcement] (TE) 要做到 MAC 需要很多條件的，而實做 TE 是屬於
+      MAC 的第一步， 使用 type 或者叫 domain 的 object/target 歸屬分類來強制
+      存取限制， 伴隨 RBAC, MLS 的使用能是存取達到 MAC 等級。
+    \item [multilevel security] (MLS)
+      object/target 資訊分級的保護措施實做，例如鑽石級，藍寶石級會員才能存取
+      某些資訊的分類。
+  \end{description}
+
+  \subsection{SELinux}
+  SELinux 是在 LSM 上的一個實做 module， 除非有人整個硬碟拔掉，用沒有 SELinux
+  的新 kernel boot 後改寫，可是這樣系統跑掉了，被駭的系統一定會察覺。
+  \\\\
+  其中的 concept term 有
+  \begin{description}
+    \item [subject] (initiator) 控管的subject, 實際上就是 process, threads....
+    \item [object] (target) 被 process, threads 管理的 target, 可能是檔案，TCP
+      port, shared memory segment.
+    \item [policy] (rule) 一大堆管理的規則來決定這個操作是允許的，就像 iptables
+      ACL 等限制的一條條規則。
+    \item [context] security context 是描述一個 subject 存取 object 時，執行
+      policy rule 所依據的的分類定義描述，所以一個字串裡面包含了這個 subject
+      或 object 所隸屬的分類
+      \begin{description}
+        \item [user] 這不是系統上的 username，而是 selinux 下的 user 分類名，
+          所以可能所有的 uid 是同一個 selinux username。
+        \item [role] 通常 RBAC 的存取限制方法使用，定義一個 user/process 能
+          否進入某個 domain，例如總經理(role)才能進入總經理辦公室(type)。
+        \item [domain] (type) type enforcement 存取方法使用，例如 process
+          domain，一群 process 被切割且被限制在同一範圍的總稱，是一群
+          isolated service 的抽象化總稱，在 initator 叫 domain，在 object 叫
+          type。
+        \item [level] MLS sensitivities 是這個 context 對於資料保密的分類，
+          就像 x86 CPU 執行有 ring0 ring1 ...ring3，對於資料 object 的分類也
+          有，在 context 裡用 s0, s1 ... 分類，人類的話可能就分普通機密，極
+          機密，最高機密這樣分。
+      \end{description}
+    \item [labeling] 連結 selinux context 與檔案的關係叫 label，他是一個字串
+      存在檔案系統，所以檔案系統必須是新的有支援 xattr 的檔案系統才能把 selinux
+      context 存到檔案系統稱 label。
+  \end{description}
+  也就是說一個 subject (process) 想要對 object (target) 進行存取時，需要經由
+  rule set 檢查，這些 rule 是由 context 組成的分類限制為何，這些 context 是
+  針對檔案存取，執行檔執行等作用，所以是每個 inode 要存在檔案系統中的，檔案
+  系統必須有 xattr 的支援才行，由 LSM 管控 process 時，去取得解讀。
+  \\\\
+  context 的 label 例子，這字串是存在 inode 裡的
+
+  \begin{verbatim}
+system_u:object_r:chronyd_exec_t:s0
+system_u:object_r:etc_runtime_t:s0
+unconfined_u:object_r:user_home_t:s0
+system_u:system_r:kernel_t:s0
+  \end{verbatim}
+
+  system, object, chronyd\verb=_=exec, user\verb=_=home s0 這些都是預先定義好的
+  分類字串，就好像人類屬於動物界，脊索門，哺乳綱，靈長目的分類，這些脊索，哺乳
+  ，靈長的分類字串是定義好的，而 user:role:type:level 就是界:門:綱:目的抽象分
+  類。而如果某種動物，例如烏龜，不屬於哺乳綱這個分類，那它就不能做吸奶這個動作
+  。
+  \\\\
+  policy 根據這些 context 的分類來設下限制，如果這檔案屬於 system\verb=_=u 定
+  義裡的 user，那就可以給 DAC 中的 id 識別存取使用，如果屬於 object\verb=_=r
+  這個 role 定義下的某個 role 就可用 RBAC 方法存取，分類命名的習慣有
+  xxx\verb=_u= 表示 user，xxx\verb=_r= 表示 role，如果是 type (domain)
+  就用 xxx\verb=_t= 表示，所以那些 context 字串只是一些預先定義好的分類而已。
+  \\\\
+  自己可以定義這些分類，例如某個人屬於大公司職員，但是總經理這個 role，然後是
+  好爸爸這種人，能存取極高機密，那這個人的 context 就可以是
+  \begin{verbatim}
+big_company_u:ceo_r:good_papa_t:s99
+  \end{verbatim}
+
+  一些命令使用看檔案 context，命令選項中，-Z 都可以看到 process 跟檔案的
+  context 為何。
+  \begin{verbatim}
+$ ps -efZ
+$ ls -Z myfile
+$ id -Z
+\end{verbatim}
+  system 在預先定義中，通常表示系統，unconfined 表示沒有設下限制，以此類推
+  猜想那些字串，所以有 http 字串類的，會跟 apache 或 nginx process 與相關檔案
+  設定分類。
+  \\\\
+  目前 SELinux 是以 type enforcement 實做 MAC，慢慢也有其他方法實做，例如有
+  MLS，並且在 context 引進 sensitivities (level) 與 category 兩個新分類，
+  有更多的分類，當然就可以有更多的條件規則來對物件應用， 但目前通常只有打開
+  sensitivities，也就那個 s0 而已， 但這好像也不常用，所以目前對 xxx\verb=_t=
+  比較有興趣，也就是只對 type enforcement 存取方法有興趣。
+  \\\\
+  要用 SELinux 必須要
+  \begin{itemize}
+    \item kernel LSM 模組有 SELinux enabled。
+    \item 有相對支援的檔案系統。
+    \item SELinux 應用工具，應用軟體特別編譯有關 selinux 的部份。
+    \item 設定一堆 policy 檔案限制 process 使用。
+  \end{itemize}
+  這在有些 distro 是沒有官方特別編譯支援的
+  \begin{table}[H]
+    \begin{center}
+      \begin{tabular}{|c|c|c|}
+        \hline
+        distro        & SELinux & apparmor \\
+        \hline
+        debian/ubuntu 相關 & 有支援 & 內定使用 \\
+        \hline
+        redhat/fedora 相關 & 內定啟用 & 有支援 \\
+        \hline
+        archlinux/ 相關 & 無支援 & 有支援 \\
+        \hline
+      \end{tabular}
+      \caption{Distribution 的 SELinux 支援度}\label{tab:distro-selinux}
+    \end{center}
+  \end{table}
+  archlinux 有非官方的套件編譯支援 SELinux 就是。
+
+  \subsubsection{Linux 的 SELinux mode}
+  SELinux 有 3 個 mode 決定目前是否使用 SELinux policy 來限制 process
+  \begin{itemize}
+    \item enforcing 強制使用 SELinux。
+    \item permissive 在 permissive 時， policies 不會強制使用，但任何的企圖改變
+      會被 logged。這主要撰寫 policy 時，用來 debug，看是否什麼動作會造成系統無
+      法使用。
+    \item disabled 內定 debian/ubuntu 就是關掉的，但 kernel，user space 的工具等
+      是有編譯支援。
+  \end{itemize}
+
+  系統每次開機只能在是 enabled (enforcing <-> permissive) 或 disabled 兩個狀態，
+  不然就要重新開機，但 enforcing 與 permissive 兩個 mode 是可以動態互相切換的。
+  用下面命令來得到目前狀態與設定
+  \begin{verbatim}
+# sestatus
+# getenforce
+# setenforce 0
+  \end{verbatim}
+  下次要整個關掉必須改 /etc/selinux/config 並且 reboot.
+  \begin{verbatim}
+# sed -i -e 's/SELINUX *= *enforcing/SELINUX=disabled/' /etc/selinux/config
+  \end{verbatim}
+
+  \subsubsection{預設 policy}
+  一堆的 rule 形成 policy， SELinux 的 policy 設定檔在系統中是 binary 檔，自
+  己要加入自己的 policy 必須寫 source code 並編譯才能得到 binary 檔。
+  \\\\
+  policy 檔應該是要自己系統自己設的， 跟 PAM 的設定一樣，他並沒有一個標準，公
+  司產品像 Cisco 的 router/switch，NetApp 的 NAS 盒子，DELL/EMC 的 SAN 盒子等
+  embedded 系統，policy 檔是自己根據 embedded 系統需要自己撰寫的，這就是為什麼
+  人家一個盒子可以賣幾十萬。
+  \\\\
+  由於設定複雜，一個不小心就無法存取系統，所以很多 distro 跟 PAM configuration
+  一樣有寫好的 policy rule， 是有預設的 policy 分類，根據使用者需要而去使用某群
+  規則。 SELinux 小組有一份參考的 policy 設定叫
+  \href{https://github.com/SELinuxProject/refpolicy}
+  {refpolicy}，同時也是很多 distro selinux policy package 編譯來源，也就是前
+  面看到直接使用的 system\verb=_r= unconfined\verb=_t= \verb=user_home_t= 這
+  些定義的由來， 所以才會說這些都是 type, class ... 分類而已。
+  \\\\
+  這些 policy 規則，又能統整為某種適應需求的成套大分類，在一般組態檔設定叫做
+  profile，例如去做汽車保養，保養項目很多就跟 rule 一樣，但保養廠會給成套的半年
+  ，五年 ... 不同保養套餐組合，SELinux 小組給的 refpolicy 預先大分類 profile
+  \begin{itemize}
+    \item targeted
+    \item strict
+    \item mls
+    \item mcs 後來新加的 MCS (multi categories security)
+  \end{itemize}
+  debian 的預先分類
+  \begin{itemize}
+    \item targeted
+    \item strict
+  \end{itemize}
+  Redhat/fedora/Centos 系列的預先分類是
+  \begin{itemize}
+    \item targeted
+    \item minimum
+    \item mls
+  \end{itemize}
+  targeted 的 policy 組合是比較中庸沒那麼嚴格，只抓網路 web server, database
+  還有重要的系統 daemon process，一般 user 與沒管制的 process 都是 unconfined
+  ， 而 strict 或 mls 則是比較嚴厲的存取限制，內定都是用 targeted，這個分類是
+  各 distro 給的，所以並不是訂死每個有相同的 profile 名稱，必須根據所用 distro
+  甚至各公司私家給的名字， targeted 套餐組合在 /etc/selinux/targeted 目錄下定
+  義， context 定義在 /etc/selinux/targeted/contexts。
+
+  \subsubsection{debian 相關 distro}
+  由於 redhat/fedora 內定安裝都啟動 selinux，而 debian 相關如 ubuntu, mint
+  內定是用 apparmor 不是 selinux，所以 debian/ubuntu 要安裝套件
+  \begin{verbatim}
+# apt install selinux-basics selinux-policy-default policycoreutils
+  \end{verbatim}
+  grub 的 kernel 參數要打開多加 selinux 選項
+  \begin{verbatim}
+/etc/default/grub
+GRUB_CMDLINE_LINUX_DEFAULT="quiet selinux=1 security=selinux"
+
+# update-grub
+# reboot
+  \end{verbatim}
+  debian/ubuntu 第一次使用時，會把檔案系統重新 relabel，根據內定的 targeted
+  policy 做所有檔案的 relabel。redhat/fedora 系列則是原本 SELinux 就內定打開
+  ，所以安裝時就都 label 好那些 context 了。
+  \begin{verbatim}
+# sestatus
+SELinux status:                 enabled
+SELinuxfs mount:                /sys/fs/selinux
+SELinux root directory:         /etc/selinux
+Loaded policy name:             default
+Current mode:                   permissive
+Mode from config file:          permissive
+Policy MLS status:              enabled
+Policy deny_unknown status:     allowed
+Memory protection checking:     actual (secure)
+Max kernel policy version:      33
+# setenforce 1
+# echo 0 > /sys/fs/selinux/enforce
+  \end{verbatim}
+  新的 /sys/fs/selinux 或者以前 redhat 的 /selinux 類似 /proc, /sys，是
+  kernel 把 selinux 的資訊 exposed 給 user 的目錄，如果把 selinux 關了，這
+  個目錄就空了，所以這個也能判斷 selinux 有沒有打開。
+  \\\\
+  用 seinfo 可以看出更多完整資訊
+  \begin{verbatim}
+# seinfo --all
+  \end{verbatim}
+
+  \subsubsection{處理檔案 context}
+  用 -Z 選項可以找出檔案或 process id 的 context 分類為何
+  \begin{verbatim}
+# ls -Z /home
+system_u:object_r:user_home_dir_t:s0 develop
+  \end{verbatim}
+  runcon 命令用來在某已經定義好的 context 執行一個 process，例如想要用一般
+  user 的 context 來看 /root 目錄，即使本身是 root 這個 user 也會失敗
+  \begin{verbatim}
+# cd /root
+# runcon system_u:object_r:alibuda_t:s0 ls
+runcon: invalid context: ‘system_u:object_r:alibuda_t:s0’: Invalid argument
+# runcon system_u:object_r:user_home_dir_t:s0 ls
+runcon: ‘ls’: Permission denied
+# runcon system_u:system_r:unconfined_t:s0 ls
+#
+  \end{verbatim}
+  可以看到系統內根本沒有 alibuda\verb=_=t 的定義，所以失敗。那可以一般人
+  隨便變身 像 \verb=admin_home_dir_t= 這種 type 來看 /root 嗎？答案是不行
+  ，因為會先用原本系統下 DAC 的 rwxrwxrwx 限制，才來用 SELinux，所以第一關
+  就被打槍了。
+  \\\\
+  用 chcon 改變檔案的 context，即使不是 root 也能改自己檔案
+  \begin{verbatim}
+$ ls -Z admin.pdf
+unconfined_u:object_r:user_home_t:s0 admin.pdf
+
+$ chcon -t etc_t admin.pdf
+$ ls -Z admin.pdf
+unconfined_u:object_r:etc_t:s0 admin.pdf
+  \end{verbatim}
+  改 user 這個分類
+  \begin{verbatim}
+$ seinfo -u
+Users: 8
+   guest_u
+   root
+   staff_u
+   sysadm_u
+   system_u
+   unconfined_u
+   user_u
+   xguest_u
+$ chcon -u sysadm_u admin.pdf
+  \end{verbatim}
+ 
+  \subsubsection{booleans}
+  在 run time 設定開關的參數稱為 booleans，也就是說光有 context，我們其實
+  不知道他真正 rule 是什麼，這些 rule 有給管理者好用的開關設定界面就是 booleans
+  ，所有的在 /sys/fs/selinux/boolean/ 目錄下。
+  \begin{verbatim}
+# cat /sys/fs/selinux/booleans/httpd_enable_homedirs
+0 0
+# getsebool -a
+....
+
+xguest_use_bluetooth --> off
+xscreensaver_read_generic_user_content --> on
+xserver_allow_dri --> off
+xserver_gnome_xdm --> off
+xserver_object_manager --> off
+zabbix_can_network --> off
+  \end{verbatim}
+  用下面命令來設定某個 booleans 永遠 permanentnly 打開，就是寫入檔案系統
+  \begin{verbatim}
+# setsebool -P httpd_enable_homedirs 1
+  \end{verbatim}
+
+  \subsubsection{seinfo, sesearch 與 semanage}
+  這些工具其實很多都互相重複一些功能，但有些比較有用的， 觀察更多完整的
+  SELinux 資訊可用 seinfo
+  \begin{verbatim}
+# seinfo --all 
+  \end{verbatim}
+  會顯示包括所有分類定義的 type，還有這個 type 下的 attributes，booleans, MCS
+  的 categories，MLS 的 s0 定義等等。其中有個 type attributes 是表示一群 type
+  的集合，反正就是高一階的分類管理名稱。一些常看到的內建 attribute 有
+  \begin{itemize}
+    \item domain 主要 attribute 指定給幾乎所有正在執行的 process，如果一條 rule
+      作用在 domain 身上，那幾乎所有的軟體都會遵守這條規則。
+    \item \verb=file_type= 任何有關檔案，目錄，link, socket 都可以設定這個 type
+      attribute。
+    \item \verb=port_type= 有關網路 port，像 \verb=http_port_t=
+      \verb=ssh_port_t= 都屬於這個 attributes。
+    \item \verb=exec_type= 可執行檔，在 /usr/bin 下的可分類為這個 type
+      attribute。
+  \end{itemize}
+  想要知道一個 type 在它身上下的禁制，啊， 不，有什麼規則可用 sesearch -A
+  \begin{verbatim}
+# sesearch -A -t httpd_sys_content_t
+  \end{verbatim}
+  另外如果使用 targeted 這個套餐包，在 /etc/selinux/targeted/contexts/files
+  下面會有所有檔案當初制定的 context 設定，例如 \verb=file_contexts.homedirs=
+  這個檔
+  \begin{verbatim}
+  .....
+/home/[^/]+/\.nv(/.*)?  unconfined_u:object_r:cache_home_t:s0
+/home/[^/]+/bin(/.*)?   unconfined_u:object_r:home_bin_t:s0
+/home/[^/]+/tmp/.*      <<none>>
+/home/[^/]+/\.kde(/.*)? unconfined_u:object_r:config_home_t:s0
+/home/[^/]+/\.lyx(/.*)? unconfined_u:object_r:mozilla_home_t:s0
+/home/[^/]+/\.mpd(/.*)? unconfined_u:object_r:mpd_home_t:s0
+/home/[^/]+/\.orc(/.*)? unconfined_u:object_r:gstreamer_home_t:s0
+/home/[^/]+/\.pki(/.*)? unconfined_u:object_r:home_cert_t:s0
+  ....
+  \end{verbatim}
+  這也可以用
+  \begin{verbatim}
+# semanage fcontext --list
+  \end{verbatim}
+  顯示所有的 home dir 下面可能的檔案的 context，所以說穿了，就是列舉法設定所
+  有可能的分類，當了解所謂的科學方法，其實就是分類，窮盡列舉而已，列舉的詳盡
+  不詳盡是所有安全的保障分級而已，即使現在所謂的 AI 也是窮盡列舉而已。
+  \\\\
+  看一些 port 的 type 定義分類，例如
+  \begin{verbatim}
+# semanage port --list
+  \end{verbatim}
+  要修改分類的定義也用 semanage，例如要把 http port 的 type 定義，改成只有
+  8080，則以後任何對 http port 這個 type 的限制才會把 8080 加進來管理
+  \begin{verbatim}
+# semanage port -m -t http_port_t -p tcp 8080
+  \end{verbatim}
+  而要對檔案也是一樣，例如通常 http server 的 documentRoot 在 /srv/www，想
+  加上自己的 /my/www 也用 semanage，最後要加上 restorecon 來 relabel
+  \begin{verbatim}
+# semanage fcontext -a -t httpd_sys_content_t "/my/www(/.*)?"
+# restorecon -Rv /my/www
+  \end{verbatim}
+  -m 是 -{}-modify， -a 是 -{}-add， -d 是 -{}-delete，-p 是 -{}-proto。
+
+  \subsubsection{policy module 編寫}
+  前面談到的都是已經做好的了，可是我們並不是真的知道 rule 是什麼，所有的定義，
+  規則，為什麼產生這樣都需要有人先編寫 source code，用 sepolicy 命令來編譯，
+  需要編譯 3 種檔案產生 binary 的 policy package \ .pp 檔，使用 semodule 來
+  load 進 kernel，在 /usr/share/selinux 下有 pp 檔，例如在 fedora 下
+  \begin{verbatim}
+# semodule -i /usr/share/selinux/packages/targeted/mysql.pp.bz2
+# semodule -l
+  \end{verbatim}
+  使用 semodule -e enable，-d 來 disable， -r remove。
+  \\\\
+  可以 git clone 那個 \href{https://github.com/SELinuxProject/refpolicy}
+  {refpolicy} 下來看看裡面文件對於如何撰寫 source 與如何編譯，在 doc 目錄下
+  有些幫助檔案，doc/Makefile.example 可以直接 copy 過來自己的 project 目錄，
+  doc/WHITEPAPER.md 裡面有基本解說，也有 example.if, example.fc 與 example.te
+  例子。3 種檔案分別是
+  \begin{itemize}
+    \item interface (if) 檔，提供 API 呼叫，這些屬於 m4 macro 語法。
+    \item file context (fc) 檔，提供檔案將來會產生的 context 定義，也就是
+      labeling 會寫進檔案系統的字串。
+    \item type enforcement (te) 檔，提供前面所謂 domain 的獨立空間 rule 規
+      範，裡面也會嵌入 m4 macro。
+  \end{itemize}
+  自己如果寫了一個程式，但不可能 SELinux 小組知道你檔名，檔案要放哪裡？所以
+  要真正能控管，除了用原本預定的定義外，自己最好能自己設定，編譯成自己要的
+  module。
+  \\\\
+  debian/ubuntu 必須安裝關於 selinux 的 dev 套件先。
+
+  \subsubsection{interface (if) 檔}
+  這是 m4 macro 語法，m4 基本上就是字串代換工具，定義一些方便的呼叫 API，預先
+  也有一些程式庫已經可以呼叫的例如 \verb=policy_module()= 定義一個 module，而
+  在 if 檔裡面使用 interface() 來定義新 macro，這裡面通常就是字串代換，含有一
+  個 allow 的 rule。
+  \\\\
+  一個簡單例子含有 parameter 的函數定義
+  \begin{verbatim}
+  ## <summary>Smart disk monitoring daemon.</summary>
+
+#######################################
+## <summary>
+##      Read smartmon temporary files.
+## </summary>
+## <param name="domain">
+##      <summary>
+##      Domain allowed access.
+##      </summary>
+## </param>
+#
+interface(`smartmon_read_tmp_files',`
+        gen_require(`
+                type fsdaemon_tmp_t;
+        ')
+
+        files_search_tmp($1)
+        allow $1 fsdaemon_tmp_t:file read_file_perms;
+')
+  \end{verbatim}
+  quote 要注意，是 m4 的語法，字串必須是 backquote 與 single quote 包起來，
+  裡面會有很多 SELinux 自建新 macro，interface 是其中最常用的，跟 m4 的
+  define(string, replacement-string) 很像，以這例子來說就是
+  \verb=smartmon_read_tmp_files= 是個新 macro 他有一個參數，呼叫時，會變成
+  \verb=$1=，呼叫 \verb=smartmon_read_tmp_files= 時，會呼叫 \verb=gen_require=
+  所產生的字串加上一個空白行，加上 \verb=files_search_tmp= 呼叫產生字串，
+  最後 allow 也是 SELinux 自建 macro，雖然看起來是 policy rule 的使用，這也
+  會應該產生字串代換。
+
+  \subsubsection{file context (fc) 檔}
+  例如設定自己的 /usr/sbin/myapp 使用之前預先有的 interface \verb=gen_context=
+  呼叫
+  \begin{verbatim}
+# regex of path    file-type  context
+/usr/sbin/myapp    --         gen_context(system_u:object_r:myapp_exec_t,s0)
+  \end{verbatim}
+  表示 /usr/sbin/myapp 在 labeling 時，會產生這樣的 context。其中 file-type 有
+  \begin{itemize}
+    \item -{}- : Ordinary file
+    \item -d : Directory
+    \item -l : Symbolic link
+    \item -c : Character device
+    \item -b : Block device
+    \item -p : Named pipe (FIFO)
+    \item -s : Socket
+  \end{itemize}
+
+  \subsubsection{type enforcement (te) 檔}
+  type enforcement 是有關 rule 的真正定義，一個 te 檔是一個 process 與
+  resources 的 isolation domain，要做
+  \begin{itemize}
+    \item module declaration 模組命名。
+    \item type 與 domain 定義。
+    \item allow object type 做動作的規則。
+  \end{itemize}
+  allow 的一行通式如下
+  \begin{verbatim}
+allow <source type> <target type>:<object class> {<action>, <action>, ... };
+  \end{verbatim}
+  其中 class 與 action 是新的分類
+  \begin{itemize}
+    \item object class 例如 dir, file, socket。用 seinfo -c 得到目前系統定義
+      的 class。
+    \item action 是對 object 的操作，例如 create, drop, read, write, open,
+      getattr 等等。用 seinfo -xc 得到允許的操作 action，想要針對某個 subject
+      或 initiator 對 target 有什麼 action，用 sesearch
+      \begin{verbatim}
+# sesearch -A -s httpd_t -t httpd_sys_content_t -c file
+      \end{verbatim}
+      -s 表示 source type，-t 表示 target type -c 表示用 file 這個 class。
+  \end{itemize}
+  例如
+  \begin{verbatim}
+allow httpd_t httpd_sys_content_t:dir { ioctl read getattr lock search open } ;
+allow my_process_t my_tmp_t:file { execute map };
+  \end{verbatim}
+  一個 apache 的存取例子 apache.te
+  \begin{verbatim}
+policy_module(myserver, 1.0)
+
+########################################
+# Declarations
+########################################
+
+# Define the domain type for the application executable
+type myserver_t;
+type myserver_exec_t;
+init_daemon_domain(myserver_t, myserver_exec_t)
+
+# Define the file type for the web content directory (e.g., /var/www/myserver)
+type myserver_content_t;
+files_type(myserver_content_t)
+
+# Define the type for the configuration files (e.g., /etc/myserver.conf)
+type myserver_conf_t;
+files_config_file(myserver_conf_t)
+
+########################################
+# Type Enforcement (TE) Rules
+########################################
+
+# 1. Allow myserver_t to read its configuration files
+allow myserver_t myserver_conf_t:file { read getattr open };
+allow myserver_t myserver_conf_t:dir { search };
+
+# 2. Allow myserver_t to read web content files and search directories
+allow myserver_t myserver_content_t:dir { read search open getattr };
+allow myserver_t myserver_content_t:file { read getattr open };
+
+# 3. Allow myserver_t to bind to standard HTTP network ports
+allow myserver_t http_port_t:tcp_socket { name_bind };
+
+# 4. Allow myserver_t to use standard system capabilities (like binding to privileged ports if needed)
+allow myserver_t self:capability { net_bind_service };
+  \end{verbatim}
+
+  \subsubsection{type 的進一步處理}
+  之前在 seinfo -{}-all 看到所謂 type attribute，是多個 type 集合，可包含很多
+  type，例如定義 \verb=web_server_domain= 這個 type attribute，可包含 httpd
+  nginx 兩個預先 type 定義，則定義與使用可用 typeattribute，總之有很多內定語法
+  要了解就是
+  \begin{verbatim}
+typeattribute httpd_t web_server_domain;
+typeattribute nginx_t web_server_domain;
+allow web_server_domain httpd_sys_content_t:file read;
+  \end{verbatim}
+
+  type transition 是另一個重要課題，他是種在特定 event 發生時，自動指定新
+  context 給新 process 或檔案的機制。有兩種特別 type transition 事件，使用內建
+  格式
+  \begin{verbatim}
+type_transition source_type target_type : class new_type
+  \end{verbatim}
+  例如一般 user 會屬於 \verb=user_t= domain，當用 passwd 改 /etc/passwd 時，
+  可是 /etc/passwd 檔只能讓 \verb=passwd_t= 更改， 如果繼續用 \verb=user_t=
+  domain，那無法改，這時必須轉換，所以 /usr/sbin/passwd 這個執行檔應該是
+  \verb=passwd_exec_t= type，裡面要有能轉換成 \verb=passwd_t= 的定義。
+  \\\\
+  同樣 object 也是有類似情況，例如建立 /tmp 下的檔案，新檔案會繼承 \verb=tmp_t=
+  ，變成所有人都能存取，但像 \verb=httpd_t= 建立的檔案，只想讓自己看到時，
+  可以先轉成 \verb=httpd_tmp_t=，這樣建立的檔其他 process 就無法存取了。
+  \begin{itemize}
+    \item Domain transitions (initator 像 processes)
+      \begin{verbatim}
+type_transition user_t passwd_exec_t : process passwd_t;
+      \end{verbatim}
+    \item Object transitions (object 像 files)
+      \begin{verbatim}
+type_transition httpd_t tmp_t : file httpd_tmp_t;
+      \end{verbatim}
+  \end{itemize}
+  
+  參考
+  \href{https://github.com/SELinuxProject/selinux-notebook/releases}
+  {The SELinux Notebook}
+  有更詳盡解釋。
+
+  \subsubsection{編譯與載入}
+  編好後用 Makefile.example 當 Makefile
+  \begin{verbatim}
+# make NAME=devel
+  \end{verbatim}
+  會產生 myapp.pp，用
+  \begin{verbatim}
+# semodule -i myapp.pp
+  \end{verbatim}
+  來使用。
+
+\subsection{apparmor}
+LSM 只是一個 framework，上面可以套不同的 modules，
+\begin{verbatim}
+$ cat /sys/kernel/security/lsm
+lockdown,capability,landlock,yama,apparmor,tomoyo,bpf,ipe,ima,evm
+\end{verbatim}
+像這個是 debian 的，就沒有 selinux，但有 apparmor， 目前 Linux Kernel 接受的
+modules 還有很多，但常用的 MAC 模組有
+\begin{itemize}
+  \item apparmor 不是用 inode 來 map 檔案 context 與 selinux 的關係，而是用
+    file path 來作彼此的橋樑，debian/ubuntu 內定是用 apparmor 來做 MAC 的。
+    apparmor 最早是 SUSE 發展的，ubuntu 2007 開始使用，debian 一直到 2019
+    才在安裝後正式使用。
+  \item tomoyo 日本 NTT data 的模組。
+\end{itemize}
+過去碰到過的 policy
+\begin{itemize}
+  \item LSM 下的模組 policy 對所有的 process/files 都有從 kernel 抓住控制
+    權的 policy 設定。LSM 主要用在不讓有 root 權限的 process 存取改變敏感
+    的系統資訊，
+  \item polkit policy 主要鑑別一個使用者是否有權力執行一些動作的 policy
+    設定， polkit 主要在 user authorization 的資源細部分類使用。
+  \item D-BUS security policy 只針對 D-BUS 上 bus 的 service interface 是否
+    允許其他 process 的 message 收送。
+\end{itemize}
+跟 SELinux 一樣也是 kernel 要有支援， 應用軟體要編譯特別支援，像 D-BUS，不同
+distro 也可能有不同做法，工具套件要多安裝 apparmor-utils 操作。 apparmor 有
+兩個 mode
+\begin{itemize}
+  \item enforcement 等於 SELinux 的 enforcing。
+  \item complain 等於 SELinux 的 permissive。
+\end{itemize}
+整體改變 mode 可在 grub kernel 參數設 apparmor.mode = complain 或進來系統改變
+apparmor 的 kernel 參數，可以在 grub kernel 參數改也可在
+/sys/module/apparmor/parameters 下更改
+\begin{itemize}
+  \item mode 可設 complain ，gurb 設定 apparmor.mode=complain。
+  \item debug 可設 1，grub 設定 apparmor.debug=1。
+  \item audit 可設 all，grub 設定 apparmor.audit=all。
+\end{itemize}
+可用 aa-complain /etc/apparmor.d/\emph{<profile>} 單獨改變其中某個 profile
+變成 complain mode，這也是 debug profile 的做法。
+\\\\
+policy configuration 為 profile 在 /etc/apparmor.d/，可在
+/sys/kernel/security/apparmor/profiles 下看到，或用 aa-status 查到，會列出
+所有控管的檔案
+
+\begin{verbatim}
+$ aa-enabled
+Yes
+
+# cat /sys/kernel/security/apparmor/profiles
+/usr/bin/evince-thumbnailer (enforce)
+/usr/bin/evince-previewer (enforce)
+/usr/bin/evince-previewer//sanitized_helper (enforce)
+/usr/bin/evince (enforce)
+/usr/bin/evince//snap_browsers (enforce)
+/usr/bin/evince//sanitized_helper (enforce)
+vivaldi-bin (unconfined)
+.....
+# aa-status
+apparmor module is loaded.
+124 profiles are loaded.
+25 profiles are in enforce mode.
+   /usr/bin/evince
+   /usr/bin/evince-previewer
+   /usr/bin/evince-previewer//sanitized_helper
+   /usr/bin/evince-thumbnailer
+   /usr/bin/evince//sanitized_helper
+   /usr/bin/evince//snap_browsers
+   /usr/bin/man
+   /usr/lib/NetworkManager/nm-dhcp-client.action
+   /usr/lib/connman/scripts/dhclient-script
+   /usr/lib/cups/backend/cups-pdf
+   ....
+\end{verbatim}
+
+一樣用 -Z 來看各 process 與各檔案的 apparmor 的 label 設定為何。
+
+  \subsubsection{apparmor profile 語法}
+  他的 profiles 檔有些規定
+  \begin{itemize}
+    \item 一樣要編譯成 binary 檔才能 load 進 kernel 使用。
+    \item profile 檔名希望跟 application 一樣，例如 firefox, Xorg。
+    \item 一個 profile 定義一個獨立的 security domain，程式 / process 設定後
+      就在這個 security domain。
+    \item 分 preamble 與 profile 定義區，就是檔頭一開始全域設定與後面定義設定，
+      profile 可以被另一 profile include，但被 include 的 profile 是不能有
+      preamble 區域的。
+    \item include 可以用 \verb=#include= 或 include。
+    \item 可以用 profile 命令定義這個 profile 的 subprofile，這通常是 parent 被
+      用 confined 定義呼叫，想要另外設 unconfined 的 security domain 來轉換。
+    \item Hats 是特殊的 subprofile，程式呼叫 system call \verb=aa_change_hat=
+      能夠暫時轉換 confinment 定義，而程式呼叫 \verb=change_profile= 則是永久性
+      的改變 confinement，稱為 profile transition。
+    \item 使用變數 \verb=@{variable}=， 有一些內定變數已經設值，例如
+      \verb=@{HOME}= 等等會自動變化，定義在 /etc/apparmor.d/tunables/ 下面。
+    \item 檔案 globbing 有些不太一樣，只要有 / 在最後面就只有目錄
+      \begin{itemize}
+        \item * 表示除了 / 之外的字元
+        \item ** 表示包含 / 的所有字元
+        \item /dir/* 只有在 dir 下面所有檔案
+        \item /dir/*/ 只有在 dir 下面所有目錄
+        \item /dir/** dir 下面包含子目錄所有檔案跟目錄
+        \item /dir/**/ dir 下面包含所有子目錄
+      \end{itemize}
+    \item 檔案存取 mode 不是單純的 rwx
+      \begin{itemize}
+        \item rw read/write
+        \item a append
+        \item l link
+        \item k lock
+        \item ux unconfined execute 允許這個檔在沒有任何 profile 時也能執行。
+        \item cx transition to subprofile on execute 需要一個在 local 下的
+          subprofile 被定義才能被執行，而且 apparmor domain 會轉換到那個定義
+          的 subprofile。
+        \item px discrete profile execute 要有一個獨立 profile 檔定義才能執行
+          ，並且轉換 apparmor domain 到這個獨立 profile 來。
+        \item deny x disallow execute
+        \item ...
+      \end{itemize}
+    \item directed profile to transition，這是直接指定 profile 轉換，這是
+      因為檔案用 px, ... cx,... 這些指定時，都會做內定的 domain 轉換，可以
+      強制指定 profile 轉換，用 ->
+      \begin{verbatim}
+/bin/** px -> a-profile,
+      \end{verbatim}
+      表示 /bin/ 下的所有檔案與目錄，都強制轉到 a-profile 這個 domain。
+    \item 對於 rule 有分門別類的 rule class 層級與其語法
+      \begin{itemize}
+        \item Link Rules，管理 hard link 檔案相關，使用 link 語法，例如
+          \begin{verbatim}
+/file1  r,            # file1 只能可讀
+/file2  rwk,          # file2 可讀可寫可 lock
+/link*  rw,           # link* 能讀寫，所以 /link 應該無法 link 到 /file1
+link subset /link* -> /**, # 可 link /link* 到 /** 下面所有目錄與檔案
+          \end{verbatim}
+          subset 條件表示 link 的檔案 permission mode 必須是 target 檔案
+          的子集合， 例如 rw 不是 r 的子集合，則 /link 就不能 link 成 file1。
+        \item Network Rules，管理網路相關，使用 network 語法，例如
+          \begin{verbatim}
+network,              #allow access to all networking
+network tcp,          #allow access to tcp
+network inet tcp,     #allow access to tcp only for inet4 addresses
+network inet6 tcp,    #allow access to tcp only for inet6 addresses
+network netlink raw,  #allow access to AF_NETLINK SOCK_RAW
+          \end{verbatim}
+        \item Userspace Namespace Rules
+          \begin{verbatim}
+userns,               # Allow all userns perms
+userns create,        # Allow creation of a userns
+          \end{verbatim}
+        \item ...
+      \end{itemize}
+  \end{itemize}
+  用打電動的 steam 的 profile 看看
+  \begin{verbatim}
+abi <abi/4.0>,
+include <tunables/global>
+
+profile steam /usr/{lib/steam/bin_steam.sh,games/steam} flags=(unconfined) {
+  userns,
+
+  # Site-specific additions and overrides. See local/README for details.
+  include if exists <local/steam>
+}
+  \end{verbatim}
+  abi 表示在 apparmor 版本 4.0 下開發的，在 /etc/apparmor.d/abi/4.0 檔案
+  內定義， include 表示從 /etc/apparmor.d/tunables/global 下 load 進設定。
+  profile 表示如果有這樣子可能的 path ，則設定 subprofile steam，flags 表示
+  設定這 subprofile mode 是 unconfined， userns 是表示允許所有 user namespace
+  rule。
+  \\\\
+  apparmor 設定還有語法都比較簡單，分類用目錄在 /etc/apparmor.d/ 下還有很多
+  目錄，比 SELinux 容易，但 redhat/fedora 系列，很多商用 distro 也都用
+  SELinux。
+  \\\\
+  但不管 SELinux，apparmor 或甚至 polkit，D-BUS ... 這些 policy 設定都是要對
+  應用軟體使用情境非常了解，知道最大範圍會使用哪些目錄，會有哪些 plugin，會
+  跟哪些 process 溝通等等，如果是一般靠標準 distro 作業的，那其實這些設定沒
+  有很大關係，但如果是 embedded 系統的 platform 製作者，包含 container 製作
+  等等要從根目錄抓住所有安裝與設定，那這些設定就很有用了。
+
+  \subsection{seccomp}
+  seccomp 是 kernel 內的工具，讓 process 到一個 state，只允許執行 exit(),
+  sigreturn(), read(), write() 這四個 system call，如果在這 state 下呼叫其他
+  system call，則會被送 SIGKILL/SIGSYS 砍掉。
+
+  \subsection{kernel audit}
+  kernel 的 accounting 監視系統是 kernel 內建有一個 [k]auditd 的 audit framework
+  ，不像是之前說過的 user space 的 syslog, rsyslogd 可能設定上會少了有些應用軟體
+  的 log，kernel audit 是在 system call 返回時會紀錄下該軟體呼叫 kernel 的狀況。
+  \\\\
+  log 可能在 /var/log/audit/audit.log, /var/log/syslog 等地方或者看 dmesg
+  \begin{verbatim}
+.....
+[   12.562493] audit: type=1400 audit(1793558164.824:2): apparmor="STATUS" opera
+tion="profile_load" profile="unconfined" name="buildah" pid=723 comm="apparmor_p
+arser"
+[   12.562512] audit: type=1400 audit(1793558164.824:3): apparmor="STATUS" opera
+tion="profile_load" profile="unconfined" name=4D6F6E676F444220436F6D70617373 pid
+=718 comm="apparmor_parser"
+[   12.565012] audit: type=1400 audit(1793558164.832:4): apparmor="STATUS" opera
+tion="profile_load" profile="unconfined" name="QtWebEngineProcess" pid=719 comm=
+"apparmor_parser"
+....
+  \end{verbatim}
+
+    \subsubsection{audit rules}
+
+    使用命令
+    \begin{verbatim}
+# auditctl
+# ausearch
+# aureport
+    \end{verbatim}
+
+\section{PKI 工具}
+PKI 理論上的實做工具
+\subsection{openssl 工具}
+openssl 是 opensource 實作 SSL/TLS 的程式庫，但由於他實作了 SSL/TLS 所需的
+encode, chiper, signature 等等功能，所以他有隻工具程式 openssl 可以來產生
+key, 個人的小 CA 等等功能。他有一些內定的設定在 /etc/ssl 與 /etc/pki/tls 下
+\begin{itemize}
+  \item 由密碼產生對稱加密 key\\
+    用 passwd 命令對 password alibuda 產生一個固定長度的 passwd hash 作為加密
+    key\\
+    \begin{verbatim}
+$ encKey=`echo alibuda | openssl passwd -1 -stdin`
+$ echo $encKey
+    \end{verbatim}
+  \item 使用加密 key 來加密文件\\
+    用 enc 命令使用剛剛產生的 encKey 來對文件 abulamisi 加密， encrypt 使用
+    一個對稱 key 加密, 當然 encKey 也可以用明碼，不一定要用亂七八糟看不懂的
+    hash, enc 命令是用來對稱 key 的，所以裏面的 cipher 是 des, aes, rc4...，
+    這邊使用 aes128
+    \begin{verbatim}
+encrypted=`echo abulamisi | openssl enc -e -k $encKey -a -aes128`
+    \end{verbatim}
+  \item 用 decrypt 相對應的對稱 key 解密\\
+    使用 -d 來解密
+    \begin{verbatim}
+echo "$encrypted" | openssl enc -d -k $encKey -a -aes128
+    \end{verbatim}
+  \item 產生 RSA 非對稱 key\\
+    用 des3 的加密方法產生一個新的 1024bit 長度的 RSA private key，也就是
+    myprivate.pem
+    \begin{verbatim}
+$ openssl genrsa -des3 -out myprivate.pem 1024
+    \end{verbatim}
+  \item 產生相對應的 RSA public key\\
+    用剛剛的 RSA private key
+    \begin{verbatim}
+$ openssl rsa -pubout -in myprivate.pem -out mypublic.pem
+    \end{verbatim}
+  \item 產生 signature\\
+    使用 myprivate.pem 給自己的檔案 mysecret.txt 產生 signature 檔 mysignature
+    \begin{verbatim}
+$ openssl dgst -sha256 -sign myprivate.pem -out mysignature mysecret.txt
+    \end{verbatim}
+  \item 使用 signature 驗證加密檔案\\
+    mysignature 檔必須跟著 mysecret.txt 讓人家 download，也就是拿到檔案的人，
+    手上要有 public key, signature 跟一個檔案 mysecret.txt，然後做 verify 看
+    有沒有被人改過
+    \begin{verbatim}
+$ openssl dgst -verify mypublic.pem -signature mysignature mysecret.txt
+    \end{verbatim}
+  \item 產生 CSR\\
+    要作 PKI 需要有 certificate，CSR 是產生 certificate 的起點， 根據一個已有的
+    private key 產生一個新的 CSR
+    \begin{verbatim}
+$ openssl req -out mycsr.csr -key myprivate.pem -new
+    \end{verbatim}
+  \item 同時產生 private key 與相對應的 CSR\\
+    可以不需要上面繁瑣的一步步產生 myprivate.pem 而是直接一次產生 myprivate.pem
+    與相對應的 CSR， 使用 RSA 的 2048bit 長度的電子簽章，這會詢問一堆關於這個
+    客戶的資料也就是 certificate 的 subject，目前是 x500 的 DN(Distinguished
+    Name) 格式，這也是 LDAP 使用的
+    \begin{verbatim}
+$ openssl req -new -nodes -keyout myprivate.pem -out mycsr.csr -newkey rsa:2048
+    \end{verbatim}
+  \item 用 script 去跑，不要輸入交談式的 DN\\
+    要用 -subj，他有這個 DN 形式 /key=value
+    \begin{verbatim}
+$ openssl req -new -nodes -keyout myprivate.pem -out mycsr.csr -newkey rsa:2048 \
+  -subj /C=ROC/ST=TW/L=TP/C=GZ/CN=www.taiwan.com
+    \end{verbatim}
+    由這邊可看出 private key 與 CSR 是一體兩面，同時有關的。
+  \item 看 CSR 內容\\
+    用 req 命令
+    \begin{verbatim}
+$ openssl req -text -in mycsr.csr
+    \end{verbatim}
+  \item 自己是 CA，利用已有的 CSR 與 private key 產生自己 self certificate\\
+    \begin{verbatim}
+$ openssl req -new -x509 -in mycsr.csr -key myprivate.pem -days 1095-out CACert.crt
+    \end{verbatim}
+    用 private key 與 CSR 產生的 certificate ，則這 certificate 也與 private key
+    有關了。這 certificate 是 Root Certificate
+  \item 看 certificate 裡面的內容\\
+    \begin{verbatim}
+$ openssl x509 -text -in CACert.crt
+    \end{verbatim}
+  \item 用自己 CA certificate 與別人提供的 client CSR 發出 client certificate\\
+    自己是 CA 後，開門做生意了，有別人對 CA 提出 CSR, client.csr，人家付錢了，
+    要給她認證，下面產生的 CAclient.crt 就是發出的認證了
+    \\\\
+    client 要做的，先產生一個 CSR
+    \begin{verbatim}
+$ openssl req -new -nodes -keyout CeintPrivate.pem -out CAclient.csr -newkey rsa:2048\ 
+  -subj /C=US/ST=CA/L=ST/C=MS/CN=www.myserver.com
+    \end{verbatim}
+    再由之前 CA certificate 去幫客戶產生客戶 certificate
+    \begin{verbatim}
+$ openssl x509 -req -days 3650 -in CAclient.csr -CA CACert.crt -CAkey myprivate.pem \
+  -out CAclient.crt -CAcreateserial -CAserial myserial
+    \end{verbatim}
+    client 保留他自己的 private key，送 CSR 給我們，我們用我們的 Root CA 的
+    private key 跟我們的 Root certificate, CACert.crt 去產生他的 crt，外面商業
+    CA 通常會再產生 intermediate certificate 後再用這個去 sign 最終的一般
+    server certificate，當 google 時會發現很多會使用 openssl 的內定
+    configuration 檔來做例子
+\end{itemize}
+基本上工作測試時，用 CA self certificate 或客戶 certificate 都可以，所以有
+的人會搞混到底什麼 certificate，基本上測試都只是對一個 certficiate 檔解讀，
+不一定要是 CA self 或者客戶的。
+\\\\
+Windows 系統有所謂的 certificate store，在 Linux 上，這只是某個目錄，下面一堆
+certificate 而已，在 Cisco 或者其他 embedded system device 上也有這樣的概念，
+總之就只是某個目錄，系統軟體知道要去哪裡存放與找尋眾多 certificate 的地方，
+這都是寫在溝通軟體的程式裡。
+\begin{itemize}
+  \item debian/ubuntu 之類的在 /etc/ssl/certs
+  \item redhat/fedora 之類的在 /etc/pki/ca-trust/extracted/pem, /etc/pki/tls/certs/
+\end{itemize}
+眾多 certificate 可能是一個個 pem 檔，也可能是眾多 certificate 壓成的一個檔案。
+以台灣發出的 root CA certificate 來說
+\begin{verbatim}
+$ openssl x509 -text -in /etc/ssl/certs/TWCA_Global_Root_CA.pem
+Certificate:
+    Data:
+        Version: 3 (0x2)
+        Serial Number: 3262 (0xcbe)
+        Signature Algorithm: sha256WithRSAEncryption
+        Issuer: C=TW, O=TAIWAN-CA, OU=Root CA, CN=TWCA Global Root CA
+        Validity
+            Not Before: Jun 27 06:28:33 2012 GMT
+            Not After : Dec 31 15:59:59 2030 GMT
+        Subject: C=TW, O=TAIWAN-CA, OU=Root CA, CN=TWCA Global Root CA
+        Subject Public Key Info:
+            Public Key Algorithm: rsaEncryption
+                Public-Key: (4096 bit)
+                Modulus:
+                    00:b0:05:db:c8:eb:8c:c4:6e:8a:21:ef:8e:4d:9c:
+                    71:0a:1f:52:70:ed:6d:82:9c:97:c5:d7:4c:4e:45:
+                    49:cb:40:42:b5:12:34:6c:19:c2:74:a4:31:5f:85:
+                    02:97:ec:43:33:0a:53:d2:9c:8c:8e:b7:b8:79:db:
+                    2b:d5:6a:f2:8e:66:c4:ee:2b:01:07:92:d4:b3:d0:
+                    02:df:50:f6:55:af:66:0e:cb:e0:47:60:2f:2b:32:
+                    39:35:52:3a:28:83:f8:7b:16:c6:18:b8:62:d6:47:
+                    25:91:ce:f0:19:12:4d:ad:63:f5:d3:3f:75:5f:29:
+                    f0:a1:30:1c:2a:a0:98:a6:15:bd:ee:fd:19:36:f0:
+                    ....
+\end{verbatim}
+之前好像台灣的 root ca 有疑問，被拒絕過放進 store 裡面。certificate
+是有期限的， debian/ubuntu 可以用命令來更新所有 ca certificate
+\begin{verbatim}
+# update-ca-certificates --fresh
+\end{verbatim}
+現在 browser/apache server 的保安溝通用上面所講 TLS/SSL 方法溝通，所以 browser
+一上來就會去問 Apache server 一些問題，通常 Apache 有個 mod\verb=_=ssl這個模組
+，她通常會在 /etc/apache/conf 找尋相關的 certificate，回應 browser，所以我們必
+須把 apache server 產生的 private key 跟由 CA 產生的 CAclient.crt 放到 apache
+mod\verb=_=ssl 指定的目錄去。也就是 Apache server 現在是客戶，上面例子中的
+myprivate.pem 是CA 機構的 private key，apache server 的 private key 是
+ClientPrivate.pem 不要搞混了，所以是 ClientPrivate.pem 與 CAclient.csr 要放到
+mod\verb=_=ssl指定的地方。在 TLS 中交換的 certificate 就是 apache server 跟
+browser 兩個間的 certificate 跟 CA 完全沒關係了。
+\\\\
+基本上這個例子並沒有用上之前所說的 Root, Intermediate, Server 三層 certificate,
+openssl 的文件說他們只是產生 intermediate root certificate 而已，所以只是用上
+intermeidate/Server 兩層而已，可以把這兩個連起來成 stack certificate 使用，如
+果只是測試自己的工作，其實也可以只用 Intermediate Root certificate 或單一
+server certificate 來用就可以，因為這說穿了所謂 trusted host 只是連過去時，他
+不會彈出詢問你要不要繼續的窗窗而已，對於技術人員來說就是多此一舉。
+\\\\
+現在的 browser 像firefox, chrome 等都有把商業的例如 VeriSign 的認證放在
+browser 這邊，就是上面 PKI 裡面的 root certificate，所以當連上美國銀行 BOA
+https://www.bankofamerica.com 時，銀行回一個 server certificate 給 browser 時
+，browser 會去檢查公開發行的 certificate，例如 veriSign 所提供的所有
+certificate，如果 browser 找到了公開發行的 certificate 了，並且 拿到的
+server certificate 是這 root certificate 下 certificate chain 的一份子，就放行
+並且安裝 intermediate root certificate 到 browser，如果找不到，會跳出奇怪的訊
+息，問你要不要繼續。由於 certificate 裡面含有public key，Web server那邊會用
+browser 提供的 certificate, browser 會用 web server 提供的 certificate 互相加
+密資料後，互相傳遞。資料送到後，自己本身藏有相對應這個 certificate 的 private
+key，可以用來解密。
+\\\\
+現在很多舊的 hash digest 方法都被認為可能被破解，所以都要求 sha256 sha384
+sha512 的 digest 方法，就在之前的命令中加上 -sha256 -sha384 ..等就可以產生
+sha256 的CSR, Certificate等等。
+\\\\
+再怎麼樣，人為的東西都是有弱點的，ssl 的弱點，有不錯的文章。他提到過去歷史上
+因為 SSL 本身 protocol 的錯誤可能造成的安全問題有
+\begin{itemize}
+  \item SSLv2 Support : 舊東西有容易破解的
+  \item SSLv3 Support : v2 v3 都有不好的容易破解的 hash function 在 cipher 中，
+    不要再用 v3 前的 chpher 了，要用 TLS 新版本的。
+  \item Cipher Suites ：cipher sutie不夠好。rc4, md5 ...在裏面。
+  \item SSL Certificates ： 如何檢視 http server 的 certificate, 這個用 browser
+    也看得到。
+  \item Renegotiation ： ssl 允許 client server 在一個ssl session中，重新商量
+    一個新 key, 這後來在 2009 年時發現是個弱點。
+  \item Compression ：壓縮方法有安全問題
+  \item Implementation Issues ：有可能實作 SSL 時沒有做好。
+\end{itemize}
+
+使用 openssl 做為client 可以檢查出一些弱點。
+\begin{verbatim}
+$ openssl s_client -connect 10.0.2.15:443
+\end{verbatim}
+
+  \subsection{gnutls 工具}
+  GnuTLS 是 GNU 根據 TLS/SSL, opengpg 的演算法所實作的工具，而且是 LGPL 的
+  license，如果 software 是宣告 GPL 的還是 link 這個 library。跟 openssl一
+  樣有小工具在 gnutls-bin (deb) 或 gnutls-utils (rpm) 這個 package 裡面。
+
+  \begin{itemize}
+    \item certtool  產生 private key, ceritificate 的工具, man certtool 最下面
+      有完整連續的說明。
+      \begin{itemize}
+        \item certtool -{}-generate-privkey -{}-outfile key.pem -{}-rsa \\
+          (產生 2048 bits 的 RSA private key)
+        \item certtool -{}-generate-request -{}-load-privkey key.pem -{}-outfile request.pem \\
+          (根據一個 private key 產生 CSR)
+        \item certtool -{}-generate-privkey -{}-outfile ca-key.pem \\
+          (產生 CA 的 private key)
+        \item certtool -{}-generate-self-signed -{}-load-privkey ca-key.pem \
+          -{}-outfile ca-cert.pem \\
+          (產生 self-signed 的 CA certificate)
+        \item certtool -{}-generate-certificate -{}-load-request request.pem \
+          -{}-outfile cert.pem -{}-load-ca-certificate ca-cert.pem -{}-load-ca-privkey ca-key.pem \\
+          (開門做生意由 CSR 產生客戶的 certificate)
+        \item certtool -{}-certificate-info -{}-infile cert.pem \\
+          (看 certificate 的內容)
+      \end{itemize}
+    \item gnutls-cli TLS client 用的命令，很像 openssl s\verb=_=client, -d 是
+      debug level
+      \begin{itemize}
+        \item gnutls-cli -d 3 -p 443 172.23.232.32
+        \item gnutls-cli -{}-priority SECURE192 -l \\
+          (列出 192 bits 的 security cipherSuite) 如果是 NORMAL 的就是 -{}-priority NORMAL -l
+      \end{itemize}
+    \item gnutls-serv TLS server用的命令 (主要在使用的 cipherSuite (-{}-priority) )
+      \begin{itemize}
+        \item gnutls-serv -{}-http -{}-priority "NORMAL:+ANON-ECDH:+ANON-DH" \\
+          (最基本的，但可能 browser 不理會，可以自行+, - ，或者使用"SECUR256: 的256 bits cipherSuite)
+        \item gnutls-serv -{}-http -{}-x509cafile x509-ca.pem -{}-x509keyfile \
+          x509-server-key.pem -{}-x509certfile x509-server.pem \\
+          (使用自己產生的certificate 跟 private key)
+      \end{itemize}
+    \item p11tool 產生 pkc 11 psktool 產生 psk 相關 key 給 gnutls-cli 跟
+      gnutls-serv 使用。
+  \end{itemize}
+
+  \subsection{gpg}
+  \subsection{TPM 與 secure boot}
+  PKI 的作業中有電子簽章保證文件是沒有被更改過的，這樣的行為被軟體業拿來做
+  信任軟體執行的實做。只要軟體先被某 private key 簽過 sign 過得到 signature，
+  那要拿出來使用前，先 verify 認證這個 signature ，沒問題就可以放心執行。
+  \\\\
+  上面的流程問題在於 private key 與相對驗證 verify 的 public certificate 如何
+  在整個世界那麼多機器中儲存與對那麼多亂七八糟的軟體簽章，如果整台機器像蘋果
+  都是控制在一家公司手上，那還可以在生產時強制，對於 PC 還有開放的 Linux OS 來
+  說就問題比較大。
+  \\\\
+  一個叫 Trusted Computing Group (TCG) 的組織建議用 Trusted Platform Module
+  (TPM) 在機器板子上，就是一個小嵌入系統有自己 CPU，藏著 private key，藏著一
+  些 public certificate，提供標準的 software 呼叫，讓外面能給一些 input，得到
+  signature，verify，產生值得信賴亂數，計算 hash 等工作，TPM 是個公開規格
+  標準，包含了硬體與 software 呼叫標準。
+  \\\\
+  Cisco 有個類似的叫 TAM (Trust Anchor module) 用在他們的 router/switch 中，
+  而且使用自有的 proprietary protocol 與 software API，即使其他的 device，
+  也有類似的硬體 security 模組，但原理都類似，只是 TPM 用在 PC 世界公開標準
+  。所以 TPM, TAM, 亂七八糟 M 都只是解決封閉硬體盒子的公司產品安全問題。
+  \\\\
+  OS 軟體要起來前面的流程是
+  \begin{verbatim}
+firmware -> OS bootloader -> kernel
+  \end{verbatim}
+  UEFI 是現在主要用 firmware，它有個 secure boot 的規格標準，藉由維護一個
+  public certificate (藏有 public key) 表，一個個去確認載入 OS bootloader
+  的 signature，這些 public key certificate 放在 UEFI 的 NVRAM 裡面，裡面
+  有兩個 database，一個叫 db，一個叫 dbx，db 是可以放行的 signature database
+  dbx 是被撤銷的 database，雖然叫 signature database，但存放的是 public
+  certificate 與 binary hashes。
+  \\\\
+  所以 TPM 並沒有參與 bootloader 的載入與 signaure 的 verification，光 UEFI
+  secure boot 就解決掉了 bootloader 安全問題。 Microsoft 跟 PC 硬體製造商合
+  作，就是把它們的 bootloader 先用自己 private key sign 過，然後把相對應的
+  public certificate 藏在 UEFI db database。TPM 正常講是所有機器上的軟體都能
+  透過它來做 security 的運算就是，不管是 kernel 還是 user space 的應用軟體
+  想要做 TLS 或任何 PKI 的功能都能透過 library 呼叫得到想要的，只是 UEFI 並
+  沒有利用到 TPM 做 bootloader 檢查。
+  \\\\
+  Linux 各 distro 沒有這麼做，而是
+  \begin{itemize}
+    \item 先產生對應 bootloader kernel 的 public/private key。
+    \item 把產生的 public certificate (是 DER format) 嵌入在叫 shim 的
+      efi bootloader。
+    \item redhat 會把 shim 丟到 \href{https://github.com/rhboot/shim-review}
+      {shim-review board}，認為沒問題了才核可這個 shim efi bootloader。
+    \item 基本上最後大家都會把自己產生的 shim bootloader 送到 Microsoft 的
+      singing service，所以是用 Microsoft 的 UEFI signing 服務簽過。
+  \end{itemize}
+  所以真相是用經 Microsoft signing service 簽過的所謂 shim bootloader，
+  shimx64.efi 來啟動 grub，這時藏在 shim 的 public certificate 會拿來驗證
+  相對應的 grub 與 kernel 跟 kernel module。
+  \begin{verbatim}
+firmware -> secure boot -> shim (microsoft signed) -> grub -> kernel
+  \end{verbatim}
+  但 Linux 是人人都能亂開發的，沒有 distro 給的 private key 要怎麼載入自己
+  編譯的新 kernel 或寫的 kernel 模組 driver 做測試呢？或者 3rd party 廠商出的
+  新 driver？
+  \\\\
+  shim 會維護一個叫 Machine Owner Key (MOK) 的 database，可以自己產生 public
+  private key，然後用
+  \begin{verbatim}
+# mokutil --import
+  \end{verbatim}
+  來寫這 MOK 進去 UEFI，當下次 reboot，就會用這私人的 public key。 不過如果
+  是為了 developer debug，那乾脆不要用 secure boot 就好了，通常一般人是為了
+  3rd party 的 driver 在 secure boot 環境執行，不然 MOK 也沒什麼用，其實連
+  secure boot 對一般人都沒什麼用，哈哈。
+  \\\\
+  不過 TPM 也不是完全沒用處， 如果第一次成功開機， UEFI 會計算 bootloader 的
+  hash， 並且把它存到 TPM 去放在特定的 register。 從此以後每次都可以呼叫 TPM
+  來比對這個 hash，只要不對，也是不會 boot。
+
+\section{網路認證}
+網路登入某個系統的 authentication 方法
+  \subsection{CHAP 與 PAP}\label{sec:chap-pap}
+  challenge 或 nonce 是一個 random 產生的 unique 字串，在 login 或 handshake
+  時期，由 server 送到 client 去，client 根據雙方講定好的方法，可能算一段
+  hash，可能用兩邊都持有的 shared-secret 來計算，可能用 private key sign 過得到
+  signature 然後再送回給 server，server 根據此來驗證對方是不是合法的 client。
+  \\\\
+  ppp 裡面可以使用 CHAP (challenge handshake authentication protocol) 與 PAP
+  (password authentication protocol) 方法來做 authentication， PAP 的流程是
+  \begin{itemize}
+    \item client 送 username 與 password，直到收到 server 的回應。
+    \item 如果 username/password 對，server 送 authentication-ack，如果不對送
+      authentication-nak packet
+  \end{itemize}
+  但 ppp 送的是 clear text，沒有加密的，所以 username password 都可能被線上偷
+  看到。 CHAP 則是
+  \begin{itemize}
+    \item link 建立後，server 送 challenge message 給對方。
+    \item client 用 one-way hash，通常以 client 的 password，shared-secret，
+      用可能 md5， 算出並回應這個 hash。
+    \item server 用兩邊已知的計算檢查期待的 hash，對了就認證對方是合法的。
+  \end{itemize}
+  CHAP 在 PPP 連線中，會一直重複這個步驟，但在 RADIUS 中就不會。由於 shared
+  secret 不像 PAP 會在網路上傳，而是 shared-secret 藏在本身機器中，所以比
+  PAP 安全。
+
+  \subsubsection{Linux CHAP 與 PPP}
+  CHAP 與 PAP 都只是 protocol，在設定上其實就只有那個 share-secret，這個是
+  各 application 決定要藏在哪裡的，沒有一個固定地方，所以取決於 application 放
+  在特別的檔案，或只是某個 conf 檔的一個設定，或藏在資料庫 database 某個欄位，
+  application 自己知道要去哪裡讀到而已。
+  \\\\
+  在 PPP 中是放在 /etc/ppp/chap-secrets 與 /etc/ppp/pap-secrets，
+  CHAP 與 PAP 的檔案格式類似，都是為了藏那個 shared-secret
+  \begin{verbatim}
+# client        server           secret               IP addresses
+userid          *                "userpasswd"
+cp3.vbrew.com   *                "MySecretPass123"    *
+lucas.com       vlager.vbrew.com "alibuda"            pub.vbrew.com
+*               vlager.vbrew.com "passwd"
+  \end{verbatim}
+  如果是 PAP，則第一欄位是 username， ip addresses 是 optional 的，其他
+  client server secret 要對應到，則 pppd 會自動來選用並計算 response hash。
+  \\\\
+  ppp debian/ubuntu 須安裝 ppp, pppoe, pppconfig, pppoeconf 套件，或者
+  archlinux 與 redhat 系列的 rp-ppp, rp-pppoe，參照網路的 ppp\ref{sec:ppp}
+
+  \subsection{802.1x EAP}
+  以往公司的網路是任何人都可以接上 LAN, (例如 ethernet port 可以插上自己電腦)
+  ，然後要使用服務才輸入 uid/password , 可是後來越來越嚴格的就是即使電腦要接上
+  LAN，也要通過認證才能接上 layer 2 的 LAN 來。在 wireless 的網路中，由於是開
+  放空間，一開始就有這個設計，主要是來自原本設計給 ethernet II 的 802.1x，
+  802.1x 定義了 Extensible Authentication Protocol (EAP) over IEEE 802.[1][2]
+  EAP over Lan (EAPOL) 的封裝，以及認證時所需要的機制。這是視為 port based
+  (每個 ethernet port) 的 access control。公司的 switch 不是一般那種 dumb
+  switch, 而是可以設定 enable/disable 的高階 switch，沒過認證，就連都不讓連，
+  一般就是不發 DHCP IP 給使用者。
+  \\\\
+  802.1x 定義了3個實體
+  \begin{itemize}
+    \item supplicant : client device 想接上 LAN 的裝置。
+    \item authenticator : network device 像是 switch, router, wireless access
+      point, network access server.
+    \item authentication server : 跑 Radius 與 EAP 軟體的地方。
+  \end{itemize}
+  EAP 並不是一個真正的認證方法機制，他只是提供了一個 high level 的框架與定義，
+  例如，並沒有真正的 client<->server 來來回回該怎麼做，或者該用什麼 key
+  exchange 等定義，只是高階的資料結構而已。目前 header 就 32bits
+  \begin{itemize}
+    \item 8bits code : 目前只用了6個，很浪費。定義了高階命令 Request, Response,
+      success, fail, initiate, finish。
+    \item 8bits id : 在做 request/response 的id。
+    \item 16bits length of data, 包括 header 與後面的 data 長度。
+    \item payload 接下來都是 data...
+  \end{itemize}
+  所以可以在這個高階的資料結構下定義不同的認證方法，稱為 method, method 就好
+  像認證一個人的真正方法，例如現實世界中，我們可以用名字，身分證號，指紋，眼
+  睛虹膜等等不同方法. methods 必須跟 IANA 註冊的，例如 EAP Pre-Shared Key
+  (EAP-PSKE), EAP Transport Layer Security (EAP-TLS) ...等等方法來認證。
+  \\\\
+  這些方法用在網路上時，必須真的把這些資訊封裝在已有的網路 protocol上，是為
+  encapsulate EAP message. 最早 EAP 是要取代危險的 PAP 跟 CHAP 的，所以 PPP
+  是當然有EAP的定義與封裝，後來比較有名的封裝有
+  \begin{itemize}
+    \item EAPOL 802.1x所定義, 封裝EAP訊息在ethernet frame
+    \item PEAP protected EAP, 封裝EAP訊息在TLS tunnel
+    \item Radius 本身就有支援EAP封裝。
+  \end{itemize}
+  所謂有支援定義與封裝就是在原本的 frame 特別的地方多定義這麼一件事，而網路兩
+  端的軟體要能讀懂這些東西，例如 802.1x 的 EAPOL 就是在 Ethernet II  frame
+  的 2 bytes 的 ether type 需為 0x888E。
+  \\\\
+  Linux 提供的 wpa\verb=_=suppliant 原本是為了 wireless 的 wpa 的，所以是可以
+  用來做 EA P的。甚至有線的ethernet EAPOL。例如以 eth0 為 interface 的 EPAOL
+  為例子
+  \begin{verbatim}
+# wpa_supplicant -B -D wired -i eth0 -c /etc/wpa_supplicant.conf
+  \end{verbatim}
+  所以在 debian/ubuntu 的設定，/etc/network/interface
+  \begin{verbatim}
+auto br0
+iface br0 inet dhcp
+ pre-up ip link set eth0 up
+ pre-up brctl addbr br0
+ pre-up brctl addif br0 eth0
+ pre-up wpa_supplicant -B -D wired -i br0 -c /etc/wpa_supplicant.conf
+ post-down killall -q wpa_supplicant
+  \end{verbatim}
+  /etc/wpa\verb=_=supplicant.conf 如下，其中 phase2 使用的認證方法
+  MSCHAPV2 是常用的方法，WPA2 有兩個規定的 eap method， PEAPv0/EAP-MSCHAPv2
+  與 PEAPv1/EAP-GTC，基本上一些設定還是要依據公司內部的設定為準。
+  \begin{verbatim}
+trl_interface=/var/run/wpa_supplicant
+ctrl_interface_group=0
+eapol_version=2
+ap_scan=0
+
+network={
+ key_mgmt=IEEE8021X
+ eap=FAST TTLS PEAP
+ identity="alibuda"
+ password="asaburu"
+ phase2="auth=MSCHAPV2"
+ eapol_flags=0
+}
+  \end{verbatim}
+  經過 wpa\verb=_=supplicant 認證過，然後再用 dhclient eth0 讓 eth0 去找ip。
+  如果要把 interface 毀掉就
+  \begin{verbatim}
+# killall -q wpa_supplicant
+  \end{verbatim}
+檢查有沒有起來用 wpa\verb=_=cli status 去看。
+
+  \subsection{nis/nss}
+  NIS (network information service) 是網路 authentication login 的方法，
+  nss (name service switch) 也是 C 程式庫用來搜尋系統 account，group，網路
+  host name 等資訊
+  \\\\
+  /etc/nsswitch.conf 例子
+  \begin{verbatim}
+hosts: files dns
+  \end{verbatim}
+  常用的 nss 綁定 library，例如
+  \begin{itemize}
+    \item libnss\_dns: 搜尋 host name 經由 DNS。
+    \item libnss\_nis: 搜尋 NIS 的 passwd, shadow 檔做 login。
+    \item libnss\_wins: 經由 samba/wins Windows 網路環境得到 hostname。
+    \item libnss\_ldap: 經由 LDAP 資料庫得到 account/passwd 做 login。
+  \end{itemize}
+
+  \subsection{ssh}
+    ssh server 是有加密的連線方法，configuration 在 \verb=/etc/ssh/sshd_config=
+    ， 比較注意的
+    \begin{itemize}
+      \item root 不准連線。
+      \item 環境變數的設定
+      \item cipher suite 的選擇
+      \item X11 Forwrding 設定
+      \item 使用 ipv4, ipv6 only
+    \end{itemize}
+
+    \subsubsection{client}
+    幾個選項
+    \begin{itemize}
+      \item -X, -Y 允許遠端 X client 連到本地端 X11 server。
+      \item -p 選擇不同 TCP port
+      \item -v 除錯用
+      \item -o 有更多的選擇，這多是 \verb=/etc/ssh/ssh_config= 的設定。
+      \item -c 選擇不同 cipher suite 連結。
+    \end{itemize}
+    不對稱 key 加密的 ssh 連線是現在多數使用的方法，在 ~{}/.ssh/ 下
+    有 authorized\verb=_=keys，id\verb=_=rsa，id\verb=_=rsa.pub，
+    known\verb=_=hosts。 ssh-keygen 會產生 private/public key pair 就是
+    \verb=id_rsa= \verb=id_rsa.pub= 兩個檔， 這也是用來連線 git source
+    control 的方法。\verb=authorized_keys= 裡面放著遠端某些 user 的 public key
+    在這裡面，當用相對這些 public key 的 private key ssh 進來時，就不需要密碼
+    就能連線，這個檔可以放多個 public key 在裡面，這也是很多 distribution 系統
+    連線管理辦法。
+
+  \subsection{LDAP - 中央集權帳號}
+  在網路世界中，過去的系統都是一個個的，每一個系統都要求 login，那每一個的
+  login 與 uid/passwd 都要記住與週期更改很麻煩，例如以往 Unix like 的系統跟 MS
+  的系統的帳號管理無法一致的中央集權，甚至像我們 git/svn 的帳號，email 的帳號
+  等等，可以透過 LDAP 來中央集權管理所有的帳號。
+  \\\\
+  LDAP 是一個所謂 directory access protocol, 這邊的 directory 意思是某種索引資
+  料，基本的 DAP 動作有 bind, read, list, search, add, delete...等等動作，說穿
+  了也就只是一種 key/value 的資料結構跟操作的標準。過去有很多的 DAP，有名的就
+  是在早期 DOS 時代的網路，Novell 的 NDS (Novell Directory Services)，其實像
+  DNS, NIS 等都可以算是某種 DAP，只不過沒有很廣義或者 key/value 的變化沒有很
+  general 而已。 早期 Telecom 的人定義了 X.500 的標準，這原本是拿來作電話目錄
+  的資料存取，但後來 datacom 的勢力太強大了，傳統 telecom 公司慘不忍睹一一被
+  幹掉，TCP/IP 的 protocol stack 也想來存取 X.500 的資料，於是就有了 LDAP。
+  只不過我們應用 LDAP 來作帳號資料的統一管理而已，而且其實說穿了，只要有一
+  個大家都遵守的 uid/passwd 存取的統一規定，也不一定要用 ldap 才能做這種事
+  ，用別的也一定可以。
+  \\\\
+  從這邊可以看出來，資料才是最值錢的，所以 microsoft 值錢的決不是 Windows,
+  Office, ... 而是那些定義的資料格式，像 MBR, doc... 等。如果一旦格式封閉起來
+  ，那只有他自己可以存取了，同樣 telecom 公司已經存在很久了，即使整個網路轉成
+  packet 的 datacom，datacom 的人還是要屈服於舊有資料格式的存取。
+
+  \subsubsection{LDAP 資料格式}
+  LDAP 的資料格式或 data model 是根據 X.500 的規矩的，叫 Directory Information
+  Tree (DIT)，就像 SNMP 有 OID 一樣，所有的資料格式就是一顆樹，只是不同的術語
+  與表現方法而已，樹頭叫 root 或者 base 或者suffix。這資料格式不僅被 LDAP 使
+  用，也被 PKI 的 CSR 使用在客戶資料的表現跟存取。每個不同的資料就是一個
+  distinguished name，DN, 每個 DN 長相
+
+  \begin{verbatim}
+cn=Joe Bloggs, ou=Marketing, ou=Operations, o=Example Corporation, st=CA, c=US
+  \end{verbatim}
+
+  dn 可說是傳統 database 的 table 裡的 id，將來增加搜尋刪除都要靠他。所有的資
+  料結構，都一定會有相同與相異性，所以也都有層次的，就像人分為男人女人等分類
+  法 (modeling)，LDAP 的分類層次中有
+  \begin{itemize}
+    \item attributes 就是定義 key / value pair 的定義。所以通常 attribute 就是
+      mykey : value 這種樣子。不同的 ldap 實作可以自訂自己懂的 attribute 例如
+      \begin{verbatim}
+cn: cosine.
+      \end{verbatim}
+    \item objectClasses attributes 的集合。決定一個 object 的特性為何。每個
+      object 都會屬於一種 objectClass 定義。例如某些人 (user) 屬於經理
+      (manager) 這種 objectClass。
+    \item entry(object) 是 objectClasses 的集合。把他想成像 C 的 struct,
+      包含更有結構的資料結構名字。
+    \item schema 就像資料庫一樣，schema 定義上面所有的東西也包括資料
+      constriant，例如電話長度不超過 10 數字等等某種資料該有的限制。
+  \end{itemize}
+  這些schema, attribute...也有一些定義好的，如果會玩 snmp，就知道有些 MIB 是標
+  準的名字，同樣，這也有些是已經 RFC 標準，所以我們要遵守，例如 dn, cn ....等。
+  \subsubsection{ldap 設定}
+  Linux opensource 中的 ldap 就是 openldap，Debian 中的 package 是 slapd,
+  ldap-utils, redhat 的套件名是 openldap。特性如下。
+  \begin{itemize}
+    \item 底層資料庫本來使用 berkeley DB，現有用 LMDB (lightning Memory-Mapped
+      Database) 比較快。
+    \item 資料要進出資料庫需要 ldap client 依據 ldap protocol 送資料進去，所
+      以 ldap client 規定的人類可讀寫的文字格式有很多種，在 openldap 用一種叫
+      LDAP Data Interchange Format (LDIF) 來描述 ldap 的 attribute, object,
+      schema, 慣例使用 ldif 副檔名，這一個檔案定義一個 entry。總之不同實作可
+      以有不同方法，現在也有用別的例如 JSON 格式來描述的，總之又是一種
+      key/value的描述。
+    \item entry 或叫 object，使用 x509 格式， dn= 這個 attribute 通常就是用
+      來辨識 ldap 的一個 entry, cn 通常也是 uid, o,dc 則分別為他們本來意思。
+      資料庫藏在 /etc/ldap/schema/, /etc/openldap/schema/，在這下面已經有一
+      些 RFC 定義的 attribute entry 與名字，例如 core.schema, cosine.schema
+      ...，我們將來要把資料倒進去要遵守一些名字規定，例如 userPassword,
+      organizationName ...等，這些就像傳統資料庫已經有人定義好 table 內的資
+      料結構跟名字了，就只要遵守就是。另外在這些目錄下的 ldif 檔或者 schema
+      檔裏面常看到 olcXXXXX 的名字，以 olc 做為 prefix 的名字就是 OpenLdap
+      Configuration，是 openldap 本身的資料結構設定，例如 loglevel, timeout
+      ... 等等。
+    \item attribute objectClass 在 openldap 裏面又用 ASN.1 語言來定義，所以
+      在 ldif, schema 檔案裏面，會發現一些 type 定義裏面有很像 SNMP 的 OID。
+  \end{itemize}
+  Server 的設定其實就跟一般系統一樣，要先為系統設定管理者，再來設定資料結構
+  的 key，然後資料 value。
+  \begin{itemize}
+    \item /etc/ldap/slapd.conf 與 /etc/ldap/slapd.d/ 這裏面設定 ldap server
+      有關的設定，通常就是那些 olcXXXX 的定義在這裏面。以前設定 server 時用
+      的是傳統的 slapd.conf，所以以前的設定跟新式的方法不同，過去就是文字檔
+      改一改，但既然 ldap 說穿了就是 key/value 設定，於是後來新的 slapd 就
+      把他的設定檔也改成新式的 ldap 資料庫放在 cn=config 這個下面。
+    \item /etc/ldap/ldap.conf 這是 ldap client 端設定。例如 ldap server 在
+      哪裡？通常這是 opeldap 的 client 工具內定來找的地方。
+    \item /etc/ldap/schema 這是設定資料庫的schema，有些屬於 RFC 標準的已經
+      在這裏面了。有的是 openldap 裏面 builtin 的，也就是不用宣告參照像
+      uidNumber, 可以直接拿來用。
+    \item /etc/ldap/sasl2 這是 Simple Authentication and Security Layer 的
+      設定。SASL 認証被很多 application 支援，ldap 可以使用simple
+      authentication 也支援使用 SASL。ldapv3 內定用 SASL DIGEST-MD5 方法做
+      認証，在下面的命令中通常-Y EXTERNAL 就是用 sasl 的EXTERNAL mechanism,
+      -x 就是不用 SASL，而用自己的簡單 authentication 需要輸入密碼。
+  \end{itemize}
+  安裝完就是啟動他
+
+  \begin{verbatim}
+# systemctl start slapd
+  \end{verbatim}
+
+  或者 /etc/init.d/slapd start ，不過安裝完通常也已經啟動了。
+  \\\\
+  ldap client 有兩層意義，一個是修改資料庫的 client，一個是使用 ldap 做認
+  証的 client。先說明修改資料庫的 ldap 的 client工具，debian 在 ldapscripts
+  這個 package。
+  \\\\
+  修改資料庫 client的命令，一般 DAP的操作，寫程式久的人就會發現操作都很類
+  似就那幾樣，我們必須使用 ldif 檔案，然後用這些 client 來讀檔，會轉成該有
+  的 protocol PDU 送進ldap server。
+
+  \begin{verbatim}
+# ldapadd
+# ldapdelete
+# ldapmodify
+# ldapsearch
+  \end{verbatim}
+
+  先用ldapsearch 來搜索剛剛我們說的 cn=config 做為練習的開始。
+
+  \begin{verbatim}
+# ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config olcDatabase=\*
+  \end{verbatim}
+
+  這個cn=config olcDatabase就是新式的 slapd 設定方法。他會跑出目前的所有設定。
+  ldap 內定設定
+  \begin{verbatim}
+SASL/EXTERNAL authentication started
+SASL username: gidNumber=0+uidNumber=0,cn=peercred,cn=external,cn=auth
+SASL SSF: 0
+# extended LDIF
+#
+# LDAPv3
+# base <cn=config> with scope subtree
+# filter: olcDatabase=*
+# requesting: ALL
+#
+
+# {-1}frontend, config
+dn: olcDatabase={-1}frontend,cn=config
+objectClass: olcDatabaseConfig
+objectClass: olcFrontendConfig
+olcDatabase: {-1}frontend
+olcAccess: {0}to * by dn.exact=gidNumber=0+uidNumber=0,cn=peercred,cn=external
+ ,cn=auth manage by * break
+olcAccess: {1}to dn.exact="" by * read
+olcAccess: {2}to dn.base="cn=Subschema" by * read
+olcSizeLimit: 500
+
+# {0}config, config
+dn: olcDatabase={0}config,cn=config
+objectClass: olcDatabaseConfig
+olcDatabase: {0}config
+olcAccess: {0}to * by dn.exact=gidNumber=0+uidNumber=0,cn=peercred,cn=external
+ ,cn=auth manage by * break
+olcRootDN: cn=admin,cn=config
+
+# {1}mdb, config
+dn: olcDatabase={1}mdb,cn=config
+objectClass: olcDatabaseConfig
+objectClass: olcMdbConfig
+olcDatabase: {1}mdb
+olcDbDirectory: /var/lib/ldap
+olcSuffix: dc=nodomain
+olcAccess: {0}to attrs=userPassword by self write by anonymous auth by * none
+olcAccess: {1}to attrs=shadowLastChange by self write by * read
+olcAccess: {2}to * by * read
+olcLastMod: TRUE
+olcRootDN: cn=admin,dc=nodomain
+olcRootPW: {SSHA}MZ66sWWFyZmqU4Mfxa90aAapyUKaRaPj
+olcDbCheckpoint: 512 30
+olcDbIndex: objectClass eq
+olcDbIndex: cn,uid eq
+olcDbIndex: uidNumber,gidNumber eq
+olcDbIndex: member,memberUid eq
+olcDbMaxSize: 1073741824
+
+# search result
+search: 2
+result: 0 Success
+
+# numResponses: 4
+# numEntries: 3
+  \end{verbatim}
+  會發現有 olcSuffix, olcRootDN 跟 olcRootPW 這些attributes，這 3 個是最基本
+  的設定，suffix 通常是字尾或就是副檔名的意思，在這就是根本字尾，將來所有
+  search 會以這個為 base，olcRootDN 就是 ldap 資料庫的 root ，有所有 read /
+  write 的權力， 我們必須改變他們，olcRootPW 可用
+  \begin{verbatim}
+# slappasswd -s alibuda
+  \end{verbatim}
+
+  就會產生一個 hash 字串，然後我們必須寫一個 ldif 檔使用 ldap client 工具來與
+  ldap server 溝通改變設定，以下為 modifyroot.ldif
+  \begin{verbatim}
+dn: olcDatabase={1}mdb,cn=config
+changeType: modify
+replace: olcSuffix
+olcSuffix: dc=gyoza,dc=net
+-
+replace: olcRootDN
+olcRootDN: cn=root,dc=gyoza,dc=net
+-
+replace: olcRootPW
+olcRootPW: {SSHA}idt7wAU6VI+AHi7Sn781F1zldzZgQiXB
+  \end{verbatim}
+
+  用 hyphen - 分開 3 個要改變的東西，然後要小心 rootDN 跟 suffix 有從屬關係
+  ，後面的 dc 必須一樣，不然會失敗。
+  \begin{verbatim}
+# ldapmodify -Y EXTERNAL -H ldapi:/// -f modifyroot.ldif
+SASL/EXTERNAL authentication started
+SASL username: gidNumber=0+uidNumber=0,cn=peercred,cn=external,cn=auth
+SASL SSF: 0
+modifying entry "olcDatabase={1}mdb,cn=config"
+  \end{verbatim}
+
+  同樣我們可以設定例如 openldap server的 logLevel, 在資料庫裏面就是
+  olcLogLevel，所以可以用
+
+  \begin{verbatim}
+-
+add: olcIdleTimeout
+olcTimeout: 30
+  \end{verbatim}
+
+  然後一樣用 ldapmodify 來改變 olcIdleTimeout, olcLogLevel ... 等等用 olc 開
+  頭的 attribute 就是 OpenLdap Configuration (olc，openldap 本身定義的設定)，
+  基本上這些東西太多了，所以有用到時，再去查什麼意思與設定就是。而不同的
+  distro，使用的 olcDatabase 名字也不一樣，所以設定時要注意，總之就是先用
+  \begin{verbatim}
+  -Y EXTERNAL -H ldapi:///
+  \end{verbatim}
+  不需要密碼，找出 olcSuffix，olcRootDN 的 dn 是哪一個，然後再寫 ldif 檔改
+  變他們 3 個，重新啟動 slapd。
+  \\\\
+  而我們最想做的就是增加資料到資料庫就像目錄樹一樣，從 root 開始，一個一個
+  的建立進去。但我們必須先看 /etc/ldap/schema 下已經被 RFC 定義的資料結構
+  才知道要放什麼進去。所以先建 Suffix，再建 RootDN，最後再加 user
+  \begin{verbatim}
+suffix_dn.ldif 檔範例
+
+dn: dc=gyoza,dc=net
+objectClass: dcObject
+objectClass: organization
+dc: gyoza
+o: Gyoza Network Inc
+  \end{verbatim}
+
+  以上 objectClass 定義就是在定義這 entry (object)的屬性，每個 object 都要
+  有個 objectClass 定義，由於這 suffix 主要定義 dc，所以有 dcObject 帶有 dc
+  這 attribute，然後我們定義 organization，
+  \begin{verbatim}
+# grep -r organization /etc/ldap/schema/*，
+  \end{verbatim}
+  會發現藏在 core.schema 中定義並且他是 Sup top，有一個 MUST 是 o，也就是他
+  的 parent 是 top，然後一定要設定 o 這個 attribute，那我們設定公司名字在 o
+  。我們用 -D 使用 rootDN 與 -x 試試看剛剛我們改過的 olcRootPW 來加入一個 entry
+
+  \begin{verbatim}
+# ldapadd -x -D "cn=root,dc=gyoza,dc=net"  -W -f suffix_dn.ldif
+Enter LDAP Password:
+adding new entry "dc=gyoza,dc=net"
+  \end{verbatim}
+
+  再 search 一次
+  \begin{verbatim}
+root@ldap:~# ldapsearch -Y EXTERNAL -H ldapi:/// -b "dc=gyoza,dc=net" -LLL
+SASL/EXTERNAL authentication started
+SASL username: gidNumber=0+uidNumber=0,cn=peercred,cn=external,cn=auth
+SASL SSF: 0
+dn: dc=gyoza,dc=net
+objectClass: dcObject
+objectClass: organization
+dc: gyoza
+o: Gyoza Network Inc
+  \end{verbatim}
+
+  使用 -LLL 就不會出現亂七八糟的comment，現在一樣用 rootDN 來加入新
+  organization unit,
+
+  \begin{verbatim}
+ou_dn.ldif檔範例
+
+dn: ou=users,dc=gyoza,dc=net
+objectClass: organizationalUnit
+ou: users
+  \end{verbatim}
+  一樣用 ldapadd 與 ldapsearch
+  \begin{verbatim}
+# ldapadd -D "cn=root,dc=gyoza,dc=net" -f ou_dn.ldif -W
+# ldapsearch -Y EXTERNAL -H ldapi:/// -b dc=gyoza,dc=net
+  \end{verbatim}
+
+  現在加上使用者 admin, 由於將來這會用來做 nis login 的認証，所以他的
+  objectClass 物件屬性必須是 nis.schema 裡面的 posixAccount, 通常大家都會讓這
+  account 物件的屬性有 account, posixAccount 與 shadowAccount，然後由於在
+  core.schema 中 userid 與 uid 其實是一樣的，所以只需要給 uid 就可以了
+
+  \begin{verbatim}
+account_dn.ldif
+
+dn: uid=admin,ou=users,dc=gyoza,dc=net
+uid: admin
+cn: admin
+objectClass: top
+objectClass: account
+objectClass: posixAccount
+objectClass: shadowAccount
+shadowLastChange: 11933
+shadowMax: 99999
+shadowWarning: 7
+loginShell: /bin/bash
+uidNumber: 1000
+gidNumber: 1000
+homeDirectory: /home/user
+  \end{verbatim}
+  一樣用 ldapadd, ldappasswd
+  \begin{verbatim}
+# ldapadd -x -D "cn=root,dc=gyoza,dc=net" -f account_dn.ldif  -W
+# ldappasswd -x -D "cn=root,dc=gyoza,dc=net" -W -S "uid=admin,ou=users,dc=gyoza,dc=net"
+New password:
+Re-enter new password:
+Enter LDAP Password:
+  \end{verbatim}
+
+  前面兩個輸入 admin 的新 password，最後一個是 rootDN 的 rootPW
+
+  \begin{verbatim}
+# ldapsearch -x -D "cn=root,dc=gyoza,dc=net" -W -b dc=gyoza,dc=net -LLL
+Enter LDAP Password:
+dn: dc=gyoza,dc=net
+objectClass: dcObject
+objectClass: organization
+dc: gyoza
+o: Gyoza Network Inc
+
+dn: ou=users,dc=gyoza,dc=net
+objectClass: organizationalUnit
+ou: users
+
+dn: uid=admin,ou=users,dc=gyoza,dc=net
+uid: admin
+cn: admin
+objectClass: top
+objectClass: account
+objectClass: posixAccount
+objectClass: shadowAccount
+shadowLastChange: 14382
+shadowMax: 99999
+shadowWarning: 7
+loginShell: /bin/bash
+uidNumber: 10000
+gidNumber: 10000
+homeDirectory: /home/admin
+userPassword:: e1NTSEF9R0FOL2dPek1Obldidi9KbTQ0RHlKMzhYaHU0ZzdsWDc=
+  \end{verbatim}
+
+  如果用 debconf 來做 package configuration
+
+  \begin{verbatim}
+# dpkg-reconfigure slapd
+  \end{verbatim}
+
+  就會彈出窗窗問些 domain name 問題，如果給 password 然後用 gyoza.com 的
+  domain，他就會自動建立如下 3 個重要參數
+
+  \begin{verbatim}
+olcSuffix: dc=gyoza,dc=com
+olcRootDN: cn=admin,dc=gyoza,dc=com
+olcRootPW:: e1NTSEF9SnJadHdNc044ZlM1dEc5VFZaaDMvTjl4dk9RZk9jSm8=
+  \end{verbatim}
+
+  在 /etc/ldap/slapd.d/cn=config/olcDatabase={1}mdb.ldif，所以 debian
+  package 的 configuration 內定是用 cn=admin 這個id，不像我們之前用 cn=root
+  ，這時我們用
+  \begin{verbatim}
+# ldapsearch -x -D "cn=admin,dc=gyoza,dc=com" -b "dc=gyoza,dc=com" -W
+  \end{verbatim}
+
+  debconf的內定設定
+
+  \begin{verbatim}
+Enter LDAP Password:
+# extended LDIF
+#
+# LDAPv3
+# base <dc=gyoza,dc=com> with scope subtree
+# filter: (objectclass=*)
+# requesting: ALL
+#
+
+# gyoza.com
+dn: dc=gyoza,dc=com
+objectClass: top
+objectClass: dcObject
+objectClass: organization
+o: gyoza.com
+dc: gyoza
+
+# admin, gyoza.com
+dn: cn=admin,dc=gyoza,dc=com
+objectClass: simpleSecurityObject
+objectClass: organizationalRole
+cn: admin
+description: LDAP administrator
+userPassword:: e1NTSEF9SnJadHdNc044ZlM1dEc5VFZaaDMvTjl4dk9RZk9jSm8=
+
+# search result
+search: 2
+result: 0 Success
+
+# numResponses: 3
+# numEntries: 2
+  \end{verbatim}
+
+  會發現內定設定有用 objectClass: top, 還有
+  cn=admin,dc=gyoza,dc=com 的 entry 的 objectClass 設定是
+  simpleSecurityObject 跟 organizationRole，所以其實不一定是要照我們之前做的
+  。用他這個建立 organization, organizationUnit, organizationName ... 等等也
+  可以。總之沒有那麼死，只有 account 的 objectClass 用 posixAccount,
+  shadowAccount 是比較重要的。
+  \\\\
+  那如果已經有原本的 /etc/passwd, /etc/shadow 那一個個換就累死了，所以有工具
+  轉換原本的 uid,passwd,shadow 成ldif檔。不同的 distro 提供不同的工具，不過就
+  算沒有工具也是一樣，主要是跟 olcRootPW一樣，openldap 的 password 儲存有很多
+  種方法，除了 slappasswd 產生的 {SSHA}，一般 /etc/shadow 的是 crypt 的密碼，
+  所以之前 account\verb=_=dn.ldif 裡面的 userPassword 後面的值可以是 {CRYPT}
+  跟著那串 salt 與 hash，所以只要加 uid 物件時，直接用
+  \begin{verbatim}
+  userPassword: {CRYPT}$6$DZa5gkyq$0CIlxll.....
+  \end{verbatim}
+  就可以了。或者我們寫個 modify.ldif
+  \begin{verbatim}
+dn: uid=alibuda,ou=users,dc=gyoza,dc=net
+changeType: modify
+replace: userPassword
+userPassword: {CRYPT}$6$Dza5gkyq$0Ciip.......
+  \end{verbatim}
+
+  這樣的script很好寫，也可以自己控制，不需要人家提供的 migration 工具。
+
+  \subsection{radius}
+  基本 AAA 過去只在 local 本機服務，而且其實是由系統中各 components 通力完成一
+  些本機的資源，像 login, disk quota 等等認證與限制，在網路應用中，多了更多的資
+  源與權限限制管理，但也是散在各應用程式自己解決，RADIUS (Remote Authentication
+  Dial-In User Service) 用於一般網路存取的遠端 AAA protocol，也用於 wireless 網
+  路的 WPA Enterprise mode (EAP) 中，作為 backend 的 AAA 管理。RADIUS 是個
+  client / server protocol，常在網路存取的 gateway 中，稱為 network access
+  server (NAS)。 例如 dial up remote access server, VPN server, 或甚至 VLAN
+  switch 中有這麼一個 RADIUS client 來跟企業內部的 RADIUS server 溝通才放行遠端
+  user，即使是一個 IP 位址，都算是企業內的一個資源，需要認証後才能為人所用，不
+  用後必須收回的。所以基本上是 NAS 與 radius server 間的 protocol。 
+  \\\\
+  LDAP 只能做帳號集中管理與認証，LDAP 真正的用意是 directory access protocol，
+  只是我們把 uid / password 做成 ldap 資料庫，帳號 mapping 集中管理只是我們一種
+  LDAP 應用而已，他並沒有真正的 AAA，RADIUS 才算是網路中央集權 AAA， RADIUS 中
+  的 protocol 能處理遠端 access的 PAP, CHAP authentication， 所以一般網路
+  device 裡面會擺 RADIUS 。RADIUS 比 ldap 還要上一層，帳號的 mapping，也可以不
+  用 LDAP 而用 SQL server 或其他任何可用的 key / value 資料庫。
+  \\\\
+  除了 RADIUS, Cisco 自己定義了一個 TACACS+ (Terminal Access Controller
+  Access-Control System) 的 AAA protocol，RADIUS 走 UDP, TACACS+ 走 TCP port 49.
+  要不要支援就是看自己買的設備裏面有沒有放這 protocol 的 server了。無論如何要有
+  一個 AAA Client 來跟遠端 AAA server 溝通。傳統中，遠端點對點不像 ethernet 是一
+  堆人在一起玩的 protocol，兩點間常用的是 PPP (point-to-point) ，也不像原本
+  ethernet 上沒有 authentication 部份，PPP 是可以帶有 authentication 才決定連線
+  是否允許。ethernet 後來有 802.1x 使用 EAPOL 來做認證。
+  \\\\
+  RADIUS 的 Authentication 方法
+  \begin{itemize}
+    \item CHAP (Challenge-Handshake Authentication Protocol): 四種來回狀態
+      Challenge Response Success Failure。
+    \item PAP (password authentication protocol) : 三種狀態，request, ack,
+      nak (not ack)
+    \item EAP (Extensible Authentication Protocol) : 比較複雜有交換 async key
+      pair 的認證 framework, 通常用在 wireless 的連結上，無線 router 中會有這種
+      mode。
+  \end{itemize}
+
+  RADIUS 的 Authorization
+  \\\\
+  這通常是要要求一個 resource ，例如 3G 網路連上時會要求一個 IP ，光是一個動態
+  IP 地址都是一種 resource 需要 authorization 的，又如果錢付得不夠，要求通話的
+  的時間也是一種資源，遠端的某容量，連結速度等等都是 authorization 要做的事。
+  \\\\
+  RADIUS 的 Accounting
+  \\\\
+  這會 client 跟 server 端要求紀錄開始與紀錄結束的 protocol ，這通常是用來算服務
+  費的，所以如果能破解遠端 AAA server 的 accounting ，就可以用免錢的服務了。
+
+    \subsubsection{Freeradius}
+    freeradius 是很久的一個 radius server，除了本身的 server daemon 外，radius
+    client的測試工具也在裏面。然後有個相關的開發工具 libfreeradius 有 header 與
+    so 檔，另外還有一個 libfreeradius-client 的 client 開發加強工具，3 個不要
+    搞混了， 真實應用可能只需要 freeradius-server 就可。
+    \\\\
+    configuration 檔可能在/etc/raddb (這應該是redhat系列) 或者 /etc/freeradius
+    (這應該是 debian 系列) 下面
+    \begin{verbatim}
+clients.conf 例子
+
+client 172_network {
+          ipaddr = 172.20.28.120
+          secret = oursecret
+}
+
+users
+testing Cleartext-Password := "mypassword"
+        Class := "admin-group"
+
+    \end{verbatim}
+
+    radius 啟動 debug message
+
+    \begin{verbatim}
+# /usr/sbin/radiusd -X 或者 /usr/sbin/freeradius -X
+    \end{verbatim}
+
+    freeradius 本身帶有一些寫好的 client 測試工具，通常在 freeradius-utils 這
+    package裏面。radtest 是 radclient 的懶人用工具。
+
+    \begin{verbatim}
+# radtest testing mypassword localhost 0 oursecret
+    \end{verbatim}
+    基本上的 radius.conf, clients.conf users 外，有很多 configuration 檔，
+    network radius 是 freeradius 的 commercial support 公司，所以有些文件說明。
+    \begin{itemize}
+      \item modules 是不同處理方法的小 plugin，很多 authentication 用的，他
+        用了很像 apache 的 mods-available, mods-enabled, site-available,
+        site-enabled，modules 的 so 檔在 /usr/lib/freeradius下，例如
+        rlm\verb=_=unix 就是用 /etc/passwd，rlm\verb=_=files 就是用 users 那個
+        檔案，所以在 site-enabled/default 裏面的 authorize 的順序可以看到不同
+        module 的處理順序，要知道更多的設定，可以 man rlm\verb=_=unix, man
+        rlm\verb=_=pap ...等等。其中 rlm\verb=_=pap 是比較重要的，主要是他是
+        default 的處理，必須是最後一個 authorize 的處理 module，另外他提供了
+        password 儲存成 hash 的方法，像 salted md5 sha 等。
+      \item dictionary 是 radius client/server 溝通的 transaction，訊息是
+        encode 成 10110010111 的，每個 bit 的用途在 freeradius 內有定義成人讀
+        得懂的文字形式，使用 attributes/value pair 來互通訊息，這些文字定義稱為
+        dictionary，freeradius 裏面現有 100 多個 dictionary, 有超過 5000 個
+        attribute 像 "User-Name" 這種容易了解的文字被定義在
+        /usr/share/freeradius/dictionary，所以 radius 的 config, CLI 就可以用
+        這些 attribute = value 的形式來使用。例如
+        \begin{verbatim}
+        echo "Message-Authenticator = 0x00" | radclient 1922 status s3cr3t
+        \end{verbatim}
+        或者 /etc/raddb/users 裏面的 entry 如果帶有 attr = value 的，例如上例
+        子中的 Class，radius就會把這 attr-value 送回給 client 讓 client 自己
+        再加以分析。
+      \item 新的 version 3 把一些 configuration 放到 mods-config 下如
+        hints -> mods-config/preprocess/hints 與
+        users -> mods-config/files/authorize，就是處理的 module 的更進一步
+        configuration都改放到mods-config下了。
+    \end{itemize}
+
+    tac\verb=_=plus 這個 project 是opensource 的 tacac+ server，是 Cisco fork
+    出來的一個 source code。他的設定在 /etc/tacacs+/tac\verb=_=plus.conf ，設
+    定中比較多複雜的內定 attribute-value, AV pair。這些很多都是 Cisco NAS
+    跟 server 中溝通已有的AV pair。
+
+    \begin{itemize}
+      \item user uid/password 的 authentication 設定。
+      \item service client 通常會把這 attribute 填上特別的值，所以 server 可
+        以根據這個做判斷要不要還回特殊的 av pair。例如 exec, ppp ...　有的
+        client 會把自己的 process　名字 id 放在這個 AV pair。
+      \item protocol : 通常像 ip, ipx, cdp ... 這 service 與 proto 是 client
+        決定要放什麼進來的，然後 server 有一個大致相同的處理。碰到這兩個 AV
+        pair 相符的才會做相對的動作。所以必須根據 client 文件來設定 server 的
+        configuration。
+      \item key 通常也叫 shared-secret，client 跟 server 共通藏著用來加密解密
+        的一個對稱 key。
+      \item group configuration 的統整，例如可以創造一個 network-admin 的
+        group，然後在 user 的設定中把他設定為此 group，則每個屬於這 group 的
+        user都有相同的設定。
+    \end{itemize}
+    \subsubsection{與 PAM 的合用}
+    pam module 是很好用的 aaa 工具，不管在 server 中， radiusd 用 unix nis 或
+    者 sql server,  ldap 去 authentication，或者 radius client 例如 access
+    point 的 service authentication 使用 pam 都可以。
+    \\\\
+    \emph{Server}
+    \\\\
+    freeradius有pam模組， 在 /etc/pam.d/radiusd 下，
+    目前是只有各 distro 內定的 password 方法，redhat 跟 debian include 的名
+    字不一樣，但可以去看內容就是 pam\verb=_=unix.so, pam\verb=_=deny.so,
+    pam\verb=_=permit.so 這種的，可以自己加上其他 ldap 之類的 pam client 模組。
+    \\\\
+    \emph{Client}
+    \\\\
+    我們可以讓 client 內的 service 像 sshd, login 等叫用，目前有
+    pam\verb=_=radius\verb=_=auth.so  pam\verb=_=tacplus.so 分別為 raidus 與
+    tacac+ 的 pam 模組，則 client service 就會去找 radius server 要求認證。這
+    要放在 /lib/security 或者 /usr/lib/security 等地方。這兩個 library 是額外
+    的package的，pam\verb=_=radius\verb=_=auth 在freeradius project 裏面。
+    \\\\
+    例子
+    \begin{verbatim}
+pam_radius_auth.so，有兩個檔案
+/etc/raddb/server
+# server[:port] shared_secret      timeout (s)
+127.0.0.1       secret             1
+other-server    other-secret       3
+
+/etc/pam.d/xx_service -> xx_service可能是sshd 等等
+auth       required   pam_env.so
+##### RADIUS #####
+auth       sufficient   pam_radius_auth.so
+# Standard Un*x authentication. The "nullok" line allows passwordless
+# accounts.
+@include common-auth
+    \end{verbatim}
+
+    不過我把這放在 /etc/pam.d/sshd 是不行的，因為 sshd 把 password 交給
+    pam\verb=_=radius\verb=_=auth 時，不是 cleartext的，所以怎麼 authenticate
+    都是失敗。
+    \\\\
+    pam\verb=_=tacplus.so 的
+    \href{https://github.com/kravietz/pam_tacplus}{github} 裏面有 README 可以
+    看，是很簡單的project。
+
+  \subsection{http authentication}
+  HTTP 有簡單的 authentication 方法，在 curl 中用
+  \begin{verbatim}
+$ curl -u name:password --basic https://example.com
+  \end{verbatim}
+  不過他這是 base64url encode 的而已，如果沒有用 https 加密的話，是輕而易舉
+  反解回去就得到 password 的。
+  \\\\
+  在 http 的 header code 401 是 server 詢問 client 的認證方法，header 通常是
+  response header 用 status code 401 與用 WWW-Authenticate: 的定義設定告知
+  client。 定義有兩個認證 protocol，分別是
+  \begin{itemize}
+    \item basic 最基本的詢問 browser 的 username 跟 password\\
+      \begin{verbatim}
+WWW-Authenticate: Basic realm = "xxxxx"
+      \end{verbatim}
+      在同一個 realm 下的所有 html pages，可以使用同一組的 username 與
+      credential。
+    \item digest : 後面加上一些 md5 digest 的值來讓兩邊進一步的溝通，主要用
+      途是防止replay attacker。重複性的做同樣request。使用
+      \begin{verbatim}
+WWW-Authenticate: Digest realm = "xxxxx"
+      \end{verbatim}
+  \end{itemize}
+  server 使用 basic 時，送出
+  \begin{verbatim}
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Basic realm="xxx"
+  \end{verbatim}
+  client 接到 basic 時會彈出一個窗窗輸入 username 與 passwd 還回
+  \begin{verbatim}
+Authorization: Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==
+  \end{verbatim}
+  這個其實是個 string "username:password" 的 base64url 的 encode 字串而已。
+  \\\\ 
+  server 使用 WWW-Authenticate: Digest realm 時，header 是類似這樣的，只是多
+  加了一些其他 key value
+  \begin{verbatim}
+HTTP/1.1 401 Unauthorized
+WWW−Authenticate: Digest realm="xxx@google.com",
+    qop="auth",
+    nonce="dcd98b7102dd2f0e8b11d0f600bfb0c093",
+    opaque="97bf18d84d09a3212bc47b04a289b179"
+  \end{verbatim}
+  client browser 接到這樣的 header 會彈出一個窗窗輸入帳號跟密碼。並且還回
+  \begin{verbatim}
+GET / HTTP/1.1
+Authorization: Digest username="admin",realm="xxx@google.com",
+  nonce=dcd98b7102dd2f0e8b11d0f600bfb0c093,
+  uri="/",response="98ccab4542f284c00a79b5957baaff23",
+  opaque="97bf18d84d09a3212bc47b04a289b179",
+  qop=auth, nc=00000001,cnonce="8d1b34edb475994b"
+  \end{verbatim}
+  跟遠端的 server 溝通。其中的 key value 值
+  \begin{itemize}
+    \item qop (quality of protection), 有兩個值，auth 或 auth-init , 這是 hash
+      function 的計算方式。
+    \item nonce 使用一次性的 pseudo-random \# 用來計算 password 的 md5 digest。
+      每一次 401 的 nonce 都會不一樣。nonce 只用一次，如果有壞人拿到，也無法連
+      續的使用他來跟 server 做同樣的事。
+    \item opaque 這個就像 session id，當同一 realm 的 opaque 被改變，client
+      就會 reset 上次的 authentication.
+    \item uri 就是請求的uri
+    \item response，response code 是 client 根據 realm, uid, password, uri
+      等等資訊算出來的 code, server 可以用作檢查。
+    \item nc 每次接下來的request，都要 +1 上去。
+    \item cnonce (client nonce)，在每次 client 送 request 時會改變，不同於
+      nonce。
+  \end{itemize}
+  建立 basic auth 的密碼， apache 有提供 htpasswd 命令， 建立 digest auth 的密
+  碼，提供 htdigest 命令。
+  \\\\
+  HTTP basic 是不安全的，因為可以輕易的用 base64 decoder 轉回去，curl 命令列的
+  -u username:password 的選項就是 basic 的，做測試還可以但要小心不要拿來在
+  public 的上面跑 script。
+
+  \subsubsection{HTTP application}
+  HTTP 傳輸代替傳統應用軟體在本地機器使用記憶體傳輸的跨網路應用，由於本地應用
+  所有相關變數在本地機器都是在記憶體中，可以隨時掌控，外面難以偷取，整個使用
+  session 可以確保安全，可是在 HTTP 使用中，兩件重要的事
+  \begin{itemize}
+    \item 如何確保應用系統的登入，即使有 http digest，通常現代系統會有自己做
+      的 html 登入界面。
+    \item 登入後使用 session 的保證，例如早上登入，那中午這個登入 session
+      還在嗎？
+  \end{itemize}
+  整個確保的重要條件就是，這個確定 ID，只有 server 與 client 兩端程式能夠介入
+  存取，而且這個 ID 資料是必須確保中間沒有被修改過的。
+  \\\\
+  session 的做法，由於 HTTP 是 stateless 的，就必須靠著特殊 client 能力與
+  server 彼此維護著一個代表 session 的識別 ID，通力完成，有以下方法
+  \begin{itemize}
+    \item cookie\\
+      這是 RFC 標準的 client 端程式設定儲存 (一般就是 browser)，設定一堆的
+      key value pair，key=value，這最多大概可以有 4k bytes。 server 可以在
+      header 裡面設定， client 每次傳回時，會自動傳回同一 domain name 下
+      的 cookie，是每個 domain 獨立的隱藏儲存裝備。server 端
+      \begin{verbatim}
+HTTP/1.0 200 OK
+Content-type: text/html
+Set-Cookie: theme=light
+Set-Cookie: sessionToken=abc123; Expires=Wed, 9 Jun 2021 10:18:14 GMT
+      \end{verbatim}
+      client 端回送用 Cookie: 這個 header fields
+      \begin{verbatim}
+GET /spec.html HTTP/1.1
+Host: www.example.org
+Cookie: theme=light; sessionToken=abc123
+      \end{verbatim}
+      其中 cookie header 有些設定是有關資訊安全的
+      \begin{itemize}
+        \item Domain=\\
+          設定 domain，只有在此 domain 下的 client Javascript 能讀相關 cookie，
+          只有在相同 domain 與 subdomain 下才能設同一 domain，例如 example.org
+          的程式不能設定 foo.com。
+        \item Path=\\
+
+        \item secure cookie\\
+          在 Set-Cookie: 後面多加 Secure
+        \item http-only cookie\\
+          在 Set-Cookie: 後面多加 HttpOnly，
+        \item same-site cookie\\
+          在 Set-Cookie: 後面多加 SameSite， 這是 2016 年後的 google chrome
+          才有的，後來 firefox, edge 也有支援，有 3 個值
+          \begin{itemize}
+            \item Strict
+            \item Lax
+            \item None
+          \end{itemize}
+      \end{itemize}
+      不過如果 browser 沒有開 cookie，就無法做 session 管理。
+    \item JWT, JSON Web Token\\
+      不過使用 cookie 時，那個 session id 是沒有任何認證簽名保護的，所以
+      現在通常用 JSON Web Tokens 或叫 Authorization headers token based 的
+      方法，這是用 public/private key 加密含有一群 claim 的 JSON payload，
+      與一個 signature 的 token。
+      \\\\
+      其實管他什麼 token 不 token，就是 PKI 方法中的簽章 public private
+      key pair 對 JSON 資料的加解密並且加上簽名確保拿到的是合法資料而已。
+      JSON 資料裡面就是基本的 key value ，自然可帶 session id 或 user 的
+      各種資料， 說穿了就資訊安全的簽證，任何有 key 的程式， 都能根據
+      certificate sign 過的 signature 認證 JSON data 是合法的。
+      \\\\
+      只是 token 是個字串有格式的， "<header>.<payload>.<signature>"，這三
+      者用 base64url 方法 encode 後，才都會是 ASCII 字元傳送，合在一起用\ . 
+      區別三個欄位傳送
+      \begin{itemize}
+        \item header 裡面會告知對方用什麼演算法加解密\\
+          例如用 HMAC 演算法， SHA256 hash 方法
+          \begin{verbatim}
+{
+  "alg": "HS256",
+  "typ": "JWT"
+}
+          \end{verbatim}
+        \item payload 就是可以亂設定 key value 的 JSON\\
+          每個 key: value 又給一個叫 claim 的名詞，除了自己亂設定的 claim
+          外， 有標準的 key 設定，例如
+          \begin{verbatim}
+{
+"loggedInAs": "admin",
+"iat": 1422779638
+}
+          \end{verbatim}
+          loggedInAs 是自己亂設定的，iat 是從標準來的 key
+          \begin{itemize}
+            \item iss, issuer，這 JWT 的 issuer。
+            \item usb, subject，JWT subject，可能是 account 名字。
+            \item aud, audience。
+            \item exp, expiration time，JWT 的有效期。
+            \item nbf, Not before，這跟 certificate 的 not before 一樣。
+            \item iat, issued at，什麼時間發出的 JWT。
+            \item jti, JWT ID，獨一無二的字串。
+          \end{itemize}
+        \item signature 是用來做檢查資料有沒有被改過的電子簽章。
+      \end{itemize}
+      所以整個流程是
+      \begin{itemize}
+        \item Client login，成功後 server 必須產生一個 JWT，並用安全方法送
+          JWT 給 client， 只是這很好笑的是，安全方法也多是 http-only 的設定
+          cookie。
+        \item Client 使用 JWT Authorization: Bearer <TOKEN> 回給 server。
+        \item Server 用送回來的 signature 檢查 claim 裡面的 key value 值，
+          確保是同一 session。
+      \end{itemize}
+      使用 HTTP header Authorization: Bearer 傳遞，如下
+      \begin{verbatim}
+Authorization: Bearer <TOKEN>
+      \end{verbatim}
+      這些都是用 http header 發出的，client side 只是要發出請求 token 的
+      header。
+    \item hidden form\\
+      在 HTML 的 form 中有 hidden 這個選項，在 GET/POST 送出 form 時，
+      可以夾帶一些資訊過去 server，也包括 session id，這是比較古早還沒有
+      JWT 的做法。
+    \item browser client 實做 localStorage() 與 sessionStorage()\\
+      使用 browser 將 session id 存到 local 端的硬碟去，這跟 hidden form
+      的最大問題都是所有的 Javascript 都可以讀取到，而所謂安全的做法都是
+      不能讓其他 domain 網域的 Javascript 程式存取得到，所以 hidden form
+      或新 browser 有實做的 localStorage() 與 sessionStorage() 都不好。
+  \end{itemize}
+  cookie 或 JWT 都是 borwser 能隔開一個 domain，並且 browser 親自自動送，所以
+  browser 是很可怕的，能知道所有的資訊，也就是上述所說都是基於對 server 與
+  client 程式的絕對信任，如果有任一方背地裡作怪，那也是完全沒有用，絕對不能
+  亂用奇怪的 browser。
+
+  \subsubsection{curl 的使用}
+  curl cookie 與 session 使用
+  \begin{itemize}
+    \item cookie\\
+      收到時會是 Set-Cookie: sessionToken=abc123;，正常 browser 會自動還回去，
+      用 curl 時，存下 cookie 檔案用 -c, -{}-cookie-jar ，還回去用 -b,
+      -{}-cookie ，後面可接檔案或正常 key1=value1; key2=value2; ...
+      \begin{verbatim}
+$ curl -c cookie.txt https://example.com
+$ curl -c cookie.txt -b cookie.txt https://example.com
+      \end{verbatim}
+    \item JWT\\
+      \begin{verbatim}
+$ curl -H "Authorization: Bearer YOUR_TOKEN" https://example.com
+      \end{verbatim}
+  \end{itemize}
+  curl TLS 使用
+  \begin{itemize}
+    \item -k, -{}-insecure 不需要做 TLS verification\\
+      每次 TLS 時，會先下載 server 的公開 certificate，然後會檢查裡面的名字
+      有沒有在 URL 的 domain name 下，並且這個 certificate 是被 curl 的 cert
+      store 裡面的 CA 簽章過的。如果用 insecure 就不會做這些檢查，這通常在測
+      試或者一些下載。
+    \item -{}-cacert，pem format 的 certificate 檔，用來檢查 server 的。\\
+    \item -{}-capath，通常 Linux 上的 curl 是跟 openssl 編譯的，所以會用
+      openssl 內定傳回的 CA cert directory (CA cert store)
+    \item -E, -{}-cert <certificate:password>，當從 https 下載一個檔案，遠端
+      一定是用 public key 加密的，所以我們這端要用一個 private key 來解密，
+      先用 certificate 來確認對方是合法的， 裡面是有含 private key 時，通常是
+      有密碼才能打開的，也通常會搭配 -{}-key 使用額外的 private key 來解開加密
+      的內容。
+    \item -{}-ciphers 使用一群指定 ciphers 來做為 connection 時所用，必須是目
+      前 curl 維護的 \href{https://curl.se/docs/ssl-ciphers.html}
+      {SSL ciphers list}。例如
+      \begin{verbatim}
+$ curl --ciphers ECDHE-ECDSA-AES256-CCM8 https://example.com
+      \end{verbatim}
+  \end{itemize}
+
+  \subsubsection{HTTPS}
+  使用 TLS/SSL protocol 加密解密整個傳輸內容，需要 http server 內有 TLS/SSL
+  實做，通常用 module 方法實做， Apache 上重要的是 mod\verb=_=ssl 裏面的設定，
+  重要的例如
+  \begin{verbatim}
+SSLProtocol -ALL +TLSv1.2
+SSLCipherSuite HIGH:!aNULL:!MD5
+  \end{verbatim}
+  SSLProtocol 可以指定不要 SSLv2 等不安全的 protocol，CipherSuite 也可以拿掉像
+  MD5 這種不安全的 hash digest。
+
+\section{網路安全}
+
+  \subsection{攻擊類型}
+
+  \subsubsection{spoofing}
+  所有的 spoofing 意義就是更改 source address，達到欺騙對方，不管是
+  mac spoofing, ip spoofing 都是一樣意思。
+
+  \subsubsection{denial-of-service (DDoS) attack}
+  DNS flood
+
+  \subsubsection{HTTP}
+  Web application 是目前使用最廣泛的應用，所以上面的安全漏洞也一大堆
+  \begin{itemize}
+    \item SQL injection
+    \item HTTP cross site scripting
+  \end{itemize}
+
+  \subsection{firewall}
+
+  \subsection{VPN}
+  VPN (virtual private network) 要達成
+  IPSec 與 IKE (internet key exchange protocol)
+    \subsubsection{Wireguard - site-to-site VPN}
+    \subsubsection{Libreswan - IPSec}
+
+  \subsection{TLS}
+  CA cert store, CA cert directory
+
+\section{儲存設備安全}
+
+\subsection{Disk Encryption with LUKS}
+這是屬於 volume (block) level 的加密， Linux 上的硬碟加密可以用 cryptsetup
+工具來加密一個 dm-crypt volume, dm 是kernel device mapper block, 他
+有定義所謂的 cryption target, 可以使用 kernel 內部的 crypt API 來處理 block
+level 資料，他有很多 mode 不同的格式，傳統上有 plain mode，loopaes, Truecrypt
+，或者是一個叫 LUKS (Linux Unified Key Setup)格式。LUKS volume 使用一個資訊
+header 來儲存該有的資訊，所以這 header 是可能被破壞的，但目前支援與使用 luks
+方法是推荐的，以下例子為使用luks方法
+
+\begin{verbatim}
+root@dsuen-lnx:/mnt# dd if=/dev/zero of=mydisk bs=1024 count=64k
+65536+0 records in
+65536+0 records out
+67108864 bytes (67 MB) copied, 0.11525 s, 582 MB/s
+root@dsuen-lnx:/mnt# losetup /dev/loop0 mydisk
+root@dsuen-lnx:/mnt# cryptsetup -y luksFormat /dev/loop0
+
+WARNING!
+========
+This will overwrite data on /dev/loop0 irrevocably.
+
+Are you sure? (Type uppercase yes): YES
+Enter passphrase:
+Verify passphrase:
+
+root@dsuen-lnx:/mnt# cryptsetup luksOpen /dev/loop0 myluks
+Enter passphrase for /mnt/mydisk:
+root@dsuen-lnx:/mnt# ls /dev/mapper/
+control  myluks
+root@dsuen-lnx:/mnt# mkfs /dev/mapper/myluks
+mke2fs 1.42.13 (17-May-2015)
+Creating filesystem with 63488 1k blocks and 15872 inodes
+Filesystem UUID: 9f3fd67c-a2d4-4532-b76f-28502440efe6
+Superblock backups stored on blocks:
+    8193, 24577, 40961, 57345
+
+Allocating group tables: done
+Writing inode tables: done
+Writing superblocks and filesystem accounting information: done
+
+root@dsuen-lnx:/mnt# mount /dev/mapper/myluks /mnt/luks/
+root@dsuen-lnx:/mnt# ls /mnt/luks
+lost+found
+root@dsuen-lnx:/mnt# umount /mnt/luks
+root@dsuen-lnx:/mnt# cryptsetup luksClose myluks
+root@dsuen-lnx:/mnt# ls /dev/mapper/
+control
+root@dsuen-lnx:/mnt# losetup -d /dev/loop0
+\end{verbatim}
+
+主要就是 luksFormat 一個 block device, 這也能是真的 /dev/sda1 /dev/sdb2 這種，
+這就是在寫前面的header，然後用 luksOpen 來把他跟一個 device mapper 的 software
+block 掛鉤，然後就是一般操作了，要離開就用 luksClose 來把 device mapper 跟他
+脫鉤，就可以了。
+\\\\
+\href{https://wiki.archlinux.org/title/Dm-crypt/Device_encryption}
+{Archlinux 的文件}有很簡潔的範例說明。
+
+\subsection{加密檔案系統}
+
+這是屬於 filesystem level 的加密，很多新檔案系統都有
+
+\subsection{NFS}
+網路檔案系統
+
+\subsection{SAMBA}
+網路檔案系統
+

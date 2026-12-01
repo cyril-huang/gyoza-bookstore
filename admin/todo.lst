@@ -1,0 +1,70 @@
+\chapter{todo list}
+
+\section{關聯式 SQL database}
+  \subsection{sqlite}
+  \subsection{postgre}
+  \subsection{mysql}
+
+\section{cluster system}
+  \begin{itemize}
+    \item high performance
+    \item load balancer
+    \item fail over
+  \end{itemize}
+  \subsection{beowulf}
+  \subsection{keepalived}
+
+\section{專業應用}
+  \subsection{science}
+  gnuplot
+  maxima
+  octave
+  3d modeling
+  freecad
+  openscad
+  blender
+  \subsection{graphics}
+  pencil2d
+  krita
+  ipe
+  inkscape
+  gimp
+  darktable
+
+  web tools
+  https://editor.graphite.rs/
+  Photopea
+  canvas
+
+\section{效能與統計}
+  installed
+  ss/netstat
+  vmstat 1
+
+  non-installed
+  strace -e
+  strace -p `pgrep xxx`
+  iotop
+  iostat -x
+  sar
+  netflow, iperf3, netperf
+
+\section{real time streaming}
+  \subsection{classroom}
+  教室一對多現場 real time classroom
+  https://veyon.io
+  https://epoptes.org
+  \subsection{livestream}
+  世界廣播
+  obs studio
+
+\section{gaming}
+  \subsection{GPU}
+  \subsection{STEAM}
+
+\section{週邊}
+  \subsection{印表機 CUPS}
+  \subsection{掃描與 OCR}
+  \subsection{bluetooth}
+  \subsection{webcam}
+  \subsection{wacom}

@@ -106,11 +106,13 @@ JavaScript 沒有所謂的 block scope，只有 global 變數，或者一個 fun
 的變數。任何在 function 內的 if, while ... block 宣告過了，就會存在。例如
 \begin{verbatim}
 function myfunc() {
-  print(a);
+  console.log(a);
   if (true) { var a = 1; }
-  print(a);
+  console.log(a);
 }
+myfunc();
 \end{verbatim}
+執行時，會跑出 undefined 與 1，表示 a 這個變數後來就 global 的存在了。
 
   \subsection{immutable與call by reference}
   跟 python 一樣，物件式語言，string 這個型態也是特別奇怪，是 immutable
@@ -950,7 +952,7 @@ setTimeout(() => {console.log(promise1);}, 4000);
   如果 function 用 async function 來宣告，那他每次都會回傳一個"新的" Promise
   物件，自動 resolve 的 value 是 async return 的那個值，reject 的 error
   是 async function 裡面沒有被處理的 exception，這個 function 物件是為一個
-  AsyncFunction 物件，也因此多工時可以使用 promise 或者 aysync function 兩種
+  AsyncFunction 物件，也因此多工時可以使用 promise 或者 async function 兩種
   是一樣的意思。
   \begin{verbatim}
 async function foo() {
@@ -1015,7 +1017,7 @@ await new Promise((r) => {setTimeout(r, 1000)});
   也就是 await 所在最內那個 function 一定要是個 async function，不然就會出錯。
   有些操作是一定要做 synchronous 的，例如檔案操作等等，所以一定要用 await。
   \\\\
-  這能與 import() 一起來做 dynamic import，這跟 python 的 \_\_import\_\_
+  這能與 import() 一起來做 dynamic import，這跟 python 的 \verb=__import__=
   一樣意思，能在程式碼中根據條件 import 別的模組。
   \begin{verbatim}
 (async () => {
@@ -1438,7 +1440,7 @@ if (isMainThread) {
   GUI 中跟傳統 system call 不同的是，使用者都只是大 library 下的韭菜，跟
   系統中會隔著一個大的 main thread loop，由這個大 main thread 控管一切，
   派送不同的 event 與處理相對應的 callback，node.js 不提供 bsd socket,
-  sysv 的 message qeuee, shared memory, semaphore。
+  sysv 的 message queue, shared memory, semaphore。
   \\\\
   在古早jQuery widget set API 有提供一個 on method 來註冊 event 與 handler，
   Node.js 持續用這個 method 在 events 這個內定模組中，所有有 event 的物件
@@ -1727,7 +1729,7 @@ typedef:
 @property {number} year - The year
   \end{verbatim}
 
-  \section{nmp package 的產生}
+  \section{npm package 的產生}
   類似 perl, python 的 package ，但不一樣的是通常不會用檔案形式的 package，
   他的 package 有下面幾種情況
   \begin{enumerate}

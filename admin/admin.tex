@@ -1,0 +1,148 @@
+%      Copyright (c)  2023 Cyril Huang, Gyoza Workshop
+%      Permission is granted to copy, distribute and/or modify this document
+%      under the terms of the GNU Free Documentation License, Version 1.1
+%      or any later version published by the Free Software Foundation;
+%      with the Invariant Sections being LIST THEIR TITLES, with the
+%      Front-Cover Texts being LIST, and with the Back-Cover Texts being LIST.
+%      A copy of the license is included in the section entitled "GNU
+%      Free Documentation License".
+
+\documentclass[a4paper,10pt,twoside]{book}
+
+\usepackage{fontspec}
+\usepackage{fancyhdr}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{xeCJK}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{array}
+\usepackage{makeidx}
+\usepackage[margin=2cm]{geometry}
+\usepackage{amsmath}
+\usepackage{calc}
+\usepackage{float}
+\usepackage{titlesec}
+
+\setCJKmainfont{Noto Sans CJK TC}
+\IfFontExistsTF{TW-Kai}
+  {
+    \setCJKmonofont{TW-Kai}
+  }
+  {
+    \IfFontExistsTF{TW-MOE-Std-Kai}
+      {
+        \setCJKmonofont{TW-MOE-Std-Kai}
+      }
+  }
+\parindent=0pt
+\makeindex
+
+\lstloadlanguages{bash,[ANSI]C,[gnu]make}
+\lstset{
+  language=c,
+  basicstyle=\scriptsize,
+  upquote=true,
+  aboveskip={1.5\baselineskip},
+  columns=fullflexible,
+  % keypoint for chinese
+  extendedchars=false,
+  breaklines=true,
+  showtabs=false,
+  showspaces=false,
+  showstringspaces=false,
+  identifierstyle=\ttfamily,
+  keywordstyle=\color[rgb]{0,0,1},
+  %keywordstyle=\color{blue}\bfseries
+  commentstyle=\color[rgb]{0.133,0.545,0.133},
+  stringstyle=\color[rgb]{0.627,0.126,0.941},
+}
+\hypersetup{
+  backref,
+  unicode=true,
+  bookmarks=true,
+  pdftitle=platform 工程師的一生,
+  pdfauthor=Cyril Huang,
+  colorlinks=true,
+  breaklinks=true,
+  hyperfigures=true,
+  pdfstartview=FitH,
+  linkcolor=blue,
+  urlcolor=blue
+}
+
+\pagestyle{fancy}
+   % E  Even page
+   % O  Odd-numbered pages
+   % L  The left part of the header or footer
+   % C  The middle part of the header or footer
+   % R  The right part of the header or footer
+   % H  Header
+   % F  Footer
+  %\fancyhead[LE]{\small\bfseries\thepage\ \ \leftmark}
+  \fancyhead[RO]{\small\bfseries\rightmark\ \ \thepage}
+  \lfoot{餃子出品必屬佳作}
+  \cfoot{}
+  \rfoot{}
+
+\title{Platform 工程師的一生}
+\author{
+  cyril\textunderscore{}huang@gmx.com \\
+  餃子出版社
+}
+
+\newcommand{\cnumber}[1]{
+  \ifcase #1
+    零\or
+    壹\or
+    貳\or
+    參\or
+    肆\or
+    伍\or
+    陸\or
+    柒\or
+    捌\or
+    玖\or
+    拾\else
+    其他
+  \fi}
+
+\renewcommand{\contentsname}{目錄}
+
+\newcommand{\adminchapter}[2] {
+\titleformat{\chapter}
+  [display]
+  {\Huge\bfseries}
+  {\cnumber{\thechapter}}
+  {2ex}
+  {
+  \raggedleft
+    {
+    \ttfamily\fontsize{7pt}{.1pt}\selectfont
+    \parbox[l][3cm]{6cm}{
+      #1
+    }
+    \includegraphics[height=.1\textheight]{#2}
+    }
+    \newline
+  }
+  [{\color{red}\titlerule[.8pt]}]
+}
+
+\begin{document}
+  \maketitle
+  \input{preface.tex}
+  \tableofcontents
+  \clearpage
+
+  \mainmatter
+  \input{install.tex}
+  \input{package.tex}
+  \input{x.tex}
+  \input{computing.tex}
+  \input{network.tex}
+  \input{storage.tex}
+  \input{security.tex}
+  \input{vm.tex}
+  %\input{bibliography.tex}
+\end{document}

@@ -1,0 +1,2697 @@
+\adminchapter{
+  藐姑射之山，有神人居焉，肌膚若冰雪，淖約若處子，不食五穀，吸風飲露，乘雲氣，
+  御飛龍，而遊乎四海之外。其神凝，使物不疵癘，而年穀熟。
+}{images/celestial.pdf}
+\chapter{儲存設備管理}
+儲存設備傳統上就兩層大邏輯
+\begin{itemize}
+  \item block device，除了真實硬體 device 外，還有硬體備援系統 RAID，軟體上有
+    kernel 上的 software raid，動態變化大小的 volume manager 等這種人為管理的
+    block device。
+  \item filesystem 在 block device 上可切割不同 partition 後，對於檔案管理
+    的管理辦法寫出的邏輯跟資料結構，類似圖書館的查書分類方法，必須把藏書資訊
+    先寫在相對 partition 的最前面， 高階的包含網路檔案系統與 distribution 檔案
+    系統。
+\end{itemize}
+
+  \begin{figure}[h]
+  \includegraphics[width=\textwidth]{images/storage-arch.png}
+    \caption{動態儲存管理架構}
+    \label{fig:storage-arch}
+  \end{figure}
+
+\section{硬體 block device}
+所謂 block device 就是存取不是 1 byte 1 byte 而是一塊一塊存取的，一塊一塊的單位
+太大，如果只存少於單位的檔案多，則浪費，如果單位太小，則來回存取太多次， 沒有
+效率，傳統上單位是 512 bytes，但現在有很多硬體因為現在應用上大檔案多，有 4k
+bytes 為 block 的硬體。
+\\\\
+傳統定位一個 block 因為碟片關係，使用 C/H/S (cylinder/head/sector)的方法，也就
+是說硬碟上的 pin 腳位，我們傳進去這三個值，硬碟裡面的晶片會自動幫我們轉換到硬
+碟上一個區塊(block)上去作讀寫。這是最早的根據硬碟實體(硬碟片數量就是 cylinder,
+讀寫頭數目 head)製作的定址方法，以前 ATA 只定義 24bit (H(8b)S(6b)C(10b)), ATA-2
+定義 28bit (H(4b)S(8b)C(16b))，由於一個硬體讀寫 sector 傳統上 512B，所以 ATA
+的硬碟最多只有 8G，ATA-2 的硬碟最多只有 128G。這限制了硬碟的 總大小與使用者對
+不同廠家硬碟的使用。不同廠家硬碟的 C/H/S 不同，那就要寫不同的程式控制。所以後
+來提出 LBA (Logical Block Addressing) 方法，就是只要給我一個數目，內部轉換是硬
+碟廠家自己的事，在 ATA-6 的規格裡面可以定址到 48bit, 就是 $2^{48}$ Byte，256
+TB，基本上後來的硬碟都用 LBA。 不同廠家的 geometry 是不一樣的，也就是同樣是 80G
+的硬碟，但可以由不同的 CHS 總數來達成，這讓要找到真正的LBA定址困擾，所以 CHS 與
+LBA 有公式做轉換，而且跟當初定義硬碟的 geometry head 跟 sector 有關:
+
+\begin{verbatim}
+LBA = (c * GH + h) * GS + (s - 1)
+\end{verbatim}
+
+例如 geometry (255,63,xxx) 的 (32, 33, 0) 的 LBA 值，就是
+(0 * 255 + 32) * 63 + (33 - 1) = 2048，通常這就是 linux fdisk 所切的第一
+partition位置。
+\\\\
+新的 usb drive, SSD 已經沒有 CHS 了，甚至連 sector 都有定義 4k 的讀寫。geometry
+是由 OS 跟 driver 去跟硬碟詢問得到的，最早在 DOS 由 int 13去問硬碟，所以當用
+virtual machine 時， geometry 是由 virtual machine 回報給 OS 的。由於現在都用
+LBA，現在已經沒有真正 physical 上的 geometry 意義，像 fdisk 還可以自己高興隨便
+定義 (所以在用 fdisk 等工具時如果無聊自己去定義 geometry，不同的話，根據公式轉
+出的 CHS 值也會不同，就是要轉換正確 LBA，然後 bootloader, OS driver 大家都同意
+就好)。總之現在只是邏輯上計算的值，而唯一可能看到的地方是 MBR 裡面 partition
+的定義，那個也基本無意義了，我猜所有的 bootloader 應該都是用 LBA 去跟硬碟要
+boot sector，除了 DOS 會來看，所以只對要裝DOS的硬碟有意義。
+\\\\
+週邊設備就是與 bus 以及上面識別設備的管理方法，也就是網路 protocol，
+只是儲存設備中的傳輸 protocol 從 host 角度往下看有三層，第一層是對主機板
+CPU/memory 與設備的管理 bus，目前 PC 上就是 PCIe/PCI，第二層是儲存設備 protcol
+，這最常聽到的就是 ATA/SCSI，第三層一般人不會看到，是上面轉下來的命令，對不同
+記憶媒體的管理，例如對傳統磁性材料軟碟，硬碟的讀寫與 flash ROM 的讀寫是會不同
+的操作抽象化，以車子做例子，坐公車跟坐計程車時雖然都有坐這個動作，但細部分解是
+會不同的，就像寫進材料這個動作也是一樣。其實每一層裡面還是可以再細分出相對的
+細部 protocol，像 SCSI，他本身設計就涵蓋了類似 ISO 7 layers 的 layer1, layer2
+... layer4 的定義。
+\\\\
+而不同 bus/protocol 是可以轉傳的，在網路中，不同 protocol 可以透過 bridge 轉換
+，所以其實對於終端使用者感覺只是開檔讀寫但事實上可能中間經由 pci, usb, fiber
+channel, scsi, nvme... 轉換了很多次的 bus，例如硬碟外接盒，fiber channel 等等
+傳輸。
+\\\\
+除了硬體 protocol 外，儲存設備也有上層軟體 protocol，通常這就是 ISO 7 layers
+的 application layer，類似 TCP/IP ，一樣有 packet header/payload ，定義裡面一
+樣藏有命令，資料，錯誤，回報等功能，所以兩邊通訊的晶片一樣要有軟體來處理這些
+header，主機板 OS 那邊通常就是 driver 來解讀，設備那邊通常就是藏有 firmware。
+因此如果出錯了，很有可能是轉傳中的某晶片，某 firmware 出問題，越多的轉換，不同
+的公司就越有可能出錯，要慎選 OS, 設備公司。
+\\\\
+類似 IEEE 在網路標準的地位，儲存設備由 ANSI INCITS， T10, T11, ... T13
+technical commmittee 規格標準化， 文件須到 T10 .. T13 取得，硬體的排線針腳定義
+很容易找到，軟體部份跟其他設備一樣可能有
+\begin{itemize}
+  \item 使用 register 每個 bit 的定義來定義傳輸的命令，狀態，錯誤等意義的規格，
+    包含 register 定義與傳送 command code, 目前狀態 status, error 發生時的編碼
+    分類等等。軟體作用就是把資料放到 data register，在 command register 會有收
+    送的動作碼 ，只要設定這些映射在記憶體的 010101.... 晶片就會快速的收送收送。
+    這種都屬於特定硬體系統的設計，像 PC 的 ATA，古老不同硬體系統都是封閉的，
+    這些設定與設計都是各家公司訂死的，只是 PC 的規格後來是開放的而已。
+  \item 類似 TCP/IP 封包的 header 定義的傳輸命令，狀態，錯誤等意義的規格，這是
+    沒有記憶體 register 統一規格定義的，每個介面卡有自己公司的設計與 driver。
+    這樣的設計比較屬於跨平台的網路設計，命令，傳輸，狀態需要解讀後面 packet
+    內容，而不是看特別 register 的某 bit 值，例如 SCSI 就是這樣的設計。
+  \item 傳輸的方法中，比較重要的演算法有連續性的讀寫 (sequence) 與跳來跳去讀
+    寫的 random 存取，這在檔案系統中也是很重要影響效率的演算法，各公司與各檔案
+    系統的重要軟體部份。有名的 random 存取就是電梯理論 (elevator) 中，例如
+    如果電梯目前在 9 樓，雖然 2 樓先按需求，但到 8 樓時，6 樓也按了需求，就必須
+    先停 6 樓，這樣的順序排列方法在後來硬體中也有，不同理論根據硬體需求為
+    queueing 排序理論。
+\end{itemize}
+目前 PC 上用的一般 protocol
+\begin{itemize}
+  \item ATA/IDE\\
+    在很久以前控制儲存材料的控制器與儲存材料是分開的， IDE (Integrated Drive
+    Electronics) 把控制晶片與碟片整合在一個盒子裡， 也就是之前說的第三層控制，
+    把他包起來，使用者不需要了解第三層 protocol，IDE 是 WD/Compaq 企圖把硬碟
+    controller 與硬碟拼成一體成型的標準，串接主機板與碟片針腳的界面定義，
+    其實有很多工業標準，或者公司私有標準都在做這些針腳的優化定義，像 IBM, Cisco
+    ... 等公司高級 server 內部都有一些自有的界面定義。
+    \\\\
+    而 AT Bus Attachment 是 IBM PC AT 上 ISA 16 bits bus 連接硬碟的 protocol，
+    ATA 是基於 IDE 有工業標準化的(IBM PC 以前有所謂 AT, XT 的分類，AT 是 16 位
+    元 bus)。 最早的 ATA 只給硬碟使用，而且只有兩個 channel， 一個 channel 上
+    只能有兩台 device， 設計上電子訊號 protocol，傳輸線最大長度 18 英吋限制，
+    所以 IDE/ATA 只能用在機器內部連結，最多只能識別 4 台設備等限制。
+    \\\\
+    除了 ATA 硬體定義， IDE/ATA 在 PC 系統傳輸上與主記憶體的傳遞是有 register
+    level 定義的，傳統稱為 \emph{task file registers}， 因此 WD 的硬碟跟
+    Seagate 的硬碟 driver 有部份是不需要重寫的。由以下組成
+    \begin{itemize}
+      \item Data Register: BAR0 + 0; // Read-Write
+      \item Error Register: BAR0 + 1; // Read Only
+      \item Features Register: BAR0 + 1; // Write Only
+      \item SECCOUNT0: BAR0 + 2; // Read-Write
+      \item LBA0: BAR0 + 3; // Read-Write
+      \item LBA1: BAR0 + 4; // Read-Write
+      \item LBA2: BAR0 + 5; // Read-Write
+      \item Device: BAR0 + 6; // Read-Write, select a device in the channel.
+      \item Command Register: BAR0 + 7; // Write Only.
+      \item Status Register: BAR0 + 7; // Read Only.
+      \item Alternate Status Register: BAR1 + 2; // Read Only.
+      \item Control Register: BAR1 + 2; // Write Only.
+      \item DEVADDRESS: BAR1 + 3; // 
+    \end{itemize}
+    裡面會藏著這台設備資訊(例如硬碟的一些參數，所以大小是算得出的)，
+    ATA 的 registers 定義，每個 channel 有 13 個 registers，但對應到主機 host
+    時，會根據狀態在不同 clock 切換，例如 command 與 status 共用第 8 個主記憶體
+    位址。
+    \\\\
+    傳統 PC 是用 Port-mapped I/O PMIO 0x1F0 \~{} 0x1F7 存取這 8 個 registers
+    ，0X3F6 是 alternate status/control register，新 PCI 與 SATA 系統則用 PCI
+    BAR0, BAR1 傳過來的 base address 開始。以下是 command register 不同值時的
+    命令定義。
+    \begin{verbatim}
+#define ATA_CMD_READ_PIO          0x20
+#define ATA_CMD_READ_PIO_EXT      0x24
+#define ATA_CMD_READ_DMA          0xC8
+#define ATA_CMD_READ_DMA_EXT      0x25
+#define ATA_CMD_WRITE_PIO         0x30
+#define ATA_CMD_WRITE_PIO_EXT     0x34
+#define ATA_CMD_WRITE_DMA         0xCA
+#define ATA_CMD_WRITE_DMA_EXT     0x35
+#define ATA_CMD_CACHE_FLUSH       0xE7
+#define ATA_CMD_CACHE_FLUSH_EXT   0xEA
+#define ATA_CMD_PACKET            0xA0
+#define ATA_CMD_IDENTIFY_PACKET   0xA1
+#define ATA_CMD_IDENTIFY          0xEC
+
+for ATAPI devices
+
+#define      ATAPI_CMD_READ       0xA8
+#define      ATAPI_CMD_EJECT      0x1B
+    \end{verbatim}
+    其中 ATA 控制晶片會送 IDENTIFY DEVICE (0xEC) 或 IDENTIFY PACKET DEVICE
+    (0xA1)，則 ATA 設備會回傳一個 512 bytes 的 device configuration identify
+    data，driver 會來解讀它，了知設備能力為何， 用 PIO 模式讀寫是很慢的，新的
+    ATA 都應該用 DMA/UDMA 傳輸。
+    \\\\
+    從 2003 年起，ATA 改叫 PATA(parallel ATA)，以區別後來的 SATA(serial ATA)，
+    另外 ATA 原本的 register 定義考量是用在硬碟上而已的，像光碟可以彈出，或者
+    hot swap 等都沒有在原本 ATA 設計裡面，因此傳統 PATA 硬碟是沒有能力做 RAID
+    的硬碟的。光碟是一般大眾會用的， 於是他們想要利用 SCSI 的類似 TCP/IP 的
+    packet 形式與已有的命令考量豐富設計，而定義出新的 ATAPI
+    (ATA packet interface)，ATAPI 只是個封裝 SCSI 命令的 container，用 ATA 的硬
+    體但傳的 packet 是 SCSI 的命令，用 packet 形式的好處就是改版新增刪除功能，
+    可以不用換硬體，只要有新 firmware/driver 軟體變化即可，一直到 ATA 4 才有
+    ATAPI，隨著新硬體的產生， 也一直在變化，後續才有接 IDE 硬體接腳的其他設備，
+    像光碟，ZIP drive，TAPE 等等，這些才讀得懂透過接腳傳過來的 ATAPI packet，
+    只是 OS 那邊要初始化時，要去偵測傳來傳去的設備是否解讀 ATAPI 能力的設備，
+    所以開機 firmware BIOS 或作業系統能否讀寫 ATAPI 的能力決定是否這機器可讀
+    寫光碟。
+
+  \item SCSI (Small Computer System Interface)\\
+    ISO 7 層網路是通訊傳輸一定會的模型，但其實他只是一種分層想法，所以像 TCP/IP
+    ethernet 的設計也是一種網路分層，通常大家在學習時，也會把 TCP/IP 對應到 7
+    layers 網路模型，在儲存設備通訊模型中，最完整的就是 SCSI 的網路模型。他這
+    相對於粗糙簡單的 IDE/ATA，軟硬體的規格更豐富，除了短距離的主機板內部排線，
+    也有定義外接接頭排線的要求為何， 甚至網路遠距離儲存能力都能使用，SCSI 的設
+    備命令是 packet 的，涵蓋更多人類想得到的設備與操作。SCSI 跟 ATA 一樣也有
+    不同版本與命名之分，買的時候也是要小心匹配。
+    \\\\
+    SCSI 是沒有 register level 的定義的，純設備 high level 的 protocol，他的
+    protocol 設計更類似網路 TCP/IP，是與 CPU architecture, platform 無關的
+    command-response 架構稱為 SCSI Architecture Model(SAM)，SAM 只是類似 ISO 7
+    layers 的分類，也就是他只是定義有哪些 layer，框架，名詞 (例如 scsi domain,
+    class, initiator ...)。
+    \begin{itemize}
+      \item 最基本 layer 分類
+        \begin{itemize}
+          \item SAL  scsi application layer 用來傳 scsi command (SPC, SMC...)
+          \item STPL scsi transport protocol layer，類似 data link/ TCP layer
+            的狀態錯誤處理層有 FCP, SPI (scsi parallel interface), iscsi ...等
+            protocol。
+          \item SIL  scsi interconnect layer 底層 layer 1 像 phy 的電子訊號,
+            data link 網路定址與 flow control 的transport。fiber channel,
+            SPI。
+        \end{itemize}
+        這邊比較容易混淆的是 SAM 的應用中的 transport layer 比較不是 ISO 中的
+        layer 4 定義，比較屬於 data link layer 2 的功能，因此對應 ISO 7 layer
+        比較容易混淆，主要是儲存設備的網路應用是很嚴謹的不像有的網路應用允許
+        packet 掉了無所謂或大量重傳。fiber channel 比較像是主機板的線路延伸
+        ，不是一個外部獨立網路應用傳輸，傳統 SAN 也比較像區域網路，不太會像
+        browser http 跨國家的儲存設備存取，layer 3 與負責 layer 3 flow control
+        error control 的 layer 4 就不在考量中。
+      \item SCSI 設備是類似 TCP/IP 網路中的 client/server 只是描述 client 叫
+        SCSI initiator 然後 server 叫 SCSI target. 一個 SCSI 系統由以下基本成
+        員組成
+        \begin{itemize}
+          \item initiator - 這就是一般電腦系統發出要求的 SCSI controller。
+          \item target - 這通常就是服務 initiator 的 block device server。 
+          \item service delivery subsystem - 包含 cable 線材，與連結的命令定義。
+          \item expanders - 這用來讓一個 initiator 與多個 device 溝通。
+          \item backplane - 在 server 內後面的電路板，來連結硬碟與 controller。
+        \end{itemize}
+      \item SCSI 設備有很多個 SCSI port，每個 port 可以有一個識別 ID 或者 name
+        稱為 WWN (World Wide Name)，這跟 ethernet 的 MAC address 很像，因此在
+        SCSI 卡，或者 HBA 卡都有一個 WWN。
+      \item target 可以有很多個 LUN (login unit number)，這就是一個象徵管理單位
+        的名詞，其實就是一個硬碟，一個 tap，或一個光碟等等，很多也叫他 volume。
+        因此一個廣義的 SCSI 架構可能有
+        \begin{itemize}
+          \item scsi domain 至少含一個 initator, target 與傳輸介質。
+          \item scsi device 有可能含多個 port，通常就是那張卡，或者連著 storage
+            的盒子。
+          \item scsi port 一張卡裏面可能有多個連接 port, 有 port id, 有可能是 1.
+            initiator port, 2. target port, 3 initiator/target port, device 可
+            以有個 WWN(world wild name)來記憶，port 的名字可以是 PWWN。
+          \item scsi target裡有可能很多 lun
+        \end{itemize}
+      \item SAM 定義 function， 抽象化的 request/response 命令，例如在 task
+        management 功能中的 QUERY TASK, ABORT SET, LOGICAL UNIT RESET...，這些
+        是平行於設備命令的功能，例如可以 abort 取消設備命令， 在 subsystem
+        transport layer 中，例如 fiber channel 或者 SAS 等不同底層實做，應該要
+        有相對應的實做 function 提供呼叫，有點像 VFS 的 read() 最後呼叫真實檔
+        案系統的 read()。
+      \item SAM 沒定義設備命令，這些定義在 scsi command set 標準，有 SPC (SCSI
+        primary commands)， SBC (SCSI block commands)， SMC(SCSI media changer
+        commands), SSC (SCSI stream commands)，SPC 是所有設備共有命令，像是
+        INQUIRY, MODE SENSE, REPORT LUNS， SBC 主要就是硬碟操作的特別命令。
+      \item 命令是由一種叫做 command descriptor blocks (CDBs) 的封裝 packet
+        傳遞，因此不管是 parallel SCSI, SAS, Fiber channel, iSCSI, UAS (USB
+        裝置上的 SCSI 命令 protocol)都可與底下硬體傳輸無關，設備要回應有支援
+        supported 的 opcode 與 functions。
+      \item 錯誤 error, 狀態 status, 資料 data 也都是封包形式，所以當人們說
+        SCSI device 時，通常是指能解讀 SCSI 封包的設備，不光是有 SCSI 規格定義
+        的硬體排線設備而已，這也是為什麼 Linux 底下的很多設備都是 /dev/sdx。
+      \item 由於不像 ATA 是 register 定義死的。 也因此早期的 SCSI 卡是不同公司
+        就要掛上不同特殊 register level 的傳輸 driver。
+    \end{itemize}
+    SCSI protocol 中最重要的就是那個 CDB 封包格式， initiator 向 target 發出
+    command CDB， target 回應 response CDB，最後回一個 status code byte (00h
+    表示成功，02h 表示失敗，08h 表示沒空)，叫做 Check Condition。當 target 回
+    應了 check condition， initiator 通常會再發出 SCSI Request Sense Command
+    來獲得 key code qualifier (KCQ). 這些 sense key 就是對於 status 的進一步
+    解釋，check condition/request sense 來回稱為 contingent allegiance
+    condition，命令可細為 Request Sense Command (RSC) 與 Mode Sense Command
+    (MSC)。 這些來回的 \href{https://www.t10.org/lists/2op.htm}{code} 就構成
+    SCSI 的 protocol。
+    \\\\
+    RSC 主要就是詢問狀態的基本命令， MSC 主要是設備可提供一些參數叫 mode page
+    讓 initiator 讀取，然後用 MODE SELECT COMMAND 設定。通常運作為當 target
+    回答一個 command 時，initiator 通常會送 RSC，要求目前狀態，target 會再回答
+    SCSI Sense Data，通常就是例如溫度太高，write/read 有 error 等等。
+    \\\\
+    initiator 也可發出 MODE SENSE 命令, target 必須回應 mode page data，這資料
+    通常是設備允許 initiator 設定的有關支援不支援的相關資料，例如 tape, 還是
+    optical device 有沒有支援或者 read/write cache 支援等等，initiator 可以用
+    MODE SELECT 命令向 target 設定 enable/disable 等等。
+
+    \begin{itemize}
+      \item CDB 可 6, 10, 12, 16 bytes 但後續像 iSCSI 允許變化長度的 CDBs。
+      \item CDB 由一 byte 的 \href{https://www.t10.org/lists/2op.htm}{op code}
+        後面跟著參數組成。
+    \end{itemize}
+
+    \begin{figure}[h]
+    \includegraphics[width=\textwidth,height=0.2\textheight]
+      {images/scsi-sam.png}
+      \caption{SCSI Architectrue Model SAM}
+      \label{fig:scsi-sam}
+    \end{figure}
+
+    \begin{figure}[h]
+    \includegraphics[width=\textwidth,height=0.3\textheight]
+      {images/scsi-protocol.png}
+      \caption{SCSI initiator/target - device service 與 task management}
+      \label{fig:scsi-protocol}
+    \end{figure}
+
+    \begin{figure}[h]
+    \includegraphics[width=\textwidth,height=0.2\textheight]
+      {images/cdb-6bytes.png}
+      \caption{SCSI CDB 6bytes}
+      \label{fig:cdb-6bytes}
+    \end{figure}
+
+    \begin{figure}[h]
+    \includegraphics[width=\textwidth,height=0.3\textheight]
+      {images/cdb-10bytes.png}
+      \caption{SCSI CDB 10bytes}
+      \label{fig:cdb-10bytes}
+    \end{figure}
+
+    SCSI 後來有一個 ATAPI 的反向操作，稱為
+    \href{https://www.t10.org/ftp/t10/document.04/04-262r3.pdf}
+    {ATA command passthrough}，這是把 ATA 命令，變成在 SCSI bus 上傳遞的 tunnel
+    ATA，使 SCSI 硬體能解讀 ATA 命令的規格，這現在多用在 S.M.A.R.T 檢測時，用
+    ATA S.M.A.R.T 命令時，SCSI 硬碟能回應 ATA 命令。
+    \\\\
+    T10 committee 最後開發了一個 SCSI/ATA Translation (SAT) 標準，做為 SCSI 命
+    令與 ATA 命令互換的標準， Linux kernel 模組 libata 就有實做 SAT。
+
+  \item SATA/SAS\\
+    本來傳輸一次傳 8 bits 的 parallel 方法聽來比一次傳 1 bit 聽起來要快，但事實
+    是要同步 8bits 在電子訊號，還有多隻 pin 腳的設計製作成本在越高速都沒有
+    serial 的要好，這在電子電路學經驗上就能發現，尤其同步這件事，因此隨著技術
+    越來越快，幾乎高速傳輸都改用 serial 的傳輸，連 PCIe 也都變成 serial， ATA,
+    SCSI 也一樣改成 SATA 與 SAS 設備。
+    \\\\
+    SAS 與 SATA 共用一些相同 pin 腳與相容電子特性，一顆 SAS 控制晶片能同時處理
+    SATA 與 SAS 硬碟的，但 SATA 晶片無法控制 SAS 硬碟。SAS 控制晶片硬碟使用
+    SCSI 命令，SATA 仍然使用 ATA 命令，另外 SAS 的硬體上限能力，速度，還有能做
+    多個 initiator ，能 full duplex 能力等等都還是比 SATA 設備強很多，所以
+    server 級別的還是以 SAS 設備為主。
+    \\\\
+    除了 SATA，Intel 對於 PC 的主機板設計了 AHCI (Advance Host Controller
+    Interface)，是 SATA 的延伸規格，也就是他不是正常標準 SATA 組織提出的
+    規格，只是在硬體上使用 SATA 的 pin 腳，電氣定義， 軟體部份支援所謂
+    natvie command queueing (NCQ) 與 hot swap。
+    \begin{itemize}
+      \item NCQ 是 SATA 延伸規格中，在同時的多個讀寫命令，允許硬碟內部自動
+        調整收到讀寫 block 要求的順序，以達到節省磁碟轉動等待的效率，類似
+        作業系統中 block driver 的電梯順序理論，只是這是硬碟內部自己動作的。
+        SCSI 中使用稱為 TCQ (tagged command queuing) 的 queueing 理論。
+        傳統 PATA 是只能一次 ATA 命令做完才能下達下一個命令，直到 ATA-4 才有
+        類似 queueing，但 ATA 設備支援 TCQ 以前只是 optional，直到 AHCI 才是
+        mandatory，新型 SATA 設備多已經支援 TCQ 允許多個命令。
+      \item hot swap 不需要斷電就能更換儲存設備。
+      \item trim 命令，用於 flash 記憶體硬碟，把某個 block 設定成為抹除狀態。
+    \end{itemize}
+    因此支援 AHCI 的 SATA controller (這通常就是在 CPU 旁邊的那些晶片組裡面)
+    ，必須提供傳統 SATA mode 與 AHCI mode 設定，然後設備支援新的 command set
+    。 
+    \\\\
+    傳統 ATA 使用了 task file registers 定義，AHCI 也特別定義了 MMIO 記憶體中
+    每個 bit 的定義，來提供軟體開發者使用，設定 AHCI 晶片的標準軟體界面，軟體
+    可以使用新的 register-level 標準來存取設備，主要是 PCI 的 BAR5 裡面藏著
+    base address AHCI BAR，在 0x000 \~{} 0x1100 分為
+    \begin{itemize}
+      \item generic host control registers (0x00 - 0x9f)\\
+        這裡面的定義是關於晶片組裡的 controller (HBA host bus adapter)
+      \item port control registers (0x100 - 0x10ff)\\
+        這裡面定義是控制設備的，AHCI 可以控制到 32 個 port，每個有自己的 0x80
+        byte 的控制記憶體。
+    \end{itemize}
+    根據這些軟體標準寫的 firmware, OS driver 就可以開機 booting 讀寫設備，目前
+    在 user space 看到的 /dev/sd? 基本上變成是一個很大抽象化的 storage device
+    不再單純是指 scsi device 了，主要是 Linux kernel 模組 
+    \href{https://archive.kernel.org/oldlinux/htmldocs/libata/}{libata} 內部命
+    令轉換 SAT， 讓使用者操作上沒有很大感覺 SCSI 與 ATA 的差異。
+  \item NVME\\
+    使用磁性材料的控制方式來做 flash ROM 的讀寫是很浪費效率的，因為磁碟會有馬達
+    旋轉，在等待資料與重複讀寫抹寫等方式傳統會用電梯演算法，這些等待，來回的
+    protocol 當初設計的命令，錯誤，狀態碼都不見得適合新材料，所以 NVME 使用新
+    的 protocol 直接控制新的 flash ROM, SSD 的方法。如果有 USB 轉接盒轉 SATA
+    SSD, NVME M.2 等 flash ROM 材料，都是有一堆不同 protocol 轉傳，效率比較差
+    就算了，很多牌子其實是沒有軟硬體 firmware 能力都是拿人家套件拼裝，出問題機
+    會很大，出問題時只要想辦法用最基礎 Linux Driver 控制晶片通常可以救回來。。
+\end{itemize}
+
+  \subsection{IDE/ATA}
+  正常純 IDE/ATA 硬碟在 device node 呈現在 /dev/hda /dev/hdb /dev/hdc ...，
+  不過新的抽象硬碟都呈現在 /dev/sda, /dev/sdb ...， storage device 不是單純稱
+  scsi device， 也由於 ATA <-> SCSI 互換標準有實做，因此 scsi 命令是能兌換到
+  ATA 硬碟使用的， Linux 中使用 hdparm 來獲得與設定有關 IDE/ATA protocol 的參
+  數，只要支援 ATA protocol 的，不管是 /dev/hda 或 SATA /dev/sda 都可以
+  \begin{verbatim}
+# hdparm -I /dev/sda                information
+# hdparm -A 1 /dev/sda              設定 read-ahead
+# hdparm -B 254 /dev/sda            設定最低 power management
+# hdparm -d /dev/sda                目前 DMA 設定
+# hdparm -d1 /dev/hda               設定 DMA1
+# hdparm --direct -t /dev/sda       測量 read 所花時間
+
+/dev/sda:
+ Timing buffered disk reads: 634 MB in  3.02 seconds = 210.19 MB/sec
+  \end{verbatim}
+  通常有 Get/Set 相同選項 ，後面沒有參數就是 get，有參數時就是 set ，通常
+  設定 enable 就是 1，disable 就是 0，其中幾個有趣的設定
+  \begin{itemize}
+    \item DCO (device configuration overlay) 是 ATA-6 的新命令，能用這命令讓
+      設備改寫原本的 configuration (也就是用 identify 命令所傳回的 512 Bytes
+      資料)，例如改變容量大小等等參數，這個改變是設備允許才行的，根據各家公司
+      設備 firmware 決定，這對應 SCSI 的 mode pages 讀取與設定。
+    \item read look ahead, 這是說當讀某個 sector 資料後，磁碟繼續轉的同時，
+      硬體同時把後續幾個 sector 也先讀進來放在 cache 裡，因為很有可能接下來
+      會要求這些 sector，而不用真的去讀了。
+    \item PIO/DMA/UDMA mode 是傳統 PIO mode 必須用 CPU 指令一個 byte 一個 byte
+      慢慢來回搬運， DMA 使用 16 bits 傳輸，不須 CPU 介入，只要 BUS 上有 DMA
+      控制晶片， DMA 允許在一段時間內多個傳輸命令，其中 DMA queue\verb=_=depth
+      是設定多少命令大小，SATA 規格允許 32 個，SAS 規格允許 256，而 NVMe 允許
+      65535。
+    \item SCSI device read timings 是
+      SCSI 提供測量一個 read 所需時間，通常一個 read 包含
+      \begin{itemize}
+        \item Host Pre-processing:\\
+          OS 跟 CPU 準備 I/O request 時間。
+        \item Command Interpretation:\\
+          SCSI 晶片接到 request 還有 target 設備解讀 CDB 時間。
+        \item Head Positioning \verb=&= Wait Time:\\
+          馬達磁頭轉到 sector 上時間。
+        \item Media Transfer \verb=&= Transmission:\\
+          資料傳回到 host 去時間
+      \end{itemize}
+      測量時，如果不要用 Linux OS 的 page cache ，可以加 -{}-direct 跳過來測得
+      真實硬體的效能。
+    \item sanitize status 是 SCSI 命令中例如 Block Erase, Cryptographic Erase,
+      或者 Overwrite 這些 sanitize 清除的命令執行時， SCSI 設備會 ack 它，並且
+      跑一個 sanitize 清除的 background process，host 會自動的 monitor 它並回報
+      清除 status 是什麼，有可能 in-progress, idle 等等狀態。
+  \end{itemize}
+
+  \subsection{SCSI}
+  一般有 lsscsi, sdparm, sg3-utils 這些工具 packages 可以使用，不過有的只是從
+  /sys 下面的 scsi 設備操作，在 /dev 下有 sd? 表示 disk，sr? 表示光碟，sg?
+  表示一般綜合 scsi 設備，這通常是用來做 ioctl() 送特別命令進去這個 scsi 設備
+  ，所以 sg? 是 char device，不是 block device，而 sg3-utils 裡面由於可以處理
+  不只 scsi 設備的命令，也能發出 SAM 中的高階 function 指令，所以非常多的子命
+  令在裡面，有些跟 hdparm, sdparm 相同的功能就是。
+  \begin{verbatim}
+# lsscsi
+[0:0:0:0]    disk    ATA      C400-MTFDDAK256M 070H  /dev/sdb 
+[1:0:0:0]    disk    ATA      ST1000DM003-1ER1 CC45  /dev/sda 
+[2:0:0:0]    cd/dvd  HL-DT-ST DVD+-RW GHB0N    A1B1  /dev/sr0 
+[N:0:0:1]    disk    WD Blue SN570 1TB__1                       /dev/nvme0n1
+
+# sdparm -I /dev/sda
+# sginfo -i /dev/sda
+  \end{verbatim}
+  例如在系統內有 Intel 的 AHCI/SATA 控制晶片，
+  他這個有 6 個 ports (AHCI 最多可以有 32 個)，在 SCSI 中是 initiator 角色
+  \begin{verbatim}
+# lspci -v
+...
+00:1f.2 RAID bus controller: Intel Corporation SATA Controller (RAID 0/1/5/10) In-box Compatible ID
+(Desktop RST) (rev 04) (prog-if 00 [Vendor specific])
+	Subsystem: Dell Device 05a4
+	Flags: bus master, 66MHz, medium devsel, latency 0, IRQ 39, IOMMU group 11
+	I/O ports at f090 [size=8]
+	I/O ports at f080 [size=4]
+	I/O ports at f070 [size=8]
+	I/O ports at f060 [size=4]
+	I/O ports at f020 [size=32]
+	Memory at f7f36000 (32-bit, non-prefetchable) [size=2K]
+	Capabilities: <access denied>
+	Kernel driver in use: ahci
+	Kernel modules: ahci
+
+# ls /sys/class/scsi_host/
+host0  host1  host2  host3  host4  host5
+
+# cat /sys/class/scsi_host/host5/proc_name
+ahci
+  \end{verbatim}
+  但 sdparm 與 sginfo sg 命令群主要是因為 SCSI mode pages
+  \ref{tab:scsi-mode-pages}， 跟 ATA 的 DCO 很像
+  ，SCSI target 設備可以提供一些參數讓使用者設定，使用 mode pages 提供有哪些，
+  initiator 可以用 MODE SENSE 讀取，用 MODE SELECT 設定，這在 SAT 好像也能做互
+  換，在 desktop SATA 硬碟也能使用。使用 sdparm 或 sginfo -t sginfo -u 來存取
+  設定這些 pages。
+  \begin{table}
+    \begin{tabular}{|l|p{\linewidth - \widthof{Page/Subpage code}}|}
+      \hline
+      Page/Subpage code & Description\\
+      \hline
+      01h/00h	& Read-Write Error Recovery\\
+      \hline
+      02h/00h	& Disconnect-Reconnect - allows the initiator to tune SCSI bus performance\\
+      \hline
+      03h/00h	& Format Device (disk devices)\\
+      \hline
+      04h/00h	& Rigid Disk Geometry\\
+      \hline
+      05h/00h	& Flexible Disk\\
+      \hline
+      06h/00h	& Optical Memory\\
+      \hline
+      06h/00h	& RBC Device Parameters\\
+      \hline
+      07h/00h	& Verify Error Recovery\\
+      \hline
+      08h/00h	& Caching\\
+      \hline
+      0Ah/00h	& Control - tagged queuing, extended contingent allegiance, asynchronous event notification, and error logging\\
+      \hline
+      0Ah/01h	& Control Extension - timestamp, asymmetric logical unit access, initial command priority, maximum sense data length\\
+      \hline
+      0Bh/00h	& Medium Types Supported\\
+      \hline
+      0Ch/00h	& Notch and Partition\\
+      \hline
+      0Dh/00h	& CD Device Parameters\\
+      \hline
+      0Eh/00h	& CDROM Audio Control\\
+      \hline
+      0Eh/01h	& Target Device (Automation/Drive Interface)\\
+      \hline
+      0Eh/02h	& DT Device Primary Port parameters (Automation/Drive Interface devices)\\
+      \hline
+      0Eh/03h	& Logical Unit parameters (Automation/Drive Interface devices)\\
+      \hline
+      0Eh/04h	& Target Device Serial Number (Automation/Drive Interface devices)\\
+      \hline
+      10h/00h	& Device Configuration\\
+      \hline
+      11h/00h	& Medium Partition (1)\\
+      \hline
+      14h/00h	& Enclosure Services Management\\
+      \hline
+      15h/00h	& Extended\\
+      \hline
+      16h/00h	& Extended Device-Type Specific\\
+      \hline
+      18h/00h	& Protocol-Specific Logical Unit\\
+      \hline
+      19h/00h	& Protocol-Specific Port\\
+      \hline
+      1Ah/00h	& Power Conditions\\
+      \hline
+      1Ah/01h	& Power Control\\
+      \hline
+      1Bh/00h	& LUN Mapping\\
+      \hline
+      1Ch/00h	& Informational Exceptions Control\\
+      \hline
+      1Ch/01h	& Background Control\\
+      \hline
+      1Ch/02h	& Logical Block Provisioning\\
+      \hline
+      1Dh/00h	& Element Address Assignment (media changer devices)\\
+      \hline
+      1Eh/00h	& Transport Geometry Parameters (media changer devices)\\
+      \hline
+      1Fh/00h	& Device Capabilities (media changer devices)\\
+      \hline
+      20h-29h	& Vendor specific\\
+      \hline
+      2Ah/xxh	& Device-type specific\\
+      \hline
+      2Ah/00h	& CD Capabilities and Mechanical Status\\
+      \hline
+      3Fh/xxh	& return all pages and/or subpages (valid only for a MODE SENSE command)\\
+      \hline
+    \end{tabular}
+    \caption{SCSI MODE Pages}\label{tab:scsi-mode-pages}
+  \end{table}
+  使用 0x3F 就是 63 來先讀取所有可能的 mode pages 設定
+  \begin{verbatim}
+# sginfo -u 63 /dev/sdb
+mode page: 0x01   [Read-Write Error Recovery]
+---------------
+0x02                               0x80
+0x03                               0x00
+0x04                               0x00
+0x05                               0x00
+0x06                               0x00
+0x07                               0x00
+0x08                               0x00
+0x09                               0x00
+0x0a                               0x00
+0x0b                               0x00
+
+mode page: 0x08   [Caching]
+---------------
+0x02                               0x04
+0x03                               0x00
+0x04                               0x00
+0x05                               0x00
+0x06                               0x00
+0x07                               0x00
+0x08                               0x00
+0x09                               0x00
+0x0a                               0x00
+0x0b                               0x00
+0x0c                               0x00
+0x0d                               0x00
+0x0e                               0x00
+0x0f                               0x00
+0x10                               0x00
+0x11                               0x00
+0x12                               0x00
+0x13                               0x00
+
+mode page: 0x0a   [Control]
+---------------
+0x02                               0x02
+0x03                               0x00
+0x04                               0x00
+0x05                               0x00
+0x06                               0x00
+0x07                               0x00
+0x08                               0xff
+0x09                               0xff
+0x0a                               0x00
+0x0b                               0x1e
+  \end{verbatim}
+
+  \subsection{S.M.A.R.T}
+  SMART 硬碟自我檢視是一個標準來檢視 device 的狀況如何，以提供管理者早日發現
+  早日治療。Self-Monitoring, Analysis and Reporting Technology 是由廠商定義的
+  一些資料結構，硬碟廠商在做硬碟時，裏面是有 firmware 燒在電路板上的 chip 的，
+  會根據 request 去掃描硬碟，決定他的相對值，回報外面的 request。在 debian 的
+  smartmontools 套件中，使用 smartctl 命令，例如 smartctl -a -s on /dev/sda
+  \begin{verbatim}
+root@dsuen-lnx:/users/cyril/src/sfs# smartctl --all -s on /dev/sda
+smartctl 6.2 2013-07-26 r3841 [x86_64-linux-3.12-1-amd64] (local build)
+Copyright (C) 2002-13, Bruce Allen, Christian Franke, www.smartmontools.org
+
+=== START OF INFORMATION SECTION ===
+Model Family:     Western Digital Caviar Blue (SATA 6Gb/s)
+Device Model:     WDC WD10EALX-009BA0
+Serial Number:    WD-WCATR4561733
+LU WWN Device Id: 5 0014ee 2053dc20a
+Firmware Version: 15.01H15
+User Capacity:    1,000,204,886,016 bytes [1.00 TB]
+Sector Size:      512 bytes logical/physical
+Device is:        In smartctl database [for details use: -P show]
+ATA Version is:   ATA8-ACS (minor revision not indicated)
+SATA Version is:  SATA 3.0, 6.0 Gb/s
+Local Time is:    Thu Feb 20 13:37:36 2014 PST
+SMART support is: Available - device has SMART capability.
+SMART support is: Disabled
+
+=== START OF ENABLE/DISABLE COMMANDS SECTION ===
+SMART Enabled.
+
+=== START OF READ SMART DATA SECTION ===
+SMART overall-health self-assessment test result: PASSED
+
+General SMART Values:
+Offline data collection status:  (0x84)    Offline data collection activity
+                    was suspended by an interrupting command from host.
+                    Auto Offline Data Collection: Enabled.
+Self-test execution status:      (   0)    The previous self-test routine completed
+                    without error or no self-test has ever
+                    been run.
+Total time to complete Offline
+data collection:         (17100) seconds.
+Offline data collection
+capabilities:              (0x7b) SMART execute Offline immediate.
+                    Auto Offline data collection on/off support.
+                    Suspend Offline collection upon new
+                    command.
+                    Offline surface scan supported.
+                    Self-test supported.
+                    Conveyance Self-test supported.
+                    Selective Self-test supported.
+SMART capabilities:            (0x0003)    Saves SMART data before entering
+                    power-saving mode.
+                    Supports SMART auto save timer.
+Error logging capability:        (0x01)    Error logging supported.
+                    General Purpose Logging supported.
+Short self-test routine
+recommended polling time:      (   2) minutes.
+Extended self-test routine
+recommended polling time:      ( 198) minutes.
+Conveyance self-test routine
+recommended polling time:      (   5) minutes.
+SCT capabilities:            (0x3037)    SCT Status supported.
+                    SCT Feature Control supported.
+                    SCT Data Table supported.
+
+SMART Attributes Data Structure revision number: 16
+Vendor Specific SMART Attributes with Thresholds:
+ID# ATTRIBUTE_NAME          FLAG     VALUE WORST THRESH TYPE      UPDATED  WHEN_FAILED RAW_VALUE
+  1 Raw_Read_Error_Rate     0x002f   200   200   051    Pre-fail  Always       -       0
+  3 Spin_Up_Time            0x0027   178   177   021    Pre-fail  Always       -       4066
+  4 Start_Stop_Count        0x0032   100   100   000    Old_age   Always       -       96
+  5 Reallocated_Sector_Ct   0x0033   200   200   140    Pre-fail  Always       -       0
+  7 Seek_Error_Rate         0x002e   200   200   000    Old_age   Always       -       0
+  9 Power_On_Hours          0x0032   070   070   000    Old_age   Always       -       22454
+ 10 Spin_Retry_Count        0x0032   100   253   000    Old_age   Always       -       0
+ 11 Calibration_Retry_Count 0x0032   100   253   000    Old_age   Always       -       0
+ 12 Power_Cycle_Count       0x0032   100   100   000    Old_age   Always       -       94
+192 Power-Off_Retract_Count 0x0032   200   200   000    Old_age   Always       -       79
+193 Load_Cycle_Count        0x0032   200   200   000    Old_age   Always       -       16
+194 Temperature_Celsius     0x0022   113   109   000    Old_age   Always       -       34
+196 Reallocated_Event_Count 0x0032   200   200   000    Old_age   Always       -       0
+197 Current_Pending_Sector  0x0032   200   200   000    Old_age   Always       -       0
+198 Offline_Uncorrectable   0x0030   200   200   000    Old_age   Offline      -       0
+199 UDMA_CRC_Error_Count    0x0032   200   200   000    Old_age   Always       -       0
+200 Multi_Zone_Error_Rate   0x0008   200   200   000    Old_age   Offline      -       0
+
+SMART Error Log Version: 1
+No Errors Logged
+
+SMART Self-test log structure revision number 1
+No self-tests have been logged.  [To run self-tests, use: smartctl -t]
+
+
+SMART Selective self-test log data structure revision number 1
+ SPAN  MIN_LBA  MAX_LBA  CURRENT_TEST_STATUS
+    1        0        0  Not_testing
+    2        0        0  Not_testing
+    3        0        0  Not_testing
+    4        0        0  Not_testing
+    5        0        0  Not_testing
+Selective self-test flags (0x0):
+  After scanning selected spans, do NOT read-scan remainder of disk.
+If Selective self-test is pending on power-up, resume after 0 minute delay.
+\end{verbatim}
+
+  \begin{itemize}
+    \item SMART 是 ATA 標準下的命令，SCSI 命令的中的 error-recovery 與
+      error-reporting 有比 ATA 更豐富的回報，但 linux smartctl 命令也能因為 SAT
+      互換標準，把 ATA 命令轉成 SCSI 命令作用在 SAS 硬碟。
+    \item SMART 只是一個大框架，但細部不是每一個資料廠家都會 implement，也就是第
+      一欄位 ID\verb=#= 也是廠家自己決定的。
+    \item VALUE 這些值不是絕對值，而是廠家根據自己的變化 normalized 的，這就是說
+      100, 250是相對於某個參考點的值，就像考試成績，有時老師不想當掉很多人會位移
+      某個值。
+    \item WORST 的值 從出廠後曾經最差最壞(最小)的值。
+    \item THRESHOLD 的值 Value 如果小於或等於 threshold，那就是要掛掉了。
+    \item RAW\verb=_=VALUE 才是絕對值。例如 disk 溫度這個例子是 34 度 C。
+  \end{itemize}
+
+  \subsection{MBR/GPT 與 partition}
+  當一般使用者開檔讀檔時，其實硬碟前面有很多看不到的資訊記載了這些檔案資訊，
+  這些就是檔案系統製作時，放進的資訊，不同檔案系統紀錄檔案方式，搜尋方式都
+  不同，因此某一大塊區域的最前面要放著這樣資訊，不同檔案系統，就需要預先
+  切割一塊區域相對應一個檔案系統，此區域即為 partition。
+  \\\\
+  而硬碟切割 partition 的資訊又分
+    \subsubsection{MBR(master boot record)}
+    在早年 PC DOS 引進的最前面 512 Bytes 資訊，能一個硬碟切割四個 partition，
+    稱為 primary partition，而在這 4 個 partition 後跳過去定址後再切割的 512
+    bytes 內，又可以新定址新的 partition，這稱為 logical partition。
+    前面 446 bytes 就是開機的程式碼，所以 grub, syslinux 的 mbr.bin 檔就是這
+    446/512 bytes 的程式碼。每個 partition entry 有 16 bytes 記載著 partition
+    頭跟尾，最後 510, 511 兩 bytes 是 0x55aa 的話，那就是 MBR 的識別碼。
+
+    \begin{figure}[h]
+    \begin{center}
+    \includegraphics[height=0.5\textheight,keepaspectratio]
+      {images/mbr.png}
+      \caption{MBR header}
+      \label{fig:mbr}
+    \end{center}
+    \end{figure}
+
+    \subsubsection{GPT(globally unique identifier)}
+    由於大硬碟容量超過 MBR 的一個 partition 定址極限所產生問題的解決辦法就是
+    新切割資訊的定義 GPT \ref{fig:gpt}。
+    \begin{figure}[h]
+    \begin{center}
+    \includegraphics[height=0.5\textheight,keepaspectratio]
+      {images/gpt.png}
+      \caption{GPT header}
+      \label{fig:gpt}
+    \end{center}
+    \end{figure}
+
+  Linux 切割 partition 的工具跟在古早 DOS 時代一樣也叫 fdisk，另外 GPT 時，
+  有 gdisk 也有一個 parted 率先支援
+  \\\\
+  partition 切割資訊中的重要資訊
+  \begin{itemize}
+    \item partition type，目前 MBR partition type 有以下
+      \begin{verbatim}
+00 Empty            27 Hidden NTFS Win  82 Linux swap / So  c1 DRDOS/sec (FAT-
+01 FAT12            39 Plan 9           83 Linux            c4 DRDOS/sec (FAT-
+02 XENIX root       3c PartitionMagic   84 OS/2 hidden or   c6 DRDOS/sec (FAT-
+03 XENIX usr        40 Venix 80286      85 Linux extended   c7 Syrinx         
+04 FAT16 <32M       41 PPC PReP Boot    86 NTFS volume set  da Non-FS data    
+05 Extended         42 SFS              87 NTFS volume set  db CP/M / CTOS / .
+06 FAT16            4d QNX4.x           88 Linux plaintext  de Dell Utility   
+07 HPFS/NTFS/exFAT  4e QNX4.x 2nd part  8e Linux LVM        df BootIt         
+08 AIX              4f QNX4.x 3rd part  93 Amoeba           e1 DOS access     
+09 AIX bootable     50 OnTrack DM       94 Amoeba BBT       e3 DOS R/O        
+0a OS/2 Boot Manag  51 OnTrack DM6 Aux  9f BSD/OS           e4 SpeedStor      
+0b W95 FAT32        52 CP/M             a0 IBM Thinkpad hi  ea Linux extended 
+0c W95 FAT32 (LBA)  53 OnTrack DM6 Aux  a5 FreeBSD          eb BeOS fs        
+0e W95 FAT16 (LBA)  54 OnTrackDM6       a6 OpenBSD          ee GPT            
+0f W95 Ext'd (LBA)  55 EZ-Drive         a7 NeXTSTEP         ef EFI (FAT-12/16/
+10 OPUS             56 Golden Bow       a8 Darwin UFS       f0 Linux/PA-RISC b
+11 Hidden FAT12     5c Priam Edisk      a9 NetBSD           f1 SpeedStor      
+12 Compaq diagnost  61 SpeedStor        ab Darwin boot      f4 SpeedStor      
+14 Hidden FAT16 <3  63 GNU HURD or Sys  af HFS / HFS+       f2 DOS secondary  
+16 Hidden FAT16     64 Novell Netware   b7 BSDI fs          f8 EBBR protective
+17 Hidden HPFS/NTF  65 Novell Netware   b8 BSDI swap        fb VMware VMFS    
+18 AST SmartSleep   70 DiskSecure Mult  bb Boot Wizard hid  fc VMware VMKCORE 
+1b Hidden W95 FAT3  75 PC/IX            bc Acronis FAT32 L  fd Linux raid auto
+1c Hidden W95 FAT3  80 Old Minix        be Solaris boot     fe LANstep        
+1e Hidden W95 FAT1  81 Minix / old Lin  bf Solaris          ff BBT
+      \end{verbatim}
+      所以切割 Widnows partition 用來做長檔名 VFAT 時，通常用 0xc，但 GPT 的
+      partition type 在 partition entry 是 GUID (global unique identifiers)
+      例如
+      \begin{verbatim}
+ESP     C12A7328-F81F-11D2-BA4B-00A0C93EC93B
+Linux   0FC63DAF-8483-4772-8E79-3D69D8477DE4
+      \end{verbatim}
+      為了讓舊機器也能使用 GPT，GRUB 2 在安裝時如果發現硬碟很大，用 BIOS 開機，會建
+      立一個約 1M 的叫 bios boot partition，他這 partition 裏面是 binary code 可以
+      執行讀取 GPT，他的 GUID ASCII 字串就是 Hah!IdontNeedEFI
+      \begin{verbatim}
+21686148-6449-6E6F-744E-656564454649
+      \end{verbatim}
+
+    \item bootable partition 是讓有的 boot loader 嘗試從這 partition 的第一
+      sector 開始抓 OS boot loader 程式，因此需要特別在 MBR 中特別 toggle 他。
+    \item alignment 由於 UEFI 的規格裡面有前面 partition entry array 最小需要
+      16384 bytes，所以如果 sector 是 512 bytes 的話，那就是 32 個 sector，
+      對齊主要是現在有的硬體是 sector 單位是 4k，
+      由於通常都是在 2048 sector 開始第一個 partition，也就是前面 1M 都是
+      空的。
+    \item disk label, BSD label
+  \end{itemize}
+  顯示目前系統 partition 可用
+  \begin{verbatim}
+# parted -l
+Model: ATA C400-MTFDDAK256M (scsi)
+Disk /dev/sda: 256GB
+Sector size (logical/physical): 512B/512B
+Partition Table: msdos
+Disk Flags:
+
+Number  Start   End    Size   Type     File system  Flags
+ 1      1049kB  256GB  256GB  primary  btrfs        boot
+
+...
+
+# fdisk -l
+Disk /dev/nvme0n1: 931.51 GiB, 1000204886016 bytes, 1953525168 sectors
+Disk model: WD Blue SN570 1TB                       
+Units: sectors of 1 * 512 = 512 bytes
+Sector size (logical/physical): 512 bytes / 512 bytes
+I/O size (minimum/optimal): 512 bytes / 512 bytes
+Disklabel type: dos
+Disk identifier: 0x97c4e81f
+
+Device         Boot Start        End    Sectors   Size Id Type
+/dev/nvme0n1p1       2048 1953525167 1953523120 931.5G 83 Linux
+
+...
+  \end{verbatim}
+  使用 fdisk /dev/sda 或 parted /dev/sda 來切割，裡面有交談提示命令，而
+  fdisk/gdisk parted 也能直接在 script 中使用， 例如在距離最前面 1M 處，
+  使用 100\verb=%= 剩餘容量切割一個 MBR 的 fat32 並且設定是 bootable 的
+  partition。
+  \begin{verbatim}
+#!/bin/bash
+sed -e 's/\s*\([\+0-9a-zA-Z]*\).*/\1/' << FDISK_CMD | /sbin/fdisk /dev/sda
+o
+n
+p
+1
+2048
+
+a
+t
+c
+w
+q
+FDISK_CMD
+  \end{verbatim}
+  用 parted 比較好，一行命令解決
+  \begin{verbatim}
+# parted -s /dev/sda mklabel msdos mkpart primary fat32 1M 100% set 1 boot on
+  \end{verbatim}
+  通常 partition 會對應到一個檔案系統，現代 filesystem 中也有很多資訊，所以
+  有時會把 filesystem 中的資訊也當成 partition 中的資訊，例如 filesystem 中
+  的 id 也會把他當成是 partition 的特別識別，但他不是 partition 裡面有的，
+  例如用 blkid 取得的 block id。
+  \begin{small}
+  \begin{verbatim}
+# blkid
+/dev/nvme0n1p1: UUID="be168560-6f44-45db-8500-1e25f2f31cb6" BLOCK_SIZE="4096" TYPE="ext4" PARTUUID="97c4e81f-01"
+/dev/sdb2: UUID="e5aa1477-f205-412a-957f-9933ac97a4eb" UUID_SUB="55404cf4-9f12-4744-9a92-1b34f153c751" BLOCK_SIZE="4096" TYPE="btrfs" PARTUUID="54aee585-02"
+/dev/sdb3: UUID="72c24470-47e5-4350-ba70-a158509c0c0a" UUID_SUB="405bada9-d5e4-4146-822c-b2ed1d953615" BLOCK_SIZE="4096" TYPE="btrfs" PARTUUID="54aee585-03"
+/dev/sdb1: UUID="5bce90e5-7f2e-4d6d-a433-b7ffe791a382" TYPE="swap" PARTUUID="54aee585-01"
+/dev/sda1: UUID="2aeddb3a-8bbe-49e2-998b-c56987396f5f" UUID_SUB="3c9d8a6f-cd6a-4a9b-ab6a-316d789b5e8f" BLOCK_SIZE="4096" TYPE="btrfs" PARTUUID="13d07a40-01"
+  \end{verbatim}
+  \end{small}
+  partition 中的 type 除了各檔案系統外，有個 swap partition 是當記憶體不夠時
+  ，能夠把不在執行 process 的記憶體先轉存到此 partition 中，空出記憶體來執行
+  別的記憶體。切割後通常用
+  \begin{verbatim}
+# mkswap -L /dev/sda2
+# swapon /dev/sda2
+  \end{verbatim}
+  來啟動。
+
+  \subsection{flash 記憶體設備}
+  過去磁性材料的儲存裝置與機械存取方式因為記憶體技術進步，慢慢被快速的 SSD 取代
+  ，且由於 embedded 系統很小，所以儲存設備現在都是用可抹寫的小 flash 記憶體，
+  通常用 SPI bus 連接。對於記憶體 device
+  \begin{itemize}
+    \item 所有 device 都需要 controller 的，所有的 device controller 只是硬體
+      存取某種類設備的抽象化與位址空間的轉換座標機器，memory 也是一樣，只是在
+      最高階提供的人類界面是 0x00 + offset，即使 DRAM 也是一樣，offset 只是數
+      字，如果是外部 parallel 腳位，那就可能 32 根腳，就是 $2^{32}$ ，
+      controller 只是根據數字在 pin 腳拉出高高低低電位，所以外部 parallel 後
+      來會發現很笨， serial 的話，那就會是 packet protocol，controller 就要轉
+      換 offset 數字， 到晶片內部的 parallel 存取。
+    \item 每個 flash memory 都有基本資訊包括大小 (size)，存取單位，電壓，存取
+      時間長短，這些會隨著晶片技術不同而有不同 low-level controller 與標準，例
+      如
+      \begin{itemize}
+        \item NAND gate, 顆粒比較小，成本低，但承受抹寫次數也比 NOR gate 的方
+          法少，資料必須以 page 單位存取，不像 NOR gate 有 random access bit
+          的能力。標準 I/O interface 有 OpenNAND flash interface，這定義了腳位
+          ，命令等。
+        \item NOR gate, 有 CFI (Common Flash Interface)
+        \item OneNAND flash 是一種混合 NOR 與 NAND 技術的 flash memory。
+        \item 一般 DRAM，SRAM，ROM 等等都有不同 low-level 存取方法。
+        \item Intel, Dell 與 Microsoft 成立 Non-Volatile Memory Host
+          Controller Interface (NVMHCI)，定義在電腦內部用 PCIe 連接 flash
+          memory 的腳位與命令 protocol NVMe，分類上多了例如 namespace 等等
+          不同 block device。
+        \item 這些標準通常提供了 lock, unlock, erase ... 等命令來存取 flash，
+          如果支援 CFI 的 flash 控制晶片， 就要支援 CFI 定義的命令。
+      \end{itemize}
+    \item 好的 flash memory 的 controller 還多了一些任務
+      \begin{itemize}
+        \item Address Translation\\
+          這就是轉換 host 的 offset, logical addresses (LBAs) 到實際內部的
+          physical flash pages (PPNs)。
+        \item Wear Leveling\\
+          抹寫 flash memory 是會損耗的，所以 controller 要監視哪塊區域抹寫次數
+          ，平均的分散抹寫，所以 LBA 外面看起來是線性的，但裡面是會跳來跳去的。
+        \item Garbage Collection (GC)\\
+          重新把抹掉的 block 空間，再變成可用空間的回報。
+        \item Bad Block Management\\
+          如果有壞掉的區塊，要避免他們。 
+      \end{itemize}
+      這些任務邏輯是很複雜的，不會用電路做出而是需要 firmware 的，這稱為 FTL
+      (Flash Translation Layer)，而且目前是沒有標準的，也是各家公司的不同價值。
+    \item low level interface 是 controller 與 memory 之間的溝通，high level
+      interface 是人類與外接 device 之間的溝通，之前的 low level 晶片如果在電
+      腦內要存取，晶片包裝裡面要有連上內部 bus 的腳位與處理內部 bus 邏輯電路，
+      例如 PCI, PCIe ... 而給人類方便使用的 interface，一樣要有外部 bus
+      controller + memory controller + memory 包裝為一個大單位。
+      \\\\
+      對外連接有 MultiMediaCard (MMC), SD card，CompactFlash, USB 隨身碟，這些
+      還要透過對外 bus controller，有 bus protocol 來跟上層 bus 溝通，例如隨身
+      碟如果從 x86 角度看，就是 cpu -> pcie controller -> usb host controller
+      -> usb device controller -> memory controller -> memory。傳輸的 software
+      packet 命令，如果用 SCSI 命令集，那 device firmware 那邊也要處理，host
+      這邊就會顯示在 /dev/sd?。
+    \item eMMC 是 embedded MMC，就是把 MMC protocol controller 跟 memory
+      controller 與 memory 同時做進同一個包裝，如果去看 MMC 或 SD 包裝裡面，他
+      們是兩顆晶片分開的，一顆是對外 protocol，一顆是記憶體晶片，eMMC 是把這兩
+      顆包在一起，然後可以直接焊在主機板上的，結果又有 eMMC 規格， 規定 pin 腳
+      位等等定義，一樣又有 eMMC host controller 與 eMMC device 端。如果是 eMMC
+      晶片存取的話，那應該是 cpu -> spi -> emmc host controller -> emmc device
+      controller -> memory controller -> memory。eMMC controller 透過 emmc
+      protocol跟 eMMC device 晶片 (含了 eMMC device 端與 flash controller +
+      flash) 溝通。
+    \item MTD (Memory Technology Device) 是 Linux kernel 本身軟體模組，不是硬
+      體技術，flash controller 就像 PC rs232/uart 8250 controller 一樣，只要連
+      到系統 bus 上，一樣有 MMIO 等設定，所以不同 flash controller 一樣可以被
+      init，Linux MTD 直接控制有 flash controller 但沒有 FTL 的記憶體模組，沒
+      有複雜 FTL firmware，改由 kernel MTD 模組實做 FTL，另外 kernel MTD 提供
+      相對應的檔案系統使得操作快速有效不需要經過複雜的 block device。kernel MTD
+      分 3 層架構
+      \begin{itemize}
+        \item MTD ”chip drivers”\\
+          就是那些支援晶片型態，有 NAND, OneNAND, CFI, NOR, RAM, ROM, Uncached
+          RAM，DiskOnChip。
+        \item MTD “glue logic”\\
+          “Mapping drivers”允許 kernel MTD subsystem 存取晶片，並且管理多個
+          MTD 記憶體。
+        \item MTD “user modules”\\
+          user modules 是提供 kernel 的 VFS 系統來存取 MTD 晶片，有幾種
+          filesystem
+          \begin{itemize}
+            \item JFFS2 (Journalling flash file system 2)\\
+              提供跳電時能快速恢復的 journalling file system，也有 wear
+              leveling ，data compression，實做 NAND flash translation layer
+              與 Inverse FTL 標準，也能 power down device。
+            \item YAFFS2\\
+              能處理 NAND flash, wear leveling 沒有 compression。
+            \item UBIFS (UBI unsorted block image file system)\\
+              提供 wear leveling, on the flight compression ...。
+              也有 char device 與 cache block device 存取方法，不過這些都是簡
+              單存取沒有特殊 ioctl 做 power down, 也沒有 SMART 檢測。
+          \end{itemize}
+      \end{itemize}
+    \item Linux 存取 eMMC 使用 /dev/mmcblk? 檔，存取 mtd 用 /dev/mtd?，存取
+      NVMe 用 /dev/nvme? 檔。
+  \end{itemize}
+
+    \subsubsection{flash 記憶體問題與 Linux}
+    flash 記憶體有個問題就是抹寫掉原本的記憶區塊有速度效率跟使用次數問題，
+    \begin{itemize}
+      \item flash 的電子底層寫入單位是以某個整體 block 為單位，如果跨在兩邊單
+        位，那就是操作兩次。
+      \item flash 的 update 操作與空空直接 write 操作有不同的程序，在於已有資
+        料無法覆寫，必須先 erase 再寫入， 只有整串 block 可以 erase，無法只
+        抹除幾個 bytes。
+    \end{itemize}
+    因此 ATA 有新命令 TRIM，SCSI 為 UNMAP，NVMe 為 DEALLOCATE，其目的都是在
+    宣告某塊 block 不再使用，而全部 erase， 因為 SSD 在做資料寫 入empty 的
+    block 跟 overwrite 已有的 block 的操作是不一樣的，速度也有差別，而
+    filesystem 在 delete 一個檔案時，空掉的 block 就沒有用了，但是底層的
+    SSD 並不曉得，所以新的 filesystem 在 delete 時會同時送一個 TRIM 給 SSD
+    ，告訴他哪個 block 已經不用了，所以 SSD 下次寫入時，就不會用 update 的方
+    式而是全新 block 寫入方式。使用者必須
+
+    \begin{itemize}
+      \item BIOS 打開 AHCI mode 為了新 command TRIM。
+      \item Secure Erase : 如果這顆SSD是已經用過上面有資料要全毀的話，要先用
+        Secure Erase 把所有 block 清乾淨，跟 Trim 是一樣的道理。
+        \begin{verbatim}
+# hdparm --user-master u --security-erase  /dev/sdX
+        \end{verbatim}
+      \item 設 write back cache
+        \begin{verbatim}
+# hdparm -W 1 /dev/sda
+        \end{verbatim}
+      \item kernel 設定電梯排程 elevator = noop， 這必須在 grub.cfg(menu.lst)
+        裏面設定
+        \begin{verbatim}
+echo noop > /sys/block/sda/queue/scheduler
+        \end{verbatim}
+      \item partition 對齊，也就是 partition 起始結束位置必須在某個數目的整
+        數倍(block數目整數倍)，網路常講的4k 對齊就是4k，但這是根據底下的 flash
+        決定的不見得一定是 4k，或許是 4k 的整數倍，這是因為 intel CPU 的 page
+        定義是 4k， 所以跟他上面的 OS 的處理單位也變成 4k，這必須是 LBA 的位址
+        ，即使拿2bytes，一個在前面的 4k，一個在後面的4k，那要操作兩次。不過新
+        的 fdisk 都從2048 開始第 1 partition，如果是 4k，那就是 250 倍，如果是
+        8k，那就是125倍，所以應該 都是 ok 的。
+      \item filesystem process 寫進寫出單位
+        \begin{verbatim}
+# mkfs.ext4 -b 4096 /dev/sda1
+        \end{verbatim}
+      \item filesystem打開 TRIM， ext4 或新檔案系統才有新選項 discard 加到
+        /etc/fstab， filesystem 打開 noatime,data=ordered，一個例子
+        \begin{verbatim}
+LABEL=SSDcommon      /common              ext4 acl,noatime,nodiratime,discard   0 2
+        \end{verbatim}
+      \item 使用 ramdisk 系統自動有動態調整的 /run, /run/shm, ...但 /tmp
+        /var/tmp /var/lock /var/run /var/log 也能掛到 tmpfs 或者另一顆硬碟去
+        \begin{verbatim}
+# mount -t tmpfs -o size=100m tmpfs /tmp
+        \end{verbatim}
+      \item 一些用 disk 用的兇的軟體關掉 disk cache 或者改 cache 指到 tmpfs 去
+        例如 firefox 上面 about:config 找到 cache.disk.enable 把他關掉， 減輕
+        swap, 或乾脆把 swap 設到一個 tmpfs 去
+        \begin{verbatim}
+# cat /proc/sys/vm/swappiness
+        \end{verbatim}
+        靜態在 /etc/sysctl.conf 設定
+        \begin{verbatim}
+vm.swappiness=1
+vm.vfs_cache_pressure=50
+        \end{verbatim}
+    \end{itemize}
+    不過每次都用 TRIM 也有問題，目前是
+    \begin{itemize}
+      \item discard/trim， 週期的 trim，不需要每次都 trim，改成每星期 trim
+      \item mount -o noatime 當檔案是讀取狀態，取消 disk 寫入。
+      \item 使用 deadline scheduler，/sys/block/sda/queue/rotational 是 0，表示是
+        SSD，把 /sys/block/sda/queue/scheduler 設成 deadline
+        \begin{scriptsize}
+        \begin{verbatim}
+ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="deadline"
+      \end{verbatim}
+      \end{scriptsize}
+    \end{itemize}
+
+    \subsubsection{nvme}
+    現在 flash 有走 NVMe 的，NVMe 的 interface 不僅是硬體上，也是 register-level
+    的軟體規格，因此不需要特別為某公司晶片寫 driver。NVMe 只是個 interface，
+    直接掛在 PCIe 上，由於他不像傳統 disk，有個總控制晶片外掛一台台硬碟，而是
+    本身就是一種記憶體晶片，所以控制晶片都是直接綁在那個 M.2 卡上，直接溝通
+    PCIe，lspci 看得到
+    \begin{small}
+    \begin{verbatim}
+# lspci -v
+....
+05:00.0 Non-Volatile memory controller: Sandisk Corp SanDisk Ultra 3D / WD Blue SN570 NVMe SSD (DRAM-less)
+(prog-if 02 [NVM Express])
+	Subsystem: Sandisk Corp SanDisk Ultra 3D / WD Blue SN570 NVMe SSD (DRAM-less)
+	Flags: bus master, fast devsel, latency 0, IRQ 16, IOMMU group 13
+	Memory at f7d00000 (64-bit, non-prefetchable) [size=16K]
+	Memory at f7d04000 (64-bit, non-prefetchable) [size=256]
+	Capabilities: [80] Power Management version 3
+	Capabilities: [90] MSI: Enable- Count=1/32 Maskable- 64bit+
+	Capabilities: [b0] MSI-X: Enable+ Count=17 Masked-
+	Capabilities: [c0] Express Endpoint, IntMsgNum 0
+	Capabilities: [100] Advanced Error Reporting
+	Capabilities: [150] Device Serial Number 00-00-00-00-00-00-00-00
+	Capabilities: [1b8] Latency Tolerance Reporting
+	Capabilities: [300] Secondary PCI Express
+	Capabilities: [900] L1 PM Substates
+	Kernel driver in use: nvme
+	Kernel modules: nvme
+
+# ls /dev/nvm*
+/dev/nvme0  /dev/nvme0n1  /dev/nvme0n1p1
+    \end{verbatim}
+    \end{small}
+    其中 /dev/nvme0 /dev/nvme1 ... 是 NVMe 設備晶片，每個晶片可以建立 namesapce
+    把他負責的記憶體切割成不同 namespace ns, nvme0n1 nvme0n2 ...，這就就像傳統
+    的 /dev/sda /dev/sdb ...，也就是 logical volume，類似在 fiber channel/scsi
+    上的 volume， 因此須先建立 namespace n1 n2 ...，再從 ns 上建立 partition
+    ，建立完 partition，每個 partition 就是單一 filesystem，用法就跟傳統硬碟一
+    樣了。
+    \\\\
+    使用工具，安裝 nvme-cli
+    \begin{small}
+    \begin{verbatim}
+# nvme list-ns /dev/nvme0
+NVME Namespace List:
+[   0]:0x1
+
+# nvme list
+Node          Generic     SN            Model              Namespace  Usage            Format       FW Rev
+------------- ----------- ------------- ------------------ ---------- ---------------- ------------ --------
+/dev/nvme0n1  /dev/ng0n1  214229801605  WD Blue SN570 1TB  0x1        1.00 TB/1.00 TB  512 B + 0 B  234100WD
+
+# fdisk /dev/nvme0n1
+
+    \end{verbatim}
+    \end{small}
+    nvme0 是 block device 用來傳送資料的，但 generic ng0n1 就跟以前 Solaris
+    driver 一樣，是用來溝通控制晶片的 char device。
+    \\\\
+    用 smart 檢查記憶體還有溫度
+    \begin{verbatim}
+# nvme smart-log /dev/nvme0
+Smart Log for NVME device:nvme0 namespace-id:ffffffff
+critical_warning			: 0
+temperature				: 23 °C (296 K, 73 °F)
+available_spare				: 100%
+available_spare_threshold		: 10%
+percentage_used				: 0%
+endurance group critical warning summary: 0
+Data Units Read				: 4990190 (2.55 TB)
+Data Units Written			: 539527 (276.24 GB)
+host_read_commands			: 156498770
+host_write_commands			: 24850990
+controller_busy_time			: 132
+power_cycles				: 205
+power_on_hours				: 54
+unsafe_shutdowns			: 76
+media_errors				: 0
+num_err_log_entries			: 2
+Warning Temperature Time		: 0
+Critical Composite Temperature Time	: 0
+Thermal Management T1 Trans Count	: 0
+Thermal Management T2 Trans Count	: 0
+Thermal Management T1 Total Time	: 0
+Thermal Management T2 Total Time	: 0
+    \end{verbatim}
+    更深層的訊息與檢查
+    \begin{itemize}
+      \item \# nvme id-ctrl -H /dev/nvme0\\
+        使用 -H 可看出更多訊息，用在 smart-log 也一樣
+      \item \# nvme error-log /dev/nvme0\\
+        晶片內 error log
+      \item \# nvme fw-log /dev/nvme0\\
+        晶片的 firmware 與 firmware log
+      \item nvme get-feature /dev/nvme0 -f 0x0c -H\\
+        \begin{verbatim}
+get-feature:0x0c (Autonomous Power State Transition), Current value:0x00000001
+	Autonomous Power State Transition Enable (APSTE): Enabled
+	Auto PST Entries	.................
+	Entry[ 0]
+	.................
+	Idle Time Prior to Transition (ITPT): 100 ms
+	Idle Transition Power State   (ITPS): 3
+	.................
+	Entry[ 1]
+	.................
+	Idle Time Prior to Transition (ITPT): 100 ms
+	Idle Transition Power State   (ITPS): 3
+	.................
+        \end{verbatim}
+        APST enable (allow low-power state 自動進入 low power state)
+    \end{itemize}
+    如果真想要重新底層 format nvme 可用 format 或者用 sanitize 命令，有分為
+    crypto erase (data erase) 與 block erase 兩種，Crypto Erase 只有抹寫掉
+    encryption key，block erase 會全部清零。
+    \begin{verbatim}
+# nvme format /dev/nvme0 -s 2 -n 1
+# nvme sanitize /dev/nvme0 -a start-crypto-erase
+# nvme sanitize /dev/nvme0 -a start-block-erase
+# nvme sanitize-log /dev/nvme0
+    \end{verbatim}
+    下載 firwmare 後 update 與 activate
+    \begin{verbatim}
+# nvme fw-download /dev/nvme0 --fw=/path/to/firmware
+# nvme fw-activate /dev/nvme0
+    \end{verbatim}
+    建立 ns 與設定大小
+    \begin{verbatim}
+# nvme create-ns /dev/nvme0 --nsze=5000000 --ncap=5000000 --flbas=0
+# nvme delete-ns /dev/nvme0 --namespace-id=1
+    \end{verbatim}
+    測試 I/O 速度與使用 set-feature 設定 write cache
+    \begin{verbatim}
+# nvme io-passthru /dev/nvme0 --opcode=0x01 --namespace-id=1 --data-size=4096
+# nvme set-feature /dev/nvme0 -f 6 -v 1
+    \end{verbatim}
+    設定 scheduler 為 none 與 mq-deadline
+    \begin{verbatim}
+# echo "none" | sudo tee /sys/block/nvme0n1/queue/scheduler
+# echo "mq-deadline" | sudo tee /sys/block/nvme0n1/queue/scheduler
+    \end{verbatim}
+    如果用 usb 外接盒，那就是走 USB 控制晶片走 USB protocol 走 UAS scsi 命令
+    到外接盒上的晶片，外接盒的晶片會再轉成 NVMe protocol 到 M.2 上的 NVMe 控
+    制晶片，再轉成 NVMe 記憶體內部的存取，所以這些命令是對 usb 轉接盒無效的。
+    然後這些轉接盒的 firmware 有的寫得很爛，有些廠家就是拼裝廠而已，所以會出
+    問題，如果 usb 轉接盒弄壞了，不要急著丟掉，用 PCIe 接 NVME 卡讓 Linux 直
+    接操作 NVMe 記憶體就可以重新使用。
+
+    \subsubsection{mtd}
+
+  \subsection{hot plug}
+  在 SCSI 硬碟中有 hot swap (hot plug) 功能，AHCI 的 SATA 設備也能有，BIOS
+  即使沒打開，但 Linux 自動找到主機板有，設備也有，就用上 AHCI mode
+  \begin{verbatim}
+root@dell-9020:~# lspci -vk -s $(lspci | grep -i sata | awk '{print $1}')
+00:1f.2 RAID bus controller: Intel Corporation SATA Controller (RAID 0/1/5/10) In-box Compatible
+ID (Desktop RST) (rev 04) (prog-if 00 [Vendor specific])
+	Subsystem: Dell Device 05a4
+	Flags: bus master, 66MHz, medium devsel, latency 0, IRQ 30, IOMMU group 11
+	I/O ports at f090 [size=8]
+	I/O ports at f080 [size=4]
+	I/O ports at f070 [size=8]
+	I/O ports at f060 [size=4]
+	I/O ports at f020 [size=32]
+	Memory at f7f36000 (32-bit, non-prefetchable) [size=2K]
+	Capabilities: [80] MSI: Enable+ Count=1/1 Maskable- 64bit-
+	Capabilities: [70] Power Management version 3
+	Capabilities: [a8] SATA HBA v1.0
+	Kernel driver in use: ahci
+	Kernel modules: ahci
+
+# lsmod | grep ahci
+ahci                   53248  4
+libahci                61440  1 ahci
+libata                499712  2 libahci,ahci
+
+# lsmod | grep ata
+libata                499712  2 libahci,ahci
+scsi_mod              339968  4 sd_mod,libata,sg,sr_mod
+scsi_common            16384  5 scsi_mod,sd_mod,libata,sg,sr_mod
+  \end{verbatim}
+  只是底層不同，但功能一樣，所以 Linux kernel 在對硬體作動作時，把所有 SATA 硬
+  碟經由 SCSI driver 層，把他們當作一般 SCSI 硬碟，當對檔案 /dev/sd? 操作時，
+  kernel 模組會先走 scsi 模組，發現底層是 sata 硬體時，會呼叫相對應的真實硬體
+  操作。 在 scsi host 中做 scan (新加入設備), rescan (已經存在設備)
+  \begin{verbatim}
+# echo "- - -" | sudo tee /sys/class/scsi_host/host*/scan
+# echo - - - | sudo tee /sys/class/scsi_device/*/device/rescan
+  \end{verbatim}
+  或者用
+  \begin{verbatim}
+# sg_scan -i
+  \end{verbatim}
+  基本上是沒有 scan 命令的， scan 只是 Linux 對兩種命令的抽象化功能，如果底層
+  是 SATA 硬體則會做 IDENTIFY DEVICE 命令， 如果是 SCSI 硬體則會是 INQUIRY 命
+  令，會對這整個 host 上或者某個 device，做重新要求詢問的命令。
+
+  \subsection{硬體RAID}
+  RAID (Redundant Array of Independent Disks) 是磁碟備援系統，有的人好像叫他
+  磁碟陣列，是對於多台硬碟組成一個 block device 的管理分類，當 block device
+  壞掉時，怎麼在最短時間內恢復運作的演算法與管理。
+  \\\\
+  所有的傳輸都有時間，不管是一秒，0.1 秒 0.00000....1秒，但是有兩份一樣的東西
+  時，就要考慮資料是否一定在兩個裡面一模一樣的同步問題，還有設備多，performance
+  就有問題，所以通常都是交給 ASIC chip 來作，OS 上有 driver， 對於 OS 來看，以
+  為只有一個 /dev/sdx，但其實下面可能是好幾台硬碟組成一個 /dev/sdx。
+  \\\\
+  一般常見的原始應用分類
+  \begin{description}
+    \item [raid0] strip 這其實沒有 high availability, 只是一份資料寫入時會同時寫
+      入不同硬碟速度快，例如 2k 資料寫入時，如果兩顆硬碟構成的 raid0，則會一邊
+      1k 同時寫入不同硬碟，在記憶體裡面就叫 interleaves(dual bank).
+    \item [raid1] mirror 有兩份一模一樣的硬碟 copy.
+    \item [raid5] parity 需要至少三顆硬碟，資料儲存散在三顆硬碟中，其中有一顆存
+      著另外硬碟的 parity bit，所以如果同時有兩顆以上硬碟掛掉，那還是沒轍。
+    \item [raid10] 同時有 raid1 與 raid0 的功能，所以需要 4 顆硬碟，當 OS 從上
+      寫入時，同時會進到 4 顆硬碟。
+  \end{description}
+  當某顆硬碟壞掉時，可以熱拔插一顆硬碟，把新硬碟放入， raid 1, raid 5 ... 等有
+  備援組成裡面的晶片，就會開始根據其他硬碟資訊，恢復壞掉硬碟的資料。 更高的保
+  險備援需要更多的硬碟，例如 raid6 會變成 double parity 但成本也會上揚。
+  \\\\
+  早期的 raid 都是真正的硬體 raid card ，等於是一台小 embedded system，上面有
+  CPU, 自己的 BIOS, RAM 等等東西。因為以前電腦上的 CPU 不強，所以 raid 所需要
+  的 parity 運算或者 strip, mirror 等 disk 讀寫 I/O，都交由這個小 embadded
+  system 來做，但是現在由於 Host 主系統上的 CPU 變的超強，所以過去的作業可以移到
+  Host 上來做，只是 RAID 的運作牽涉到
+  \begin{description}
+    \item [booting] 系統開機後怎樣從硬碟拿到 kernel，讓 kernel 開機這必須靠卡上
+      面的 firmware 來讀，不能靠 BIOS。
+    \item [RAID Array format] 由於資料是散在各個硬碟裡面的，即使是 raid0 ，一個
+      檔案其實是散在各硬碟， 一般人根本就不知道檔案是如何放的，這等於是在 block
+      之中再多一層存放邏輯， 一般晶片公司像 Intel, LSI, 3ware...都有自己的格式。
+    \item [format RAID 運算] 這是指當發生硬碟毀損時 restore 的運算與 disk i/o
+      ， 當然這也跟format有關， 只有知道format才有辦法寫回去新的硬碟。
+  \end{description}
+  因為成本等原因所以現在 RAID 的實作分成
+  \begin{description}
+    \item [Hardware RAID] booting, format, 運算都是自己搞定， OS driver 只是像
+      一般送 SCSI 命令到 CARD 上就好，發生錯誤時，卡上會自己處理掉。
+    \item [Software RAID] Format 與運算全靠 OS kernel 的設計，有的檔案系統也有
+      RAID0/1 的設計，有的像 Linux 內有提供 Software Raid 的功能，有的 Volume
+      Manager 會提供等等 ，只是運算跟 I/O 要完全靠系統上硬體來處理，booting 的
+      話，boot loader 必須有辦法認得這個 format 才行，所以 stage 1 的 BIOS 無
+      法讀到 /dev/md，必須 /boot 是獨立的真的 partition，讓 BIOS 來讀到 /boot
+      裡面的 kernel, initrd，然後 / 跟 /home....等等的才能作software raid.
+    \item [Fake RAID] 這沒有什麼了不起的，就只是一般的 SATA/SAS controller 配上
+      自有的 firmware，這 firmware 的用途只有在 boot Windows 的時候有用，booting
+      完後，存取完 kernel 就完全靠 OS driver， Windows 也有自有的 raid format 跟
+      RAID 處理演算法邏輯，fake raid 沒有強大的 embedded 系統的 MicroP，firmware
+      有 Windows raid format 存取邏輯，但沒有備援邏輯。
+      \\\\
+      fake raid 以前通常沒有 boot Linux Software raid 的能力，所以 fake raid
+      controller 對 Linux 來說是一點用也沒有，他只是一般 disk controller 而已，
+      LS1608E (SAS controller), ICH10R 等眾多主機板上的 raid 都是這種。不過現在
+      好像有的主機板上也開始把 Linux software raid 的邏輯放到 firmware 去能夠開
+      /boot 不是獨立 partition 的 Linux，這種 Linux driver 就是一般硬碟控制而
+      已。
+  \end{description}
+  硬體 RAID 對於 Linux 來說，他看到的永遠是 driver 回報給他的 /dev/sda, /dev/sdb
+  ....， user 使用也只是把他當成一般 SCSI 硬碟而已，不過下面有 Linux 實做的軟體
+  RAID 應用。我們曾用過這軟體 RAID 來作便宜的 NAS box 給客人。在實際應用上由於上
+  面講的一些因素 RAID 會牽涉到轉換 RAID 系統問題，就是那些 format 如果不是公開又
+  有實作的 format，那就跟 microsoft 的 doc 檔一樣，只能跟著一家 OS 或者硬體走。
+  不過做 storage 的公司也越來越少，以前做 SCSI adaptec 做 RAID 的 3ware 也都不
+  行， 做晶片的 LSI logic, 3ware 等等也裁併，做 SAN fiber channel 的很多公司
+  都倒光了。
+
+\section{軟體 block device}
+  硬體的 block 切割 partition 其實還不是很靈活，人類的管理邏輯可以千變萬化很
+  複雜，只要有資料結構跟邏輯，就可以變化，這些資料結構都是可以偷偷藏在 block
+  資料裡面，因此把硬體的 block 的 parition 做為單位，在上面包裝就可以有很多
+  動態管理，例如本來就只有 100 M 的硬碟，結果公司成長了，要繼續長大 /home 目錄
+  下的大小，原本 /home 目錄下就只是跟著一個 partition 做死了，但加上靈活的動態
+  資料結構，例如預留幾個 bytes 做為下個定址的資料結構等等，就可以拼裝新的硬碟
+  成為動態的 volume 給 /home 長大， 另外古時候的硬體 RAID 的運算邏輯，也能不一
+  定要買昂貴的硬體 RAID 而是讓 CPU 運算，只要把這些資料結構在硬體 block 上多加
+  一層管理，針對那層寫程式就可以。
+  \\\\
+  Linux 在軟體上，加上一些管理邏輯而有軟體 block device，包含 kernel device
+  mapper 與 loop device 等等在 kernel 內部把上述功能抽象化後的軟體虛擬 block
+  層。
+  \subsection{loop device}
+  硬碟說穿了也不過是個紀錄一切資料的大檔案而已，因此其實一個普通檔案也可能包
+  含一整個 block device 的完整紀錄，這樣普通檔案通常也稱為鏡像檔，image file，
+  Linux 有 loop device，kenrel module 自動是 8 個 /dev/loop，來關聯這樣一個普
+  通檔變成一個 virtual block device。通常像 iso 檔，是有關一個光碟的 image 檔
+  。dd 能精準控制一個 byte 的內容 copy 到另外輸出的工具。
+  \begin{verbatim}
+# mkdir -p /mnt/{iso,loop}
+$ dd if=/dev/cdrom of=my.iso bs=4096 status=progress
+  \end{verbatim}
+  可直接 mount image 檔，用 losetup 來看 loop device 使用情形
+  \begin{verbatim}
+# mount -o loop my.iso /mnt/iso
+# ls /mnt/iso
+# /sbin/losetup
+# umount /mnt/iso
+  \end{verbatim}
+  使用 losetup 來對 image 檔案產生 loop device
+  \begin{verbatim}
+# losetup --partscan --find --show my.iso
+/dev/loop0
+# mount /dev/loop0 /mnt/iso
+  \end{verbatim}
+  用 dd 產生一個 20M 空 disk 檔
+  \begin{verbatim}
+# dd if=/dev/zero of=my.dsk bs=1M count=20 status=progress
+20+0 records in
+20+0 records out
+20971520 bytes (21 MB, 20 MiB) copied, 0.00927352 s, 2.3 GB/s
+  \end{verbatim}
+  對這 disk 作 partition 與建立檔案系統與 mount
+  \begin{verbatim}
+# losetup --partscan --find --show my.dsk
+/dev/loop1
+
+# parted /dev/loop1
+# mkfs /dev/loop1p1
+# mount  /dev/loop1p1 /mnt/loop
+# umount /dev/loop1p1
+# losetup --detach /dev/loop1
+# losetup --remove /dev/loop1
+  \end{verbatim}
+  detach 與 remove 差別在於 remvoe 會完全從 /dev 下抹去 device node。
+
+  \subsection{device mapper}
+  device mapper 是在傳統 partition 上多做一層軟體，意思是重新對應 map block
+  device 到能人為動態管理的 block 層，應用上有
+  \begin{description}
+    \item [Software RAID] 是用 CPU 能量計算 RAID 演算法的軟體 RAID 方法。 
+    \item [Logical Volume Manager] 邏輯上可動態改變 block 容量大小的 LVM。
+    \item [Multipath] 兩塊 Volume 互相備援系統的 SAN failover。
+  \end{description}
+  其實不管那種應用，都是使用 device mapper 提供的 ioctl，應用程式寫作時，必須
+  include /usr/include/dm-ioctl.h 利用 kernel 提供的 ioctl 來實作的，所以 DM
+  有一個通用型的 CLI，dmsetup
+  \begin{verbatim}
+# dmsetup create /dev/myvg/mylv
+# dmsetup remove /dev/myvg/mylv
+# dmsetup ls --tree
+# dmsetup info /dev/myvg/mylv
+  \end{verbatim}
+
+    \subsubsection{Software RAID}
+    利用 software 的方法在 OS kernel 層來實做 RAID 的功能，其實說穿了，Raid
+    的功能所需要的資料結構與 algorithm，在硬體 raid 上有硬體的輔助與主要是
+    Raid 卡上 firmware 用卡上的 CPU 在做 block mapping 的邏輯跟 fail over 的邏
+    輯。這些東西其實也是可以通通擺到 kernel 用純軟體的實做，只是會用到 host 上
+    的 CPU 運算能力拖慢系統速度，慢了點而已。用上 Raid 5 以上的 Raid，真正資料
+    只能由 Linux 的 software raid 的 metadata 讀回來了。如果是一般 hardware
+    Raid，那 metadata 只有這硬體公司的人讀得懂，所以要小心。
+    \begin{verbatim}
+/etc/mdadm.conf
+ARRAY /dev/md0 super-minor=0
+    \end{verbatim}
+
+    一般命令
+    \begin{itemize}
+      \item 建造
+        \begin{verbatim}
+# mdadm --create /dev/md0 --level=raid0 --raid-devices=2 /dev/sda /dev/sdb
+# mdadm --stop /dev/md0
+# mdadm --zero-superblock /dev/md0
+        \end{verbatim}
+      \item 查詢
+        \begin{verbatim}
+# mdadm --examine /dev/sdb
+# mdadm --detail /dev/md0  這會顯示raid的狀態，要注意resyncing的狀態。
+# mdadm --detail-platform /dev/md0
+        \end{verbatim}
+      \item 重組
+        這是使用最後結尾是 0 的 device來重組。這樣可以不用特別指定是哪些
+        device 來重組。
+        \begin{verbatim}
+# mdadm --assemble --scan
+# mdadm --assemble --scan --super-minor=0
+# mdadm --monitor --scan --mail alibuda@cisco.com
+        \end{verbatim}
+        一些重要選項為
+        \begin{itemize}
+          \item -{}-run 不管 disks 是否符合所需數目，就是 activate it。
+          \item -{}-assume-clean 這可以 skip 掉raid0 raid1 的initial resyncing
+            ，因為這很花時間，但是 metadata=1 時不能用。
+          \item -{}-super-minor 所有 disks 的 metadata 裡面紀錄的 minor number
+            符合 raid 的，就拿來重組。例如 md0 內的 disks，都會有 0 的minor
+            number.
+          \item -{}-name 這只有 metadata 版本為 1 可以使用，將來重組
+            -{}-assemble 時，可以用 name 來作搜尋 id。
+          \item -{}-metadata  選擇不同版本的 metadata, 有的 superblock 是在
+            disk尾巴。
+        \end{itemize}
+          \item Rebuild
+            \begin{verbatim}
+# mdadm --rebuild-map /dev/md0
+# mdadm --assemble --scan --run /dev/md0
+            \end{verbatim}
+            加上--run是指不管怎樣都要activate這個/dev/md0
+    \end{itemize}
+
+    \subsubsection{Linux Logic Volume}
+    基本資料結構
+    \begin{description}
+      \item [Physical Volume] 就是傳統上的 LUNs, partition, /dev/sda, /dev/sdb1
+        ...這些，可以任意選擇不同 PV 組成一個 Physical Volume Group.
+      \item [Physical Extend] 由 Physical Volume Group 取出一小段一小段的區塊
+        成為 PE，通常 PE 就是 Logical Extend, LE。但也有的實作是一堆 PE 組成 LE
+        。PE(LE)就是每次 volume 長大縮小的操作單位。一個 PE 的大小有的是定死的
+        ，有的像 veritas 的變化的，比較厲害。
+      \item [Volume Group] 然後呢再由一堆 PE 或者有的多一層，就是LE，再組成一
+        個 Volume Group. VG。
+      \item [Logical Volume] : 最後由 Volume Group 中，切割一塊塊的 Logical
+        Volume 給 file system 使用。
+    \end{description}
+    看volume的資訊
+    \begin{verbatim}
+# pvdisplay -v
+# vgdisplay -v : vgdisplay -v比較有用，同時秀出pv跟lv的詳細資料。
+# lvdisplay -v
+# pvscan, vgscan, lvscan ：就是簡單的資料。
+    \end{verbatim}
+    建立 volume，例如同時在/dev/sda1, /dev/sdb 跟 /dev/sdc2 的 partition 裡面
+    偷偷建立一些
+    metadata資料。
+    \begin{verbatim}
+# pvcreate /dev/sda1 /dev/sdb /dev/sdc2
+    \end{verbatim}
+    建立 VG， 用 /dev/sdb /dev/sdc2 兩個 partition 形成一個 叫 myvg 的 vg
+    \begin{verbatim}
+# vgcreate myvg /dev/sdb /dev/sdc2
+    \end{verbatim}
+    從 myvg 建立 volume， 在 myvg 裡面建立一個叫 mylv 的 100G 的 LV
+    \begin{verbatim}
+# lvcreate --name mylv --size 100G myvg
+    \end{verbatim}
+    可以動態 Activate/deactivate
+    \begin{verbatim}
+# vgchange -ay myvg
+# vgchange -an myvg
+# lvchange -ay /dev/myvg/mylv
+# lvchange -an /dev/myvg/mylv
+    \end{verbatim}
+    改變uuid/name
+    \begin{verbatim}
+# pvchange --uuid /dev/hdb2
+# vgchange --uuid myvg
+# lvchange --uuid /dev/myvg/mylv
+# vgrename myvg
+# lvrename mylv
+    \end{verbatim}
+    清除
+    \begin{verbatim}
+# lvremove /dev/myvg/mylv
+# vgremove myvg
+# pvremove /dev/sda1
+    \end{verbatim}
+或者 lvremove /dev/mapper/myvg-mylv
+    \\\\
+    Resize
+    增加 /dev/sda1 的 pv size， 把 /dev/sdd 這個 pv 加進 myvg 裡面
+    從myvg裡面把/dev/sdc2這個pv拿走。
+    \begin{verbatim}
+# pvresize /dev/sda1
+    \end{verbatim}
+    VG resize 先
+    \begin{verbatim}
+# vgextend myvg /dev/sdd
+    \end{verbatim}
+    或減少
+    \begin{verbatim}
+# vgreduce myvg /dev/sdc2
+    \end{verbatim}
+    這個也必須是LV path。
+    \begin{verbatim}
+# lvresize -L +20g /dev/mapper/VolGroup00-LogVol00
+# lvresize --size -20G /dev/VolGroup00/LogVol00 --resizefs
+    \end{verbatim}
+    lvextend 增長 lvreduce 減少 只是 lvresize 的 + / - 的使用而已，然後
+    順便把 filesystem 也 resize，檔案系統也要跟著長大或減少，這只有支援動態變化
+    的檔案系統才有
+    \begin{verbatim}
+# resize2fs
+    \end{verbatim}
+    應用
+    \begin{verbatim}
+# mkfs.ext4 /dev/mapper/myvg-mylv
+# mount /dev/mapper/myvg-mylv /mnt
+    \end{verbatim}
+
+    \subsubsection{Multipath}
+    在 SAN 的網路中，其實比較像傳統 end-2-end 的傳輸，比較不像 TCP/IP 的網路，
+    如果碰到某條傳輸路線掛掉，那不像 IP routing 會自動計算，所以通常是會有多條
+    path 去 access 同一個硬碟(volume, lun)，但是在 OS 上要有軟體支援，使其同
+    一時間只能有一條路徑是 active 的，其他都是備用的。在 Linux 上，其實就跟前
+    兩個應用一樣，把 /dev/sd? 重新 mapping 成一個新的 block device，然後對他做
+    控管。其實這不僅可以用在 san，SCSI 環境也可以用，只要 bus 可以有兩條接到同
+    一個 storage 的就可以。multipath 的 failover 是指傳輸媒體 SAN 上的設備，不
+    包括 lun 的，硬碟那邊的 failover 是由RAID負責的。
+    \\\\
+    /etc/multipath.conf 這個檔案裡頭用{ } 來表示一個session，五個sessions
+    \begin{description}
+      \item [defaults] Global 的設定。
+      \item [blacklist] 黑名單，在黑名單內的 block device 不會被設定為
+        multipath，像 /dev/sda 等等。
+      \item [blacklist\_exceptions] blacklist 的反向設定。
+      \item [multipaths] 相對於 defaults，這是個別 multipaths 的設定。
+      \item [devices] 特殊 storage 的設定，不同的 storage 像 IBM, HP, EMC
+        等等不同廠家的特殊設定。
+    \end{description}
+    設定選項重要的有
+    \begin{description}
+      \item [wwid] 代表 device 的 uuid，通常是 udev 的 scsi\_id來找。
+      \item [failback] 如果原本的 path 好了，要不要回到原有 path 的設定。
+      \item [selector] 發生錯誤的選擇方式，目前為只有 round robin 0。
+      \item [polling\_interval] 檢查是 polling 的，每隔幾秒檢查一次。
+      \item [no\_path\_retry]
+    \end{description}
+    CLI
+    \begin{verbatim}
+# multipath : 根據multipath.conf 組織新的md.
+# multipath -v2 -ll : 顯示目前multipath md的狀態, v表示verbose, l
+表示目前的結構 012, lll只是訊息多寡。
+# multipath -F : 強制 flush 所有目前 multipath md 並且解除 md。
+    \end{verbatim}
+
+    一樣可以使用dmsetup來操作。
+    \begin{verbatim}
+# dmsetup remove /dev/mapper/mpath1
+    \end{verbatim}
+
+  如果在系統中，root device 也要能 failover 的話，必須在 initrd 裡面就要建造
+  出來 /dev/mapper 的 multipath device，然後才能 mount root，不然一旦 root 被
+  mount 起來 rw mode 後，就不能放進 multipath 裡面了，所以必須更改 initrd 裡
+  面的 multipath 設定，做成新的 initrd。
+  \\\\
+  最近碰到一種情況是使用 EMC 的 SAN Copy 一個 LUN 來重新 boot，並且作為
+  multipath 的 root device，OS 是Redhat 的，結果他有一個新命令是 dracut 用來產
+  生 initrd 的 image，結果不能用，後來發現這個 dracut 的命令 option 有問題，不
+  能加上 -H 來產生 initrd 給不同 blade 的 root device + multipath 使用。
+  最好是自己用 mkinitrd 產生新的 initrd，然後解開後自己去改變 multipath.conf
+  的設定，再重新包裝新的 initrd 比較好。工具 tool 常常有一些自作聰明的
+  default 使用。
+
+  \subsection{Kernel block cache}
+  kernel 內的 block cache 調整可以對效能有很大的幫助
+
+\section{檔案系統}
+檔案系統就是對於檔案的資料結構與抽象化的檔案操作，這也是常來說明抽象化的例子
+，所謂抽象化 (abstraction) 就是把系統相同的不同的分類，用一個大的抽象表達共同
+的行為與物件，例如打球這是非常大的抽象動作，打這個動作是非常大的抽象單位，球
+這個物件也是非常大的分類，因為打棒球跟打羽球是兩種不同的動作與被動作操作物件，
+但從運動這個分類往下看，並且執行打這個動作時，就會有''實際''棒球系統要執行特別
+的打這個動作。打就是抽象化的動作，球就是抽象化的被操作物件，同樣檔案系統也是有
+開檔(open)，讀檔(read)，寫檔(write) ... 等抽象化的動作，還有檔案這個抽象化物件
+，在所有的所謂系統，所謂管理，所謂分類，model, architecture .... 通通都在做這些
+事情而已，菜鳥，小孩，年輕人跟老鳥的差別只是對於系統更微細的了知與分類的熟悉
+程度。
+\\\\
+在教科書中，都會從 VFS (virtual filesystem) 開始介紹整個檔案系統的抽象化，
+所以以運動 -> 球類系統 -> 棒球系統來看檔案系統分類抽象化如下
+
+\begin{figure}[H]
+\includegraphics[width=\textwidth]{images/vfs-analog.png}
+  \caption{Virtual FS 的抽象化}
+  \label{fig:vfs-analog}
+\end{figure}
+
+至於應用層面很多書上解說的檔案系統，/bin 下是執行檔， /etc 下是組態檔，...，其
+實只是檔案分類習慣(稱為 file hierarchy)，那是稱不上檔案系統 (filesystem)。
+
+  \subsection{VFS (virtual filesystem)}
+  檔案系統通常包含了一些資料結構
+  \begin{itemize}
+    \item inode (index node) 用來代表一個檔案的資料結構，就像要來表達一個人的資
+      料結構，可能有姓名，身高，體重，生日 ... 任何想得到的標籤可以貼在一個人身
+      上，在美國， 除了種族， 駕照上還有瞳孔顏色，因此不是所有的實際檔案管理系
+      統有相同的 inode 定義，在教科書中， inode 是 VFS 的，但真實檔案系統也一樣
+      有個相對應的 node 結構，因此有的會弄混了，VFS 中 Linux 叫 inode，BSD 中叫
+      vnode。
+      \\\\
+      而真實 private filesystem 像 ext4 也有 inode 結構，是主要是將來要回寫
+      紀錄在 disk 中 inode 資訊像 uid/gid，存取時間等等，跟 VFS inode 會有一個
+      對應關係，將來讀取後，就會把 VFS 該有的要求一一對應填上去，所搭配的操作
+      主要是搜尋 inode， 還有如何找出真實 data block 的 block allocation 方法，
+      這些 find/search/block allocation 的方法就是各家 private 檔案系統的獨門
+      秘方，找得快，沒有限制等等。
+    \item file 檔案結構是指當用 open 一個檔案 (inode) 後，產生的在記憶體中，將
+      來操作狀態，他會搭配一個 file operations 的結構，裡面就是常說的 open,
+      read, write, seek, ioctl... 的 callback 動作。 
+    \item super block 這個就是最前面描述整個檔案系統重要參數的總結構，包含
+      block size，目前檔案系統狀態，全部能處理多少 inode 等等。
+    \item directory entry 用來描述一個目錄的資料結構，所以整個目錄所能容納的
+      檔案數目等等也是有限制的。
+  \end{itemize}
+
+  \subsubsection{inode}
+  從 C 語言來看不同作業系統的不同檔案系統， 一個 Linux inode 的 C 資料結構，在
+  BSD/Solaris 裡面叫 vnode。
+  \\\\
+  Linux VFS inode 的 C data structure
+  \begin{lstlisting}
+struct inode {
+	umode_t			i_mode;
+	unsigned short		i_opflags;
+	kuid_t			i_uid;
+	kgid_t			i_gid;
+	unsigned int		i_flags;
+
+#ifdef CONFIG_FS_POSIX_ACL
+	struct posix_acl	*i_acl;
+	struct posix_acl	*i_default_acl;
+#endif
+
+	const struct inode_operations	*i_op;
+	struct super_block	*i_sb;
+	struct address_space	*i_mapping;
+
+#ifdef CONFIG_SECURITY
+	void			*i_security;
+#endif
+
+	/* Stat data, not accessed from path walking */
+	unsigned long		i_ino;
+	/*
+	 * Filesystems may only read i_nlink directly.  They shall use the
+	 * following functions for modification:
+	 *
+	 *    (set|clear|inc|drop)_nlink
+	 *    inode_(inc|dec)_link_count
+	 */
+	union {
+		const unsigned int i_nlink;
+		unsigned int __i_nlink;
+	};
+	dev_t			i_rdev;
+	loff_t			i_size;
+	time64_t		i_atime_sec;
+	time64_t		i_mtime_sec;
+        ....
+  \end{lstlisting}
+  FreeBSD VFS vnode 的 C data structure
+  \begin{lstlisting}
+struct vnode {
+        /*
+         * Fields which define the identity of the vnode.  These fields are
+         * owned by the filesystem (XXX: and vgone() ?)
+         */
+        enum    vtype v_type:8;                 /* u vnode type */
+        enum    vstate v_state:8;               /* u vnode state */
+        short   v_irflag;                       /* i frequently read flags */
+        seqc_t  v_seqc;                         /* i modification count */
+        uint32_t v_nchash;                      /* u namecache hash */
+        u_int   v_hash;
+        struct  vop_vector *v_op;               /* u vnode operations vector */
+        void    *v_data;                        /* u private data for fs */
+
+        /*
+         * Filesystem instance stuff
+         */
+        struct  mount *v_mount;                 /* u ptr to vfs we are in */
+        TAILQ_ENTRY(vnode) v_nmntvnodes;        /* m vnodes for mount point */
+
+        /*
+         * Type specific fields, only one applies to any given vnode.
+         */
+        union {
+                struct mount    *v_mountedhere; /* v ptr to mountpoint (VDIR) */
+                struct unpcb    *v_unpcb;       /* v unix domain net (VSOCK) */
+                struct cdev     *v_rdev;        /* v device (VCHR, VBLK) */
+                struct fifoinfo *v_fifoinfo;    /* v fifo (VFIFO) */
+        };
+....
+  \end{lstlisting}
+  真實檔案系統 ext2/3/4 共用的 ext2 inode，這主要是躺在 disk 時，檔案所需紀錄
+  的真實資料結構
+  \begin{lstlisting}
+struct ext2_inode {
+	__le16	i_mode;		/* File mode */
+	__le16	i_uid;		/* Low 16 bits of Owner Uid */
+	__le32	i_size;		/* Size in bytes */
+	__le32	i_atime;	/* Access time */
+	__le32	i_ctime;	/* Creation time */
+	__le32	i_mtime;	/* Modification time */
+	__le32	i_dtime;	/* Deletion Time */
+	__le16	i_gid;		/* Low 16 bits of Group Id */
+	__le16	i_links_count;	/* Links count */
+	__le32	i_blocks;	/* Blocks count */
+	__le32	i_flags;  
+...
+  \end{lstlisting}
+  所以在 BSD 上，在 Linux 上，同樣用 ls ，同樣看到檔案長相，但實際運作的檔案
+  系統是完全不一樣的，一般人只看到 ls 產出結果，卻不明白原來底層運作是完全不一樣
+  的，例如同樣叫民主政府，但美國，日本運作也是不一樣的，只是人們根據理論，定義
+  了自己不同的真實運作。
+  \\\\
+  有些真實檔案系統跟 VFS 的要求是沒有匹配的，例如古老 PC 的 FAT 檔案系統是沒有
+  uid 這個資料宣告的， 那當 ls 下達時，FAT 回報給 VFS 的要求，還有最後 VFS 回
+  報上面的詢問時，程式中就要有相對應的特殊做法。
+  \\\\
+  在 inode 結構中的資訊，其中有必要符合 POSIX compliance 的標準
+  \begin{itemize}
+    \item file serial number (inode number, inode id) 每個 inode 要有一個
+      獨一無二的識別號碼。
+    \item file mode 這就是檔案存取的權限 (read, write, execute)
+    \item link count 可以作為檔案別名的 hard link
+    \item owner/group id，檔案擁有者的識別 id。
+    \item size 檔案大小。
+    \item timestamps 包含三種時間紀錄， access (atime), last modified (mtime),
+      last inode change (ctime)。
+  \end{itemize}
+  除了 POSIX 規定一定要的外，現代新的檔案系統也都會有所謂 extended attributes
+  xattr 欄位，這是 POSIX 強制之外的資訊，因為後來管理的想法，規則，安全等等太
+  多，太複雜，於是新的 ext4 之類的都會多這個資料結構，這個用在多存一些
+  key/value 的資訊用在 security 像 SELinux/apparmor context 儲存，或者檔案
+  access control list (ACL) 比單純 (read,write,execute) 更多的存取規則等等，在
+  ls 或者像 tar 等有關檔案的命令中看到的 xattr 選項就是在處理這個欄位。
+  \\\\
+  使用 stat 命令，這也是 system call stat() 的用處，來看 inode 的各種資訊，包括
+  size, access time 等等，變化 stat 選項有很多不同輸出
+  \begin{verbatim}
+$ stat a.out 
+  File: a.out
+  Size: 23016     	Blocks: 48         IO Block: 4096   regular file
+Device: 0,45	Inode: 498158      Links: 2
+Access: (0755/-rwxr-xr-x)  Uid: ( 1000/   cyril)   Gid: ( 1000/   cyril)
+Access: 2026-10-26 10:21:03.867197476 -0700
+Modify: 2025-12-06 16:01:19.786670313 -0800
+Change: 2026-11-01 21:02:33.024886122 -0800
+ Birth: 2025-12-06 13:44:00.338687718 -0800
+  \end{verbatim}
+  所有的 inode 都有一個識別號 inode number (inode id)， 在類 UNIX 檔案系統有
+  個操作叫 link 就是 inode 裡面的 inode number (inode id) 可以指向另一個檔案
+  同樣的 inode id，此稱為 hard link，這樣同個檔案有兩個檔名做為別名 alias，
+  可是像 FAT 或有的檔案系統，並沒有這樣的資料結構時，就無法使用 hard link，
+  因此有另一種能跨檔案系統的別名方法為 soft link, symbolic link，就是把檔名
+  紀錄在那個檔案的內容裡面。
+  \begin{verbatim}
+$ ln a.out ai
+$ ln -s a.out bi
+$ ls -li a.out ai
+498158 -rwxr-xr-x 2 alibuda alibuda 23016 Dec  6  2025 ai
+498158 -rwxr-xr-x 2 alibuda alibuda 23016 Dec  6  2025 a.out
+$ readlink bi
+a.out
+  \end{verbatim}
+  498158 就是 inode number，而 2 表示有兩個 inode 連成 hard link，使用
+  readlink 來真的讀出 symbolic link 檔裡面的內容。
+
+  \subsubsection{各種大小讀取單位}
+  製作一個檔案系統，就是在磁碟的最前面， 寫下像目錄，一個檔案寫入讀取的單位是
+  多少，從哪個 block 開始與結束等等使用參數， 硬體寫入與檔案系統有很多單位，包
+  括硬碟公司，RAID 公司，kernel block 寫入，檔案系統寫入單位有以下大小考量
+  \begin{itemize}
+    \item block size (sector size) 真實硬體晶片的寫入單位，這通常就是以前的
+      512B，現代新的儲存設備有的可以 4k 為一個 block size，這在 ATA， SCSI 中
+      如果 firmware 允許調整，就可以靠 ATA SCSI 的命令工具改變。
+    \item chunk size(strip size) 是一個 device 整體寫入讀出的一個單位，通常是
+      block 的整數倍。例如在 strip 時，如果有 1k 的 chunk，但是資料有 2k，這時會
+      1k 寫入一個硬碟，另外 1k 寫入另一個硬碟。主要是為了 performance 考量，保持
+      大檔案大 chunk 小檔案小 chunk 的原則，如果是資料庫應用，那就是大檔案，如果
+      是多人多工一堆小檔案散在儲存設備中，那就是小檔應用。
+    \item volume size 通常是 kernel block 模組的寫入單位。
+    \item cluster size 這通常是檔案系統寫入單位大小，通常也是 volume size 的整
+      數倍。
+  \end{itemize}
+  可能會覺得怎麼這麼多種，這就像從最高層管理到最底層管理中的每層實做考量，例如
+  高鐵，臺鐵，捷運，公車，每種運輸單位的考慮不同，像捷運可能還有高運量，中運量
+  ，公車也有可能一次兩節的形式，種種不同考慮，但當設計本身這層時，就會把這些一
+  併設計進來，這些單位都秉持大 size 效率好，小 size 不浪費，但會根據應用而來，
+  如果都在做大型資料庫，或 VM 的 disk image 那就是大檔大 size 好，如果像 /etc
+  下面都是組態檔，那就小檔小 size 好。
+
+  \subsubsection{各種檔案系統特色}
+  \begin{description}
+    \item [journaling]
+      電腦運作時，若忽然停電，振動等因素， 導致檔案寫到一半時毀掉，造成磁碟與
+      記憶體資料不符，也造成磁碟上檢查的錯誤參數發生失敗，往往重開機會做很久的
+      fsck，如果硬碟很大，造成停機修復時間太長，journaling 檔案系統是一種在之
+      前 mkfs 的 meta data 中，多放能快速毀損回復的資料結構，能很快修復毀損檔
+      案系統。
+    \item [direct I/O]
+      一個檔案系統如果有 direct i/o 支援，則表示允許應用程式使用特別的呼叫直接
+      讀寫下面的 block device，這主要是讓應用程式自己實做自己的 cache，不要使用
+      檔案系統對記憶體管理的 page cache，這在尤其是資料庫應用有很大的效能提昇，
+      主要是這些資料使用有他的一些特性，應用軟體才知道他們資料存取的慣性，讓
+      cache 系統效能不要在檔案系統中又多跑一次。在很久以前的 Veritas filesystem
+      中就有 direct i/o，記得 Oracle 在 Solaris 上資料庫就有應用。
+    \item [dynamic size]
+      傳統檔案系統都有極限的，因為資料結構當初設計用 8 bits，就只能定址 256，
+      32 bits 就是 4G，以此類推，所以最多能處理多少 inode，一個 inode 最多能
+      容納多大大小等等都不是無限的，新的檔案系統能處理這種極限問題，靠著不斷
+      延伸像 link list 一樣的結構，在設計上搭配 volume manager，還能動態的增
+      大減小整個檔案系統大小，
+    \item [snapshot]
+      檔案系統會隨時都在變化中，因此 snapshot 能夠紀錄某一瞬間檔案系統，並且
+      能回到某個紀錄點。
+    \item [user space filesystem]
+      檔案系統原本都需要 root 來做 mount 上系統的動作，但現代個人使用上有很多
+      需要使用者因為方便能自己掛上的檔案系統，因此 user space 檔案系統允許製作
+      file 資料結構所需的操作讓不是 root 使用者自行掛上一個自己目錄操作。Linux
+      的實做為 Filesystem in Userspace (FUSE)。
+    \item [relay filesystem]
+      也叫 union filesystem, overlay filesystem，能將多個 mount point 變成單
+      一目錄結構，底下能藏 read-only, read-write 檔案系統，但只有 read-write
+      那個會有變化。
+    \item [network distribution filesystem]
+      這通常就是一般認知的 network file system，這基本上是多個 client 共享
+      filesystem， 經由網路把自身真實檔案系統 export 給外面系統使用的檔案系統，
+    \item [netowrk cluster filesystem]
+      這也稱 share disk filesystem，是多個 client 經由 SAN 共享 block level 
+      時，上面所需要的 filesystem。
+      \\\\
+      作業系統中的同步問題是所有的資料傳輸都有時間性，為避免所謂同時存取時，
+      造成同一執行在不同時間看到的資料被別的 process 改動的問題，就是同步問題，
+      例如很多人同時在網路賣場買賣時，看到的產品數量的同步性。 當系統只有在同
+      一機器時，多個 process 同時存取檔案，硬碟，可以單一 OS 內利用硬體在同一
+      可存取記憶體中做 locking 同步， 但是當系統是透過網路讓多個系統同時存
+      取時，這樣的系統要注意的就是多個不同 OS 的不同 process 存取的同步問題，
+      這跟 network filesystem 不一樣的是 block level 也是共享的，所以這樣的
+      檔案系統要解決跨機器 block level 的同步問題。
+      \\\\
+      如果這樣的系統邏輯可以在不同 OS 中實做，那更是跨平台的 distribution 系
+      統，很多的 distribution 系統都是從外部看是一個提供某種服務的 node，但裡
+      面卻是多台機器協同處理要解決多機器多 process 同時同步問題的服務。
+    \item [RAM 記憶體檔案系統]
+      傳統檔案系統後面會有 block device，稱為 backing store，真實藏著資料，由
+      於傳輸過程與磁碟硬體緣故，會實做 page cache，寫入時，不會馬上寫入，而是
+      先寫入 cache 中等待機會一併處理，所以會有所謂 block clean/dirty 的指標，
+      使用記憶體來儲存資料結構，不需要管這些 cache 系統，因為沒有 backing store
+      ，所以是直接把 OS 中的 cache 系統暴露在外面，不再有多餘操作，所以檔案內容
+      資訊等等的都是 VFS 這層，當使用者 mount 一個記憶體檔案系統只有單純建立
+      記憶體內的 VFS superblock，空的 / 的 VFS inode, VFS dentry，所以幾乎沒
+      有真的記憶體被使用，即使設定 100G 的系統大小，他只會在需要時才佔用 page
+      cache。
+      \begin{itemize}
+        \item ramfs 過去最早的 Linux RAM fs，用在開機，但這是會佔整個記憶體的
+          ，也無法 umount，initramfs 最早就是使用 ramfs，現在則是如果 kernel
+          有 tmpfs built-in 就用 tmpfs。
+        \item tmpfs/none Linux 後來的 ram fs，可以給一般使用者，也可以限制大小
+          ， umount 等等。掛在 /tmp /run /dev/shm 等地方。
+        \item devfs 掛在 /dev，裡面特殊操作 device node。
+        \item sysfs 掛在 /sys，用來暴露 kernel 參數與存取的地方。
+        \item procfs 掛在 /proc 傳統用在 SysV 的暴露 process 資訊的地方。
+      \end{itemize}
+    \item [flash 記憶體檔案系統]
+      另外如果 flash 記憶體是沒有 fimeware FTL 控制的，Linux 下有個 MTD 模組，
+      實做 FTL 控制邏輯，但標準檔案系統中， 並沒有
+      \begin{itemize}
+        \item in-place overwrite\\ 
+          主要是 NAND 或 NOR 記憶體只能從 1 變成 0，需要 erase 整片 block 後才
+          寫入，檔案系統並不知道，只知道改寫整個 block。
+        \item wear leveling\\
+          flash 儲存材料使用次數是有限制的，所以如果持續寫入某一 cell，會玩壞
+          這個記憶體，檔案系統並不知道，像 superblock, journal 的改變在同一
+          block 中會弄壞硬體。
+        \item raw bad block\\
+          壞掉的 blcok 資訊，檔案系統是不知道的，檔案系統只知道要讀寫哪個
+          LBA 號碼，送過去後， disk 裡面有 firmware 會自動轉換，避免偵測到的
+          壞 block，但沒了 FTL，就沒有自動轉換了。
+      \end{itemize}
+      傳統 SSD，NVMe，SD，USB，MMC，eMMC 等界面其實都把這些處理掉，藏在這個
+      界面後，但沒有 FTL 的 mtd 必須有特別的檔案系統配合才能操作。
+  \end{description}
+  以前在 DOS 下有 format 這個命令，在 Linux 中統一用 mkfs，例如
+  \begin{verbatim}
+# mkfs -t ext4 -I 128
+  \end{verbatim}
+  -t 其實是呼叫個別檔案系統的 mkfs，例如 mkfs.ext4, mkfs.fat, mkfs.btrfs ...，
+  檢查檔案系統同理用 fsck, fsck.ext4, fsck.vfat, fsck.btrfs ...，解讀前面
+  superblock 的 meta data 資訊用 mount 命令，/lib/modules/`uname -r`/kernel/fs
+  中有目前 kernel 支援的檔案系統，但工具 mkfs fsck 都需要額外自行安裝的，一些
+  常用有
+  \begin{description}
+    \item [fat]
+      DOS 的 FAT (File Allocation Table) 檔案系統，這也是 EFI 的 ESP partition
+      上必須要用的。
+      \begin{itemize}
+        \item fat12/fat16/fat32 最基本 FAT，但 FAT32 也沒能超過單一檔案
+          $2^{32}$ 4G 大小，現在是很不好用。
+        \item vfat 是 FAT32 延伸的能夠長檔名 (LFN) 的規格，會建造一個在 FAT32
+          下的隱藏 directory entry，將 8.3 檔名格式對應 255 字元的檔名，嚴格說
+          來，他並不是一個真正不同檔案系統。基本上 ESP 應該要用 VFAT 才對，
+          Linux 使用 mkfs.vfat 建造，而 windows 雖然顯示 FAT32 但其實都能自動
+          讀寫長檔名。
+        \item exfat extend fat 突破 fat32 的限制，最大能力能單一檔案超過 4GB，
+          $2^{64} -1$， 能支援 128 x $2^{50}$ (petabyte) 的 volume，不過 ESP
+          正常說來並不能用 exfat。
+      \end{itemize}
+      由於 FAT 格式簡單開放，所以大家都有支援，不過這沒有 journaling 等能力，
+      在現在大檔案時代，想要同時能被 Windows, MacOS, Linux ... 讀取，就盡量用
+      exfat。
+    \item [ext]
+      Linux 的固有 Journaling 檔案系統，古代的檔案系統很多是沒有 journaling
+      能力的， 目前 ext4 是很多 distro 內定安裝檔案系統。 ext4 有 xattr 支援
+      ，在搜尋 inode 上的秘方有
+      \begin{itemize}
+        \item block group 多一個 block group 的資料結構， 把所有管理 block 再
+          細分一群一群 group，裡面用的 inode 搜尋是類似查表的 inode table，
+          讓他不用像以前 DOS 還要做什麼 defrag，備份 FAT 表。
+        \item data block allocation algorithm 是真實檔案內容佔用的 data block
+          如何找到的演算法，底層 block LBA 編號與所有 data block 的對應方法，
+          使用 direct mapping, single/double indirect mapping 方法，更有效率
+          不會浪費。
+      \end{itemize}
+      這在其他檔案系統就不見得有，也不一定一樣。
+    \item[btrfs]
+      Linux 新的 snapshot 檔案系統。
+    \item [overlayfs]
+      Linux 界的 union filesystem。
+    \item [nfs]
+      UNIX 世界的網路檔案系統。
+    \item [smb]
+      微軟 Windows 的網路芳鄰檔案系統。
+    \item [autofs]
+      當有使用需求時，自動 mount 上的檔案系統，例如 CDROM 的使用，並不需要
+      root 去掛上 iso9660 檔案系統，而是光碟放進光碟機，去讀取自動掛上。還有
+      nfs 中每個使用者沒有 login 時，不會自動掛到 /home 下，一旦使用 login 才
+      會去遠端嘗試掛上。
+    \item[squashfs]
+      壓縮整個檔案系統為一個壓縮比很高的大檔案，然後 mount 時，可以根據這大檔案
+      解壓縮回來掛上。
+    \item [zfs]
+      Sun Micro 流行的檔案系統，主要過去 volume manager 與 filesystem 是分開的
+      ，zfs 把兩個管理是併在一起的，不過由於版權原因，這不在 kernel 支援中，而
+      是以 user space filesystem 存在。
+    \item [jffs2]
+      這是 MTD 上面使用的 flash 檔案系統。
+    \item [gfs2]
+      這是當網路共享 block level 時用的 network share disk filesystem，
+      network cluster filesystem，另一個是 oracle 的 ocfs2。
+    \item [ceph]
+      是一個網路共享 network distribution filesystem。
+  \end{description}
+
+  \subsection{真實檔案系統維護}
+  製作檔案系統時，通常會在 superblock 的 meta data 中寫下關於這個檔案系統理論
+  的相關資料，版本，每次讀寫 chunk 多少，最大多少， 也通常會有一個 id, label
+  之類的識別號碼，每個檔散在不同 block 是如何串起來讓應用程式找得到的等等訊息。
+  \\\\
+  常用本地檔案系統下 Linux 操作維護命令
+    \subsubsection{FAT}
+    \begin{verbatim}
+# mkfs.vfat /dev/sda1
+# fsck /dev/sda1
+    \end{verbatim}
+
+    \subsubsection{ext4}
+    ext4 有一些支援，但可以在 mkfs 時設定，例如 xattr 可以不要等等
+    \begin{verbatim}
+# mkfs.ext4 /dev/sda1
+    \end{verbatim}
+    mkfs.ext4 選項
+    \begin{itemize}
+      \item -I inode 大小，內定是 256 bytes，如果是 128 bytes 的話，則不會有
+        xattr， timestamp 也最多到 2038 年而已。
+    \end{itemize}
+    dump 出 ext 檔案系統資訊，這是 superblock 資訊。
+    \begin{verbatim}
+# dumpe2fs -h /dev/hda1
+    \end{verbatim}
+    改變 ext 檔案系統參數，產生一個新的UUID 做為這檔案系統識別號
+    \begin{verbatim}
+# tune2fs -U random /dev/hda1
+    \end{verbatim}
+    檢查ext[234]的檔案系統
+    \begin{verbatim}
+# e2fsck
+    \end{verbatim}
+    interactive 的除錯工具。
+    \begin{verbatim}
+# debugfs
+    \end{verbatim}
+
+    \subsubsection{btrfs}
+    \begin{verbatim}
+# btrfs subvolume create /mnt/btrfs_partition/subvol1
+# btrfs subvolume snapshot /mnt/btrfs_partition/subvol1 /mnt/btrfs_partition/snapshot1
+    \end{verbatim}
+
+    \subsubsection{overlay}
+    \begin{verbatim}
+# mkdir
+# mount
+    \end{verbatim}
+
+    \subsubsection{devtmpfs}
+    \begin{verbatim}
+# mount
+    \end{verbatim}
+ 
+    \subsubsection{ramfs/tmpfs}
+    
+    \begin{verbatim}
+# mount
+    \end{verbatim}
+
+    \subsubsection{sysfs}
+    \begin{verbatim}
+# mount
+    \end{verbatim}
+
+    \subsubsection{/etc/fstab 檔}
+    這個檔是開機後 init 會自動來看並且根據資訊掛上的組態檔。有以下格式例子
+    \begin{verbatim}
+# <file system>                   <mount point>  <type> <options> <dump> <pass>
+UUID=2aeddb3a-8bbe-49e2-998b-c56987396f5f /     btrfs  defaults,subvol=@rootfs 0    0
+UUID=72c24470-47e5-4350-ba70-a158509c0c0a /home btrfs   defaults
+...
+UID=5bce90e5-7f2e-4d6d-a433-b7ffe791a382  none  swap    sw      0       0
+    \end{verbatim}
+    其中 filesystem 項目，本來是用 device /dev/sda /dev/sdb 的識別，可是目前多
+    用建造檔案系統 mkfs 時產生的 UUID 來識別，這些 UUID 都是檔案系統才有的，藏
+    在 superblock 的資訊裡面，DOS 中是以 LABEL 來做為識別名稱。這會有這個問題是
+    因為獨一無二的識別字串 ID，是有作用空間 space 的，/dev/sda 這樣的名字並無法
+    提供所謂 unique 的識別，例如加硬碟後，原本 /dev/sda 可能變成 /dev/sdb。又如
+    WD 生產的硬碟可以加上序號，100 號，但這 100 號硬碟同樣 100 號，卻無法識別
+    seagate 生產的硬碟，所以作用空間是不同的。
+    \\\\
+    其餘的 options
+    \begin{itemize}
+      \item async/sync\\
+        設定檔案系統是否使用 page cache，非同步方式 async 運作async，資料不會
+        立刻寫入硬碟，而是先在 page cache 中等待機會寫入。
+      \item auto/noauto\\
+        用 mount -a 時，此檔案系統是否會被主動測試掛載。預設為 auto。
+      \item rw/ro\\
+        檔案系統可以唯讀 ro 來 mount。
+      \item exec/noexec\\
+        檔案系統是否有執行檔 exec 執行，純資料檔可以。
+      \item user/nouser\\
+        允許一般使用者使用 mount 指令來掛載
+      \item suid/nosuid\\
+        檔案系統是否允許 SUID 的存在，為了所謂資安問題可以設定執行檔不能設
+        suid。
+      \item defaults 內定值表示設定 rw, suid, dev, exec, auto, nouser, async
+        等參數。
+    \end{itemize}
+    dump 表示 ext2/3/4 的備份指令 dump，通常也是設不要 0，現代備份多用其他
+    工具，dump 命令是古早只用在 ext 檔案系統。
+    \\\\
+    pass 表示是否在開機時，檢查檔案系統，現代檔案系統多是 journaling 系統，
+    不需要開機額外的 fsck，所以現代很多用 0
+
+  \subsection{mount/umount}
+  mount 是把檔案系統前面用 mkfs 寫的管理資料 (meta data)，讀進來，並做基本
+  分析，做為將來操作檔案系統的開始，mount 可以堆疊 stack 的，也就是在一個 mount
+  point，一個 fs 壓在另一個 fs 之上，其實系統中，開機時用的第一個 rootfs 一直
+  都在，只是被後來真 root filesystem 給壓在下面。除了傳統的這個功能外，Linux
+  的 mount 多了很多新花樣來操作下面的檔案系統。
+
+    \subsubsection{bind mount}
+    能將一個目錄下的結構，同時在新的目錄結構下產生同樣結構，這感覺有點
+    duplicate replicate file system 的味道，請看例子
+    \begin{verbatim}
+# mkdir -p old/a/b/c new
+# mount --bind old new
+# ls new
+# touch new/d
+# ls old
+# umount new
+    \end{verbatim}
+    則 old new 下會出現一模一樣結果
+
+    \subsubsection{move}
+    把某個已經 mount 的系統搬到另一個目錄去，常用在 /dev, /proc, /sys 的轉換
+    \begin{verbatim}
+# mount --move olddir newdir
+# mount --move /dev fakeroot/dev
+    \end{verbatim}
+
+    \subsubsection{Shared subtree}
+    把某個已經 mount 的目錄設成
+    \begin{itemize}
+      \item shared 表示當這個 mount 被 bind,mirror 時，下面的目錄有新 mount 或
+        umount filesystem 都會同時在另外 bind,mirror 的目錄下產生結果。
+      \item slave 表示只能從 master bind 過來接受結果
+      \item private 跟 shared 相反，不行反應結果。
+      \item unbindable 表示這個 mountpoint 是個 private mount 且不能使用 bind。
+    \end{itemize}
+    \begin{verbatim}
+mount --make-shared mountpoint
+mount --make-slave mountpoint
+mount --make-private mountpoint
+mount --make-unbindable mountpoint
+  \end{verbatim}
+  r 版本表示 recursive 到下面的子目錄
+  \begin{verbatim}
+mount --make-rshared mountpoint
+mount --make-rslave mountpoint
+mount --make-rprivate mountpoint
+mount --make-runbindable mountpoint
+  \end{verbatim}
+
+  \subsection{quota 限制}
+  類 UNIX 系統過去就能限制個人檔案系統使用容量，不過由於後來動態增大的
+  volume manager，或者新的 zfs 這類動態增減大小的檔案系統，很多公司內部並不再
+  限制個人使用大小
+
+  \subsection{FUSE filesystem in Userspace}
+  除了一般 kernel 有支援的檔案系統，必須 root 用 mount 掛上系統外， user space
+  上也能自己掛上 user space 的檔案系統，以前可以使用 NTFS 的 ntfs-3g，版權問題
+  不得進入 kernel 的 zfs，把遠方 ssh 後得到的自己目錄掛進本地端的 sshfs 等等都
+  是。
+  \\\\
+  FUSE 提供 API 給 user space 的程式寫他們自己的 file system，這允許不是 root
+  的使用者建立自己的檔案系統，然後也可以讓一般使用者自己 mount/umount。那這有
+  什麼應用呢？例如我們每次要遠端操作檔案，我們可以使用sshfs 這個使用 FUSE 的
+  user space 檔案系統，如果有裝 sshfs 套件，那會有個 sshfs 命令
+
+  \begin{verbatim}
+$ sshfs myid@remote.ssh.server.com:/home/myid /tmp/home/myid
+  \end{verbatim}
+
+  這樣在 /tmp/home/myid 下就看得到遠端自己的 home 目錄，就像 nfs 一樣可以 ls,
+  cp, rm ... ，而 nfs, 或 ext2 等是需要 root 才能mount的，但 FUSE 下的
+  filesystem 是不需要 root 的。不一樣的 FUSE 檔案系統會有不同的命令來 mount
+  自己的檔案系統，所以這要看實體是如何實作的。
+  \\\\
+  FUSE 跟寫一個真的 VFS 很像的是也一樣要實作 callback, 不同的是不需要實作 block
+  的操作，像 superblock 的操作，還有 block 與檔案的 mapping 的維護，也不用去管
+  inode 的結構與操作，主要是專注 file 的 callback system call 的檔案操作，如
+  open/mkdir/opendir/read/write...等的操作註冊。
+  \begin{lstlisting}
+struct fuse_operations {
+    int (*getattr) (const char *, struct stat *);
+    int (*readlink) (const char *, char *, size_t);
+    int (*getdir) (const char *, fuse_dirh_t, fuse_dirfil_t);
+    int (*mknod) (const char *, mode_t, dev_t);
+    int (*mkdir) (const char *, mode_t);
+    int (*unlink) (const char *);
+    int (*rmdir) (const char *);
+    int (*symlink) (const char *, const char *);
+    int (*rename) (const char *, const char *);
+    int (*link) (const char *, const char *);
+    int (*chmod) (const char *, mode_t);
+    int (*chown) (const char *, uid_t, gid_t);
+    int (*truncate) (const char *, off_t);
+    int (*utime) (const char *, struct utimbuf *);
+    int (*open) (const char *, struct fuse_file_info *);
+    int (*read) (const char *, char *, size_t, off_t, struct fuse_file_info *);
+    int (*write) (const char *, const char *, size_t, off_t,struct fuse_file_info *);
+    int (*statfs) (const char *, struct statfs *);
+    int (*flush) (const char *, struct fuse_file_info *);
+    int (*release) (const char *, struct fuse_file_info *);
+    int (*fsync) (const char *, int, struct fuse_file_info *);
+    int (*setxattr) (const char *, const char *, const char *, size_t, int);
+    int (*getxattr) (const char *, const char *, char *, size_t);
+    int (*listxattr) (const char *, char *, size_t);
+    int (*removexattr) (const char *, const char *);
+};
+  \end{lstlisting}
+  實作了上面的子函式後，用上面 struct 跟 FUSE 註冊，跟 kernel 的寫作非常相似，
+  但他是 user space 的。
+
+    \subsubsection{sshfs}
+
+    \subsubsection{zfs}
+    \begin{verbatim}
+# zpool create mypool /dev/sdX1
+# zfs create mypool/dataset1
+# zfs snapshot mypool/dataset1@snapshot1
+# zfs mount mypool/dataset1
+    \end{verbatim}
+
+  \subsection{Udisks2}
+  操作檔案系統或 mkfs 需要 root 權限，這在以前 PC 使用習慣是沒有的，
+  在很多剛從 Windows 系統來的人身上尤其看到這種習慣與挫折感，使用 sudo 感覺
+  是很笨的做法，每次還要打密碼來執行 admin 動作。
+
+\section{網路儲存}
+網路上提供的也是一樣，也是有 network block level 的與 network filesystem level
+的，network block level 的相關設備與架構是 SAN (Storage Area Network)，包括以
+前的 HBA, fiber channel switch 組成提供的 LUN，HBA (host adapter) 就像網路卡一
+樣，能解讀 fiber channel 的 protocol，能往 OS 回報一個 Lun 當作 /dev/sd? ，而
+fiber channel 資訊跑來跑去的可以由 fiber channel switch 做交換，應用上也多是
+star 的 topology。
+\\\\
+而 block level 的網路共享有兩種作法避免同步問題
+\begin{itemize}
+  \item 只能給一個 client 使用，則遠端 client 使用就跟 local disk 一樣，但可以
+    這個 SAN storage scsi target 同時有多條存取路徑，只有一條是 active，這是用
+    multipath 來做 failover。
+  \item 能給多個 client 同時存取，這時每個 client 上使用的 filesystem 也必須是
+    cluster filesystem，或稱 share disk filesystem，例如 GFS2， Veritas
+    Cluster Filesystem。
+\end{itemize}
+
+NAS (network attach storage) 說穿了就是檔案網路系統在一個盒子裡面，有相關命
+令存取這個盒子的狀態，溫度，等資訊，並且有資訊安全存取權限設定，但實際核心就是
+這些網路檔案系統的 export，包括了 Unix 長久以來的 NFS, Windows 世界的  SAMBA
+，加上 ftp, tftp, http 等網路存取方法組成盒子，看到的不是 block device /dev/sd?
+而是 filesystem，所以是以 mount 來連結一個檔案系統。另外有個 distribution data
+store 說穿了就只是網路 database，資訊藏在 database 裡面而不是檔案裡面供人存取
+，需要寫程式 API 存取。
+\\\\
+基本上所有運算就是資料與資料傳遞，只是以前半導體能力沒那麼強，所以採用階層式的
+傳遞，不同的傳遞，需要不同的 protocol 來保證傳遞與錯誤處理的迅速與重傳，有些應
+用在不同環境，速度的考量會不一樣，所以影音串流跟真正 storage 資料傳遞不會一樣，
+傳統上真正資料傳遞考量會把它當成像是主機板上的 protocol 考慮，重傳，錯誤處理
+在低速網路上希望能做到最有效率，因此一直以來 fiber channel 的設備在服務 block
+device 的 SAN 網路被認為比較可靠。
+\\\\
+但最後網路後來由於高速 ethernet 傳遞的速度與可靠度讓 SAN 的很多優點變得不是那
+麼必要， SAN 曾經想要主導 storage 網路的，可惜的是
+\begin{itemize}
+  \item 太貴了，跟 ATM 或其他的 protocol 一樣，
+    ethernet 可以用現有的設備，馬上做到網路分享 block device。
+  \item 有點複雜的 protocol，考慮週到但不見得很需要，變成實做難易跟成本都拼不
+    過螞蟻雄兵的 ethernet 與 NAS 佈置。
+\end{itemize}
+總之成本貴，複雜，難維護，讓所有的 SAN 製造商最後全倒，qlogic, mcdata, IBM,
+brocade, EMC ...，即使 Cisco 也有 SAN MDS switch 最後也都慢慢消失。
+
+  \subsection{iSCSI}
+    在用 TCP/IP 的網路上傳遞 SCSI 的 block level storage， SCSI 兩個主要實體
+    與工具使用
+    \begin{itemize}
+      \item initator\\
+        就是要求遠端 block device 的 client。 debian/ubuntu/archlinux 使用
+        open-iscsi 套件， redhat/fedora 叫 iscsi-initator-utils。這會啟動一個
+        daemon iscsid 與 管理命令 iscsiadm。
+      \item target\\
+        遠端服務 block device 的 server。 使用 LIO (Linux IO) 官方支援的
+        target 工具，有個 shell CLI 命令 targetcli，debian/ubuntu 應該是
+        tgt 套件，redhat/fedora 是 targetcli。這會啟動一個 daemon target
+        與管理命令 targetcli。
+      \item multipath\\
+        block level 備援工具。
+    \end{itemize}
+    target 使用 TCP port 3260，所以先確定 firewall 沒有擋掉，設定使用 targetcli
+    ，需要建立
+    \begin{description}
+      \item [target] 可以建立多個 target 來管理，用來識別用的 id 稱為 iscsi
+        qualified name，iqn，標準的 iqn 是
+        \begin{verbatim}
+iqn.<yyyy-mm>.<reversed_domain>:<unique_name>
+例如
+iqn.1993-08.org.debian.iscsi:sn-1234abc4321
+        \end{verbatim}
+      \item [backstore] 本地端真實儲存媒體，將來會 export 給 initiator 的，
+        有幾種 object type
+        \begin{itemize}
+          \item fileio\\
+            用 image 檔案
+          \item block\\
+            用 block device /dev/sdx
+          \item pscsi\\
+            passthourgh SCSI 讓 SCSI command CDBs 直接送下去 device，不需要
+            經過 OS 的層層 filesystem，block level，像 fileio 或 block 這兩
+            種 backing store 還要往下通過 OS。這通常用在虛擬機器 passthrough
+            ，一些 tape 設備的 library，需要 S.M.A.R.T 管理測試等直通需求。
+          \item ramdisk\\
+            使用 ramdisk，tmpfs 使用。
+        \end{itemize}
+      \item [portal] 這是真正 port 3260 使用的網路設定，就是 10.0.0.100:3260
+        ，iqn 只是在 iscsi 系統上的識別 id，不是網路，一個 target 可以有多
+        個網卡， 多個 portal 指向同一個 iqn，這在做 multipath 的 failover 是
+        有用的。
+      \item [LUN] 這是最後真正 mkfs mount 使用的 volume。
+      \item [ACL] 針對個別 initiator 設定 access control list，設定 read-only
+        等選擇。每個 initiator 也有識別 iqn，藏在
+        /etc/iscsi/initiatorname.iscsi 裡面，必須要知道 initiator 的這個識別
+        id 來設立 ACL。
+      \item [CHAP] 可以為 LUN 建立 authentication，使用 CHAP，建立密碼。
+    \end{description}
+    對於 initiator 一樣有 iqn 也設定在 /etc/iscsi/initator.iscsi，然後需要
+    \begin{itemize}
+      \item discovery target。
+      \item login session 建立 node。
+      \item logout session。
+    \end{itemize}
+
+    建立 target 與 iqn
+    \begin{verbatim}
+# systemctl enable target
+# targetcli
+/> ls
+o- /........................................[...]
+  o- backstores.............................[...]
+  | o- block.................[Storage Objects: 0]
+  | o- fileio................[Storage Objects: 0]
+  | o- pscsi.................[Storage Objects: 0]
+  | o- ramdisk...............[Storage Objects: 0]
+  o- iscsi...........................[Targets: 0]
+  o- loopback........................[Targets: 0]
+
+/ iscsi/
+/iscsi> create
+
+Created target
+iqn.2003-01.org.linux-iscsi.hostname.x8664:sn.78b473f296ff
+Created TPG1
+
+/iscsi> ls
+
+o- iscsi.......................................[1 Target]
+    o- iqn.2006-04.com.example:444................[1 TPG]
+        o- tpg1...........................[enabled, auth]
+           o- acls...............................[0 ACL]
+            o- luns...............................[0 LUN]
+           o- portals.........................[0 Portal]
+
+/iscsi> create iqn.2006-04.com.example:444
+
+Created target iqn.2006-04.com.example:444
+Created TPG1
+    \end{verbatim}
+    建立 fileio, block 與 ramdisk backstore
+    \begin{verbatim}
+/> backstores/fileio
+/backstores/fileio> create file1 /tmp/disk1.img 200M write_back=false
+
+Created fileio file1 with size 209715200
+
+/> backstores/block
+/backstores/block> create name=block_backend dev=/dev/sdb
+
+Generating a wwn serial.
+Created block storage object block_backend using /dev/sdb.
+
+/> backstores/ramdisk
+/backstores/ramdisk> create name=rd_backend size=1GB
+
+Generating a wwn serial.
+Created rd_mcp ramdisk rd_backend with size 1GB.
+    \end{verbatim}
+
+    建立 portal，內定是有個 portal  0.0.0.0:3260 會接受所有 ipv4 的 initiator
+    ，但家裡用無所謂，真正 product environment 是會拔掉這個，設定 client 所在
+    network address 的 portal
+    \begin{verbatim}
+/iscsi> iqn.2006-04.com.example:444/tpg1/ 
+/iscsi/iqn.20...mple:444/tpg1> portals/ create
+
+Using default IP port 3260
+Binding to INADDR_Any (0.0.0.0)
+Created network portal 0.0.0.0:3260
+
+/iscsi/iqn.20...mple:444/tpg1> portals/ create 192.168.122.137
+
+Using default IP port 3260
+Created network portal 192.168.122.137:3260
+    \end{verbatim}
+    建立 LUN
+    \begin{verbatim}
+/iscsi/iqn.20...mple:444/tpg1> luns/ create /backstores/ramdisk/rd_backend
+Created LUN 0.
+
+/iscsi/iqn.20...mple:444/tpg1> luns/ create /backstores/block/block_backend
+Created LUN 1.
+
+/iscsi/iqn.20...mple:444/tpg1> luns/ create /backstores/fileio/file1
+Created LUN 2.
+    \end{verbatim}
+    使用 ACL
+    \begin{verbatim}
+/iscsi/iqn.20...mple:444/tpg1/acls> create iqn.2006-04.com.example:888
+
+Created Node ACL for iqn.2006-04.com.example:888
+Created mapped LUN 2.
+Created mapped LUN 1.
+Created mapped LUN 0.
+    \end{verbatim}
+    使用 CHAP 密碼，可以設定 global 的也能單獨設定 initiator 的個別設定
+    \begin{verbatim}
+/iscsi/iqn.20...mple:444/tpg1> set attribute authentication=1
+
+Parameter authentication is now '1'.
+
+/iscsi/iqn.20...mple:444/tpg1> set auth userid=alibuda
+Parameter userid is now 'alibuda'.
+
+/iscsi/iqn.20...689dcbb3/tpg1> set auth password=alibuda-passwd
+Parameter password is now 'alibuda-passwd'.
+
+iscsi/target_iqn_name/tpg1/acls/iqn.2006-04.com.example:888/ set attribute authentication=1
+
+Parameter authentication is now '1'.
+    \end{verbatim}
+    需要先 logout 所有 client，才能移除 iqn，backstore 與 ACL
+    \begin{verbatim}
+/> iscsi/ delete iqn.2006-04.com.example:444
+/> backstores/block/ delete block_backend
+/> /iscsi/iqn-name/tpg/acls/ delete iqn.2006-04.com.example:444
+    \end{verbatim}
+
+    initiator 設定使用 iscsiadm -{}-mode 有這些選擇
+    \begin{verbatim}
+<discoverydb|discovery|node|session|iface|fw|host>
+    \end{verbatim}
+    其中
+    \begin{itemize}
+      \item discovery 在要尋找 target 時用。
+      \item node 找回來 target 後建立移除 client 這邊的 node 使用，有 login,
+        logout, new, update, delete 等動作。
+      \item session 檢查建立目前連線 session 的資訊。
+    \end{itemize}
+    initiator 也一樣有 iqn，一樣放在 /etc/iscsi/initiatorname.iscsi。
+    \\\\
+    CHAP authentication 設定
+    \begin{verbatim}
+# # vi /etc/iscsi/iscsid.conf
+...
+node.session.auth.authmethod = CHAP
+node.session.auth.username = alibuda
+node.session.auth.password = alibuda-passwd
+discovery.sendtargets.auth.username = alibuda
+discovery.sendtargets.auth.password = alibuda-passwd
+    \end{verbatim}
+    target discover 與 login
+    \begin{verbatim}
+# systemctl start iscsid
+# cat /etc/iscsi/initiatorname.iscsi
+InitiatorName=iqn.2006-04.com.example:888
+# iscsiadm -m discovery -t st -p 10.64.24.179
+    10.64.24.179:3260,1 iqn.2006-04.com.example:444
+# iscsiadm -m node -T iqn.2006-04.com.example:444 -l
+    Logging in to [iface: default, target: iqn.2006-04.com.example:444, portal: 10.64.24.179,3260] (multiple)
+    Login to [iface: default, target: iqn.2006-04.com.example:444, portal: 10.64.24.179,3260] successful.
+    \end{verbatim}
+    抓到 block device 呈現在 fdisk -l 或 dmesg
+    \begin{verbatim}
+# dmesg | grep -i scsi
+# fdisk -l
+# mkfs /dev/xxx
+# mount /dev/xxx /mnt
+    \end{verbatim}
+    monitoring
+    \begin{verbatim}
+# iscsiadm -m session
+# iscsiadm -m -P 3
+    \end{verbatim}
+
+  \subsection{NVMe over TCP}
+  跟 local 一樣，SCSI 又臭又長，NVMe 直接通過 TCP/IP 存取遠端 NVMe 設備，這有
+  點像 iSCSI 中的 backing store 是 passthrough SCSI。管理工具套件為 nvmetcli。
+  \\\\
+  kernel driver 要裝 nvme target，nvmet 與 nvmet-tcp，
+  \begin{verbatim}
+# modprobe nvmet
+# modprove nmmet-tcp
+  \end{verbatim}
+  NVMe/TCP 走 TCP port 4420，要建立管理以下元件
+  \begin{itemize}
+    \item target\\
+      SCSI 觀念的 target，在 nvme 中也叫 host，也需要 id 識別， 不過不是
+      iSCSI 的 iqn，而是 NVMe Qualified Name， nqn 格式是
+      \begin{verbatim}
+nqn.<yyyy-mm>.<reverse-domain>:<unique-id>
+      \end{verbatim}
+    \item initiator\\
+      也叫 subsystem，一樣也有識別 nqn。
+    \item ACL\\
+      target 也能設定 ACL，唯讀等能力。
+    \item backing store\\
+      一樣設定 backing store。
+    \item network setup\\
+      設定類似 iSCSI portal。
+    \item link\\
+      建立 network 與 backing store 的連接。
+  \end{itemize}
+  執行 nvmetcli，這跟 iSCSI 的 targetcli 很像，現在這些方法都跟 NetworkManager
+  一樣，都是有個 daemon service 在 init 時執行讀進組態檔並設定，而 cli 執行設
+  定時，同時也把整個 configuration 寫進組態檔內，不再區分命令設定與 static
+  configuration file 兩個環節。
+  \begin{verbatim}
+# 1. Create a subsystem (NQN)
+cd /subsystems
+create ://2026-11.com.example:nvme-target1
+cd ://2026-11.com.example:nvme-target1
+
+# 2. Allow any initiator to connect (for testing; restrict via allowed_hosts in production)
+set attr allow_any_host=1
+
+# 3. Create a namespace and point it to your backing block device (e.g., /dev/nvme0n1 or /dev/sdb)
+cd namespaces
+create 1
+cd 1
+set device path=/dev/nvme0n1
+enable
+
+# 4. Create a TCP network port to listen on
+cd /ports
+create 1
+cd 1
+set addr trtype=tcp
+set addr adrfam=ipv4
+set addr traddr=192.168.1.100   # Replace with your Target's IP address
+set addr trsvcid=4420
+
+# 5. Link the subsystem to the port
+cd subsystems
+ln -s /subsystems/://2026-11.com.example:nvme-target1 ://2026-11.com.example:nvme-target1
+
+# 6. Save configuration so it persists across reboots
+cd /
+saveconfig
+exit
+  \end{verbatim}
+
+  initiator 就是一般 nvme-cli 套件裡之前的使用，只是要先多 load nvmet-tcp，
+  尋找 discovery 的命令是
+  \begin{verbatim}
+# nvme discover -t tcp -a 192.168.1.100 -s 4420
+# nvme connect -t tcp -n ://2026-11.com.example:nmve-target1 -a 192.168.1.100 -s 4420
+# nvme list
+# nvme disconnect -n ://2026-11.com.example:nvme-target1
+  \end{verbatim}
+  \begin{itemize}
+    \item -t -{}-transport 的 protocol，有 tcp，有 RDMA (remote dma) 等等。
+    \item -n -{}-nqn 就 nqn。
+    \item -a -{}-traddr transport address 這在 TCP 或 RDMA 都可以是 ip address。
+    \item -s -{}-trsvcid transport service id 這在 TCP 就是 TCP port
+  \end{itemize}
+  在 /etc/nvme/discovery.conf 中會設定 discovery 的搜尋， init/systemd 裡面
+  自動連結是 nvmf-autoconnect.service。
+
+  \subsection{nbd}
+    nbd(network block device)， 原本是另外的 opensource project， 有點像 fiber
+    channel 的味道，可是沒有 switch fiber，也有點像 iscsi，但是走自己的
+    protocol，需要安裝 nbd-server nbd-client 才能跨網使用。
+    \\\\
+    使用 NBD 須先 load nbd module
+    \begin{verbatim}
+# modprobe nbd max_part=8
+    \end{verbatim}
+    然後遠端使用 nbd
+    \\\\
+    Server 端 export 出一個硬碟或一個 image 檔，-r 是 read only，-M 表示最多
+    允許連線數目。
+    \begin{verbatim}
+# nbd-server 12345 /dev/sdb2
+# nbd-server -r 12345 export.img
+# nbd-server -M 2 /dev/export.img
+    \end{verbatim}
+
+    Client 端 mount
+    \begin{verbatim}
+# nbd-client -list 10.10.10.10 12345
+# nbd-client -p 10.10.10.10 12345 /dev/nbd0
+# nbd-client -c /dev/nbd0
+# fdisk /dev/nbd0
+# mkfs /dev/nbd0p1
+    \end{verbatim}
+    -c 檢查 nbd device 是否在線，-p 如果 nbd device 不見了，嘗試馬上連線。
+    \\\\
+    使用完 disconnect
+    \begin{verbatim}
+# nbd-client -d /dev/nbd0
+    \end{verbatim}
+
+  \subsection{TFTP}
+  最簡單的 tftp (trival file transfer protocol) 用在很多實驗室，部屬安裝時馬上
+  得到檔案的使用環境。不需要密碼，沒有加密等等，不是很安全但快速，在封閉環境中
+  使用。
+  \subsection{NFS}
+  最常用於類 UNIX 環境中的 NFS，
+
+    \subsubsection{diskless NFS}
+    NFS 作為 root 檔案系統，可以做為 diskless 的使用，節省經費，中央集權管理，
+    保密防諜，人人有責。
+
+  \subsection{SAMBA}
+  網路芳鄰的傳輸 protocol
+
+  \subsection{HTTP}
+  HTTP 本來就能傳輸整個 html 檔，所以也能用於傳檔的環境中，可以搭配 HTTPS 會安
+  全點。
+
+  \subsection{Distribution - Ceph}
+
+\section{備份}
+archive 封存工具，是可以把不同檔案系統的目錄跟檔案用另外方法記錄下來，
+整個封存在一個檔案內，用在傳統 UNIX 上的格式與命令有
+\begin{itemize}
+  \item ar
+  \item cpio
+  \item tar
+\end{itemize}
+這些 format 的各種命令可以處理個別的 format，在 1989，IEEE 統一了這些 format，
+並且定義 pax 這工具程式，在 2001 還成為 POSIX 的命令標準收錄，他可以一個命令
+解決這些格式，不過卻少有 distro 安裝時內定安裝就是。
+\\\\
+compress 壓縮檔案大小格式有
+\begin{itemize}
+  \item Z 最傳統的格式，命令是 compress
+  \item gzip
+  \item bz2
+  \item lzma
+  \item xz
+  \item zstd
+\end{itemize}
+過去檔案系統很多實做在不同設備上是有限制大小的，UNIX 上切割大檔案成為小檔案，
+用 split。
+\\\\
+GNU tar 可以叫用外部 compress 一起通力完成 archive 與 compress 工作， 其他像
+7z 也是 archive 與 compress 同時進行，有點像以前的 dos 下的 zip, pkzip, arj
+之類的，是個壓縮率很強的工具。其他用於 DOS 的 arj，zip，rar， Windows 後來的
+cab, wim， macOS 的 dmg， Android 的 apk 等等有很多流行，也有捆綁程式庫結構的
+例如 Java 的 jar，war，也能找到在 Linux 下工具。
+\\\\
+整個 block device + 檔案系統，其實就是把整個 disk 每一 byte 都記錄下來， 這主
+要是前面檔案系統紀錄所有一切，所以格式什麼的沒什麼意義，不管副檔名是 bin, img,
+iso 還是 raw, dsk 都一樣。
+這用 dd 就可做完一切，主要 5 個參數
+\begin{verbatim}
+$ dd if= of= count= bs= status=
+\end{verbatim}
+  \subsection{基本 tape 設備}
+  需要安裝 mt-st mtx 套件
+  \subsection{Amanda}
+  www.amanda.org
+  \subsection{Bacula}
+  www.bacula.org

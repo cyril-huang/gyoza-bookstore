@@ -1,0 +1,4491 @@
+\adminchapter{
+  馬，蹄可以踐霜雪，毛可以禦風寒，齕草飲水，翹足而陸，此馬之真性也，
+  雖有義臺路寢，無所用之。
+}{images/horse.pdf}
+\chapter{虛擬機器}
+virtualization 在很早以前 mainframe就有了，隨著PC越來越強大，現在也能在PC
+上面實現虛擬機器。她可分為三種方式
+\begin{itemize}
+  \item Hypervisor\\
+    Hypervisor 會切割真實硬體資源，並分配一定比例給所控管的 virtual machine，
+    會有類似 OS scheduler 的排程器，安排真實硬體資源調配， 轉換 guest 的 cpu
+    命令與 I/O 要求到真實硬體的機制。又分
+    \begin{itemize}
+      \item full host 提供整個硬體轉換模擬， 整個 guest OS 不用修改就可以在
+        host 上跑，像 esx, workstation, qemu, virtualbox, parallel 等等。
+      \item para 是任何需修改 guest OS 或者裝某種 device driver 後能與
+        hypervisor 直接溝通硬體的方法。 para hypervisor 本身只 simulate 部
+        份硬體，例如只 simulate I/O。 para 的 guest 的 OS 必須 kernel 要修
+        改加上特殊呼叫 hypercall， 來呼叫 host 提供一套看起來像硬體的
+        para-API 才能跑起來，這 host 上 para-API 主要在轉換硬體指令與檢查
+        從 guest 下來的系統指令有沒有危險，沒有就直接放行 I/O space 給
+        guest，guest 能接觸到硬體 I/O，所以認為這樣會比較快。
+    \end{itemize}
+    full 跟para 的分別現在沒有很大區別，主要在於 I/O 部份 hypercall 是在個別的
+    device driver 裡面，所以也不算修改只算是新增一種 device driver 而已。例如
+    kvm 支援的 para，在於 guest OS 需安裝 virtio 的 device driver，他可以跟
+    host 上的 I/O 直接溝通。一個 type 1 的 hypervisor 可以說是使用 cpu 提供功
+    能來模擬保護模式像是 setup page tables 或者讀取 I/O ports 的使用。
+  \item Emulator\\
+    這是軟體提供不同 CPU 的指令轉換等功能，在很多 embedded system 的 simulator
+    ，像以前在 Linux 下的 DOSEMU，或者像學術界裡的 nachos 的 MIPS simulator，
+    最常見是任天堂等電玩模擬器。不同的 OS 可以在任意的 architecture 下跑，但是
+    跑起來的硬體架構轉換負擔最大。
+    \\\\
+    emulator 在硬體上只做 translation，轉換，而 virtualization hypervisor
+    不只做硬體 simulation 還要對底下的 CPU, memory, I/O 等硬體 resource 做切割
+    isolation，分配多少使用權，管理多個獨立的硬體資源等工作，因此有管理執行多
+    個 virtual machine 的 scheduler 類似功能，提供 guest OS 如何直接使用這些
+    切割下來的 host 硬體，例如 30\verb=%= cpu 給 VM1 用，20\verb=%= 網卡給 VM2
+    用，而不只多一層轉換而已。 Emulator 是只有解讀轉換程式的指令集，碰到硬體
+    I/O 位址，轉換到 host 上的輸入輸出而已， 而 hypervisor 也有模擬硬體但不是
+    轉換指令， 而是像 I/O 就真的切一塊記憶體給 guest，guest OS 看起來像真的在
+    上面亂設值，就是利用硬體的 I/O。 hypervisor 將硬體功能 passthrough 給 guest
+    用，並提供自己往上的 virtualization API，給上面 user space 應用軟體做管理
+    工具。
+    \\\\
+    所以同樣說 simulate 模擬摹仿一個硬體功能，但 emulator 與 hypervisor 兩者還
+    是有所不同的，而 WINE 基本上沒有 simulate 硬體，只做應用軟體 API 的轉換，
+    不是 CPU 指令轉換，例如看到 C:\ 寫入時，只是變成 Linux 上的一個目錄，不是
+    真的 disk 寫入，他只是轉換 Windows 的 system call 與 toolkit library API
+    的呼叫， 完全 user space 呼叫轉換而已，沒有硬體模擬不算 emulator 。
+  \item Container\\
+    這是在 user space 下的一個 process 內創造一個使用空間，但 OS kernel 是
+    host/guest共用的，只是 cpu, memory, filesystem 等資源有所限制，user 系統各
+    識別 id 有自己空間，例如 uid, gid, process id，根目錄，網路界面識別等等，
+    overhead 最小但不能跑不同的 OS，也不能跑不同的 architeture 例如
+    powerPC, MIPS, ARM 等 CPU. 當然可以在 container 內偷跑一個 emulator，
+    這樣看起來好像 container 也能跑其他 cpu 與 OS kernel， 說穿了就是每個
+    process 有自己的 user space 識別 id, 然後 Linux 上可以有 tap/tun 假
+    interface, 可以 chroot，就只是應用這些東西創造出虛擬空間而已。
+\end{itemize}
+Hypervisor，或者叫Virtual Machine Monitor 的作法有兩種
+\begin{itemize}
+  \item Type 1(bare-metal)\\
+    這是說 hypervsor 直接 run 在真實的硬體上，基本就是原本的 host OS kernel
+    內有 hypervisor 模組，轉換硬體的機制在 kernel space 完成。但 user space
+    還是要有管理工具軟體來負責跟 hypervisor 溝通。
+    目前的VMWARE ESX(vSphere), Linux KVM, Xen 都是
+    \\\\
+    vmware esx4的作法是先用linux的kernel去load自己的vmkernel，由vmkernel
+    控制後，然後創造出一個虛擬環境，把原本那個Linux變成第一個虛擬OS並且
+    當作對外的服務OS，所以當裝完vmware esx時，所看到的類似Linux的系統並不是
+    hypervisor，而是一個虛擬Linux，vmware給她一個叫"service console"的名字，
+    而本身vmkernel的這個真實OS跑在眼睛看不到的地方。目前按照vmware的說法是
+    vmkernel本身implement了scheduler, memory management等OS該有的元素。
+    vmware上的application呼叫的system call是由vmkernel提供，目前這個
+    hypervisor的app，包括遠端的NFS mount, iSCSI等實體storage，還有管理上的
+    vMotion traffic等等。因為他們現在也有自己的vmfs，他們連block/VFS
+    這些層都自己implement。不過這個vmfs是cluster file system，可以給幾個
+    ESX server同時access。
+    \\\\
+    kvm 就是在原本的 Linux 上加上 host kvm， 而 guest OS 不管 Linux, Windows,
+    ... 可以加上 virtio device driver，這 kvm 模組就是個 hypervisor，然後
+    Linux 就變成 bare-metal 的系統，CPU scheduler, memory management 繼續使用
+    原本 Linux 的，好處是 driver 就用原本Linux 上的就好了， 不像 vmware 的
+    driver 其實是要針對 vmkernel 去開發的，vmkernel 的 driver 還是沒有 Linux
+    齊全，新的 qemu 還是一樣是管理 CLI，只是如果看到底層是有 kvm，則會用 kvm
+    提供的 system call 來做 vm 的使用。
+  \item Type 2(hosted)\\
+    這是說 hypervisor 是 user space 的 application，host OS kernel 仍然要裝
+    vm kernel模組，但是這個 module 不是 hypervisor，只是提供 user space 的
+    hypervisor 與底層硬體溝通使用。也就是轉換硬體的機制在 user space 不在
+    kernel space。 VMWARE Workstation, qemu, VirtualBox, OSX 的 Parallels
+    Workstation 都是。
+    \\\\
+    qemu 基本上可能比較像是傳統 emulator 。他可以亂搞，有 ppc, mips, arm 的
+    emulator，只是他可以利用 kernel kvm 當成 hypervisor 的 user space 管理軟
+    體。
+\end{itemize}
+\begin{center}
+  \includegraphics[height=0.2\textheight]{images/hypervisor.png}
+\end{center}
+總之 Linux KVM (kernel-based virtual machine) 是個在 host kernel 內的
+hypervisor， virtio device 是在 guest OS kernel 那邊要修改增加特殊 device
+driver 讓 guest OS 對 virtio device 進行 I/O 時，面對 host hypervisor 提供
+的硬體與記憶體。
+\\\\
+kvm，主要是改變 CPU 的一些設定
+\begin{itemize}
+  \item x86 protect mode 提供 ring 0 - ring 3 ，但 Linux 只用了 ring 0 就是
+    kernel code, ring 3 是 user space code。原本 guest OS 跑在 ring 1 mode，
+    任何需要 ring 0 的硬體要求，必須用 interrupt 請求 host，這叫 "Trap and
+    Emulate".
+  \item 新的 virtualization 指令允許 herypervisor 控制 ring 0 的硬體， Intel
+    VT-x AMD-V 都允許 guest OS 跑在 ring 0 卻不影響其他 guest 與 host
+    VT-x 使用 VMX Root/Non-root 兩個 mode，hypervisor 跑在 Root mode,
+    Guest OS 跑在 non-root mode 允許 guest OS 操作在 ring 0 卻沒有硬體特權。
+\end{itemize}
+而 qemu 是個原本在 user space 上的模擬器，會模擬出硬體，而所謂硬體在軟體工程師
+眼光中，就是 Just-in-time 轉換 (這由 tiny code generator TCG 執行) guest OS
+程式碼的 CPU 指令到 host 的 CPU 指令，還有給一個假的記憶體位址，上面填
+滿了一些硬體該有的 register mapping 與 firmware 程式碼。然後包含的 CLI 的各式
+管理語法工具，需要能跟多個虛假記憶體位址管理相關， 後來有 KVM，能提供在模擬器
+中使用 kvm 的功能。
+\\\\
+在 Linux 這樣的環境中，guest 的 kernel，是 host 的 user space， guest 是面對
+qemu 模擬出來的硬體層，例如 guest 看到的 memory map, interrupt 等資訊必須還
+要透過轉換到 kernel 有權限的程式碼去跑才會轉到真正的硬體去， qemu + kvm 的管
+理方式還是算 type 2。 只是這個模擬硬體轉換的過程中
+\begin{itemize}
+  \item 如果是純 qemu emulator，那就是當 guest kernel code 中有特殊權限的
+    CPU 指令與記憶體操作，那 emulator 要知道並且把他轉成 user space 可運作
+    方式，guest 也不用修改增加某些 driver。
+  \item 如果 Linux 有 kvm 支援，那 CPU 會處在不同的 mode，一些特殊權限指令
+    與硬體位址也能到 kernel 再處理。
+  \item guest OS kernel 可以修改加上一些特別的硬體 virtio device driver
+    ，裡面有特別呼叫，qemu 提供自己的新模擬硬體，guest OS 看到有新硬體用新
+    driver，則 qemu 的管理多個 OS 虛假記憶體中，讓 kernel 去轉換 guest
+    memory 位址與真實硬體記憶體的處理特殊權限指令與位址，在 Linux 上是 virtio
+    的軟體支援。
+  \item 如果硬體上有直接支援的虛擬化功能，kvm 能利用 Intel VT-x AMD-v，
+    支援把他們對於 CPU, IO, 記憶體等地方的切割獨立功能直接透過給 guest 用
+    ，也就是本來 hypervisor 做的半死的一些功能，現在用 CPU 支援指令， 可以輕
+    鬆做到，效率也比較好。
+  \item 如果硬體上有 IO 的虛擬化支援，例如 IOMMU, PCIe 的 SRIOV 功能
+    則 virtio IO 或 device passthrough 也能讓 guest 利用。
+\end{itemize}
+所以 emulator -> kernel CPU 轉換支援 -> kernel I/O 支援 -> CPU 硬體支援
+到系統硬體 IO 支援， 所有效能增進都是希望轉換更少，更安全有權限的使用。
+
+\section{基本 qemu}
+最基本就是用 qemu-img 先產生一個硬碟檔， 支援 format 常用的就 raw 與 qcow2，
+raw 表示每 bit 都對應磁碟，所以建造一個 raw 20G 就真的檔案是 20G，但 raw
+有好處是他就是 disk image，所以可以直接 fdisk, mkfs 等動作，還有跟 vmware
+其他的格式互轉時都需要先轉成 raw。
+\begin{verbatim}
+# qemu-img create -f qcow2 mydisk.qcow2 20G
+\end{verbatim}
+簡單的 qemu 只需要 memory, hdd 就可以跑起來了，使用古老的命令格式
+\begin{verbatim}
+# qemu-system-x86 -m 4G -enable-kvm -machine q35,accel=kvm mydisk.qcow2
+\end{verbatim}
+-enable-kvm 表示使用 kernel 支援使用 para-hypervisor，效能比較好，可用
+-machine q35,accel=kvm 加速。 其他重要的週邊古老選項
+\begin{itemize}
+  \item -nic 或者 -net 代表網路晶片，有以下選項
+    \begin{itemize}
+      \item user,option 這會建立一個 1-1 的NAT 網路， 也是 qemu 的內定網路，
+        裡面可以看到外面，外面看不到裡面，裡面的 VM 看不到彼此，內定 network
+        是 10.0.2.0/24，DHCP 得到 IP 是 10.0.2.15， host 是 10.0.2.2， default
+        route 10.0.2.2，DNS 10.0.2.3。user 表示是一個 user space 網路，使用
+        slirp 在 user space 實做 tcp/ip stack，因此 dhcp, tcp forward, NAT 等
+        動作都是在 user space 完成，不需要 kernel，所以 option 是 host 上不需
+        要 root 就能設定的 slirp 選項，雖然方便但用 slirp 是比較慢的。
+      \item tap,option 表示這會連到是一個 host 上假的 tap device，這就需要
+        root 權限才能用 host 上的 tap device，在 VM 裡面沒有內定網路。
+      \item mac= 設定 mac address
+      \item model= 設定晶片型號，用 qemu -nic help 可以看到支援型號。
+    \end{itemize}
+    -nic none 表示沒有網路卡。
+  \item -hda -hdb -hdc -hdd 代表硬碟 a, b, c, d
+  \item -drive 硬碟的古老命令形式，等於下面 -blockdev 與 -device 的合
+    體設定。
+  \item -cdrom 代表 cdrom，所以後面跟著 iso 檔案。
+  \item -boot 選擇 boot device，a c d 分別代表 floppy, hdd, cdrom，使用
+    menu=on 可以讓使用者選擇。
+  \item -smp 內定數字就是 core 有幾個。
+  \item -cpu 設定，可以用 qemu -cpu help 查有哪些 cpu 支援。host 表示用
+    host 的 cpu 設定。
+  \item -machine 主機板設定，用 qemu -machine help 查板子設定，這會決定
+    bus 與支援的晶片。
+\end{itemize}
+簡單的虛擬機器開機安裝，其中 hostfwd 表示 localhost 的 22222 會變成
+guest 的 22，就可以 ssh -p 22222 進去，選項不寫也可以
+\begin{verbatim}
+$ qemu-system-x86_64 -enable-kvm -machine q35,accel=kvm -m 6G -smp 4 \
+    -boot d,menu=on -cdrom archlinux.iso \
+    -net user,model=e1000,hostfwd=tcp:127.0.0.1:22222-:22 \
+    -drive file=mydisk.qcow2
+\end{verbatim}
+不過 device 選項後來用新的命令形式變得比較複雜但結構化 device 的使用，
+要先有一個 host 設備定義， -<host-dev> id，然後所有的 -device 表示 guest 上的
+device， 需要 bus 與 bus 上的 device 兩種設備。 guest 上要有一個 bus 上的 chip
+controller (ata, scsi, ethernet, usb ...)，還要外接設備，例如 usb 鍵盤，scsi
+硬碟等設備，例如 usb-storage 這三者用 id 串起來。 使用 qemu -device help
+查哪些 chip device 支援，通式是
+\begin{verbatim}
+-<host-dev> id=mydev-id[,other-key=value]
+-device <guest-bus-chip-dev>,id=bus-id,...
+-device <guest-chip-dev>,bus=bus-id,somedev=mydev-id,...
+-device <guest-chip-dev-funtion>,
+\end{verbatim}
+有的時候 bus 不用寫是因為內定 -machine 上有這個 bus 了，所以像 isa, pci bus
+也可以不用特別寫出來。function 也是一樣，有的晶片上面有很多功能，有的沒有分
+那麼細的，也沒有這選項。
+\\\\
+-<host-dev> 是用來定義 host 的硬體並給一個 id，例如
+\begin{itemize}
+  \item -chardev
+  \item -blockdev
+  \item -netdev
+  \item -audiodev
+  \item -fsdev
+  \item -tpmdev
+  \item ...
+\end{itemize}
+-device 是用來定義 guest 上的硬體，並且要 map 到 -<host-dev> 的，而會常常看到
+一個 virtio 相關的 guest device，這是 kvm 提供給 guest 的 para device，使用
+para virtualization， 效能要好必須 guest OS 有這種 virtio device 的 driver，所
+以 Windows 或其他 OS 可以支援就可以用，沒有支援就沒得用。
+\\\\
+例如網路
+\begin{verbatim}
+# qemu-system-x86_64
+-netdev user,id=mynet,hostfwd=tcp:127.0.0.1:22222-10.0.2.17:22
+-device e1000,netdev=mynet,mac=50:54:00:00:00:42,id=mye1000
+\end{verbatim}
+硬碟的 host blcokdev 標準寫法比較麻煩要兩個，一個是存取方法，一個是 blockdev
+的 format 為何，，而在 guest， 一般 SCSI 本來就只是個 bus，bus 下才有真的
+device，所以都要定義。
+\begin{verbatim}
+-blockdev driver=file,node-name=disk_file,filename=mydisk.qcow2
+-blockdev driver=qcow2,node-name=disk,file=disk_file
+-device virtio-scsi-pci,id=scsi0
+-device scsi-hd,bus=scsi0.0,drive=disk
+\end{verbatim}
+blockdev 的設定中
+\begin{itemize}
+  \item driver 檔案存取方法，如果是 disk image 檔，就用 file，但如果是遠端的
+    檔案，那就要用 http。
+  \item 第二個 blockdev 設定 qcow2 的 format，並且指向一個 file blockdev。
+  \item node-name 這個等於是 id，不知道當初為什麼不叫 id 就好。
+  \item filename disk image 檔
+\end{itemize}
+這有點囉唆，所以 blockdev 有個一行設定法，同時設定 access 與 format 種類
+\begin{verbatim}
+-blockdev driver=qcow2,node-name=disk,file.driver=file,file.filename=mydisk.qcow2
+\end{verbatim}
+
+  \subsection{BIOS}
+  使用 uefi，用 -bios，這必須要裝 OVMF package，有的 distro 是分開裝的，有的會
+  一次全部都裝。 由於 uefi 是可以寫入 boot manager 的順序變化進 EEPROM/flash
+  的，所以先把 bin 檔 copy 出來，啟動 qemu 時放到有讀寫權限的地方
+\begin{verbatim}
+# cp /usr/share/ovmf.fd /run/user/1000/uefi.bin
+# qemu-system-x86_64 -bios /run/user/1000/uefi.bin
+\end{verbatim}
+  redhat 系列的會多分出 \verb=OVMF_CODE.fd= 與 \verb=OVMF_VARS.fd=，
+  是沒有必要這麼囉唆。
+  \\\\
+  另外可以設定 smbios 裡面的資訊，設成 Toyota 的主機板，dmidecode 就會顯示
+  \begin{verbatim}
+# qemu-system-x86_64 \
+    -smbios type=0,vendor='Gyoza Ltd' \
+    -smbios type=1,manufacturer=Toyota
+  \end{verbatim}
+  如果沒有指定 pci bus 或者 onboard 的晶片的話，他會根據傳入參數不同而跳來跳去
+  ，例如網卡，忽然 ens5，忽然 ens3, enp0s3 ...，可以用 -smbios type=41 來固定
+  \begin{verbatim}
+-netdev user,id=net0 \
+-device virtio-net-pci,netdev=net0,id=nic0,mac=52:54:00:12:34:56 \
+-smbios type=41,designation="Onboard LAN",instance=1,kind=ethernet,pcidev=nic0
+  \end{verbatim}
+  或者 pci 的話，可以用 bus 與 addr 來固定，這樣在 VM 啟動 script 設定就不會亂掉
+  \begin{verbatim}
+-netdev user,id=net0 \
+-device virtio-net-pci,netdev=net0,mac=52:54:00:12:34:56,bus=pcie.0,addr=0x5
+  \end{verbatim}
+
+  \subsection{rs232/serial parallel}
+  rs232 /serial 或 parallel port 有以下方法，把 host 導入成 guest 的 rs232
+  device
+  \begin{verbatim}
+-serial stdio
+-serial /dev/ttyXXX
+-serial /dev/parportN
+-serial file:output 只可以 write 到這個 file，所以在 guest 上讀，會失敗
+-serial tcp:[host]:port tcp host and port
+-serial unix:path unix domain socket
+  \end{verbatim}
+  或用 -<host-dev> -device 方法，這個範例用 unix domain socket
+  \begin{verbatim}
+先建造一個 domain socket 並且跟 stdin/stdout 連上關係
+$ socat - UNIX-LISTEN:/run/user/1000/s.sock
+再用 qemu 連上
+-chardev socket,path=/run/user/1000/s.sock,id=myrs232
+-device isa-serial,chardev=myrs232,iobase=0x408,irq=5
+起來後在 guest
+# cat < /dev/ttyS4
+  \end{verbatim}
+  在 host socat 那個 stdin 輸入文字時，會在 guest 上看到。/dev/tty 的輸出入，
+  但透過 tty driver 來只有 8250/16650 晶片的 data register 而已，其他 7 個
+  register 的內容只能從 in/out 指令來控制，然後外部不知如何輸入那 rs232
+  9pin 接頭的每根訊號。
+  \\\\
+  parallel 其實也只是一種 char device 而已，所以方法一樣
+  \begin{verbatim}
+-parallel /dev/parport0
+-parallel /dev/ttyXXX
+-parallel stdio
+...
+  \end{verbatim}
+  或用 -<host-dev> -device 方法
+  \begin{verbatim}
+-chardev parallel,path=/dev/parport0,id=myparallel
+-device isa-parallel,chardev=myparallel,iobase=0x378,irq=7,index=0
+  \end{verbatim}
+  但 /dev/parport0 是無法 read/write 的，他只有用 ioctl 方法，所以 echo
+  cat 對 /dev/parport0 是沒有用的。 測試結果是 -parallel 只有對到 host 的
+  /dev/parportN 有效，模擬辦法只能使用 qemu 在模擬軟體下面的設定，無法操作硬
+  體的 DB25 每個 pin 對應到 0x378 - 0x37A，status register 0x379 讀出來結果永
+  遠都是 216 (0xd8) 在 error busy 狀態，不過 可以寫入 0x37A control register，
+  然後 status 的 ACK 是 on 的，但是要得到 irq7 必須 ACK 是從 0->1 rising edge
+  才會 trigger irq7，所以即使 IRQEN 打開有時會有 irq7 但無法精準控制，當用
+  file: 或 stdio, unix socket 等方法都無法讓他讀出輸入改變 status。
+
+  \subsection{Display}
+  -display 輸出有幾種 type，就是使用哪種 widget set toolkit 的程式庫
+  \begin{itemize}
+    \item sdl, gtk, cocoa 分別是三種不同 toolkit API，cocoa 應該只在蘋果上
+      有。
+    \item vnc= 設定 vnc server， 這個等於 -vnc， qemu 的 vnc 不是標準 vnc，
+      是有他們特別的 audio channel，所以遠方如果有特別 client 是可以播放
+      guest 的聲音。
+    \item none 如果 VM 用來做 server 的，那可以不需要螢幕啊。
+  \end{itemize}
+  有另一個選項是 -nographic， 與 -display none 的差別是 nographic 只是沒有
+  graphic 輸出， 還是可以重導輸出到其他地方下，但 display none 就完全沒有螢幕。
+  \\\\
+  -vga 可以選擇 VGA 標準的晶片，這會跟 guest driver 有關，如果沒有晶片 driver
+  就用標準符合 VBE 的 std，所以也不見得很有用，裡面有 vmware 跟 virtio 兩個晶
+  片，可能效能會好一點。
+  \\\\
+  -vnc 中後面簡單的有
+  \begin{itemize}
+    \item host:port 只允許從 host 連上 5900 + port 的 vnc server，不給 host，
+      則表示任何 address 都能連上。
+    \item audiodev=audiodev 新的 VNC 有聲音，如果 VNC client 連上要求聲音，
+      可以用 -audiodev 設定一個 host 聲音，並且指定這個。
+  \end{itemize}
+  可以設立多個 -vnc，然後用一個 vnc client 連上。
+
+  \subsubsection{serial console 導向}
+  使用 -serial 可以把 text console 導出去，但這個必須 guest OS 有輸出到 rs232
+  去，在 Linux 中必須在 kernel command option (kernel append)中， 在 grub.cfg
+  中多加 console=tty1 console=ttyS0，
+  \begin{verbatim}
+linux	/@rootfs/boot/vmlinuz-6.12.31-amd64 console=tty1 console=ttyS0
+  \end{verbatim}
+  會把 text console 同時輸出到 tty1 ttyS0，在 qemu 中用 -serial 來導向 serial
+  \begin{itemize}
+    \item telnet host port\\
+      這很像用 terminal server, telnet 10.0.0.45 4444
+      \begin{verbatim}
+-serial tcp::4444,server=on
+telnet localhost:4444
+      \end{verbatim}
+    \item 使用 host 上空的 /dev/ttyX\\
+      \begin{verbatim}
+-serial /dev/tty6
+      \end{verbatim}
+      用 Ctrl-Alt-F6 切換過去
+    \item 使用目前 stdio，則目前 process 的 stdio 便有 serial console
+      \begin{verbatim}
+-serial stdio
+      \end{verbatim}
+    \item 使用 unix socket，必先建造一個 unix socket 檔， 如果把 socket
+      跟 stdio 連上，就跟用 stdio 選擇一樣，用 socat - 建造一個。
+      \begin{verbatim}
+socat - UNIX-LISTEN:/run/user/1000/s.sock
+-serial unix:/run/user/1000/s.sock
+      \end{verbatim}
+  \end{itemize}
+
+  \subsubsection{使用 novnc}
+  novnc 是個用 websocket 在 browser 裡面產生虛擬機器畫面的軟體，很多公司的
+  虛擬機器 web 管理軟體實際上都是用 novnc 做出來的，不然哪那麼厲害。
+  \\\\
+  下載 \href{https://github.com/novnc/noVNC}{novnc} 後，需要先產生一個
+  self-signed 的 certificate 在 top of source
+  \begin{verbatim}
+$ tar zxvf noVNC.tar.gz
+$ cd noVNC-1.6.0
+$ openssl req -new -x509 -days 3650 -nodes -out self.pem -keyout self.pem
+$ ./utils/novnc_proxy --vnc :5922 --listen :6822
+  \end{verbatim}
+  這時用 browser 使用 localhost:6822 去連結，就會出現 qemu console。
+  不過有的 browser 會 block 網頁偷資料的 plugin 會讓 novnc 的 shift 鍵等
+  失效，例如 firefox 的 resist fingerprinting 功能，這時要把他們拔掉才行，
+  目前用 google chrome based 會好點。
+  \\\\
+  其他的 solution 包括 Apache Guacamole 與 KasmVNC 應該也可以，都是在 browser
+  上連上遠方 VNC server，由於是 browser，所以他們裡面有 player，會跟 qemu vnc
+  server 要聲音，只要 qemu -vnc 裡面設定 audiodev 指向 pulseaudio server，就可
+  以遠端 vnc 撥 guest 的聲音。
+  \begin{verbatim}
+$ qemu-system-x86_64
+...
+-audiodev pa,id=mysnd,server=/run/user/1000/pulse/native
+-device ich9-intel-hda
+-device hda-micro,audiodev=mysnd
+-device hda-output,audiodev=mysnd
+-vnc :22,audiodev=mysnd
+  \end{verbatim}
+  這時用 browser 連就可以了
+
+  \subsection{音效卡模擬}
+  參照之前 X 的聲音講解了知， Linux 上有 alsa, pulseaudio,
+  pipewire, sdl 等多種 API，所以 -audiodev 有很多種 host 的聲音選擇
+  \begin{verbatim}
+老方法
+-audio <host-snd>,model=<guest-model>[,prop=value]
+新方法
+-audiodev <host-snd>,id=mysound[,prop=value]
+-device <guest-chip>,audiodev=mysound
+  \end{verbatim}
+  <host-snd> 主要有
+  \begin{verbatim}
+alsa
+pa
+pipewire
+sdl
+  \end{verbatim}
+  <guest-model> 有
+  \begin{verbatim}
+$ qemu-system-x86_64 -audio model=help
+Valid sound card names (comma separated):
+ac97        Intel 82801AA AC97 Audio
+adlib       Yamaha YM3812 (OPL2)
+cs4231a     CS4231A
+es1370      ENSONIQ AudioPCI ES1370
+gus         Gravis Ultrasound GF1
+hda         Intel HD Audio
+sb16        Creative Sound Blaster 16
+virtio      Virtio Sound
+  \end{verbatim}
+  <guest-chip> 設定拆比較細，有的要多一些 device 掛在後面，還是要用 qemu
+  -device ? 看比較準，一個成功的例子用 ich9-intel-hda，還有 hda 的 speaker
+  輸出，據說有的 OS driver 要用 ich9 的才會成功
+  \begin{verbatim}
+-audiodev pa,id=mysnd,server=/run/user/1000/pulse/native
+-device ich9-intel-hda
+-device hda-micro,audiodev=mysnd
+-device hda-output,audiodev=mysnd
+  \end{verbatim}
+  還有 host 上的聲音會多一個 mysnd 的輸入，這個輸入聲音
+  要去檢查有沒有打開來。
+
+  \subsection{USB bus 模擬}
+  USB 有幾個標準 register level 的 interface，USB 控制晶片掛在 PCI/ISA 下，
+  是不用寫自有晶片 OS driver 的。
+  \begin{itemize}
+    \item USB 1.x ohci,uhci
+    \item USB 2.0 ehci
+    \item USB 3.0 xHCI，必須 -machine 要有 PCI bus 的板子。
+  \end{itemize}
+  單用 -usb 等於啟動 USB 1.x uhci 在 PIIX3 chipset，並且自動有個 id usb-bus，
+  所以可以直接用 usb-bus.0，不過使用 -device 可以比較一致，只是 usb controller
+  製造公司不一樣， 然後他是 bus 所以沒有像其他 -somedev 一樣使用 -usbdev，使用
+  \href{https://qemu-project.gitlab.io/qemu/system/devices/usb.html}
+  {-device usb-xxx} 連接，每個  usb-xxx 都有 bus 跟 port 兩個參數。
+  \begin{verbatim}
+# qemu -device piix3-usb-uhci,id=uhci -device usb-storage,bus=uhci.0,drive=drive-id
+# qemu -device usb-ehci,id=ehci -device usb-net,bus=ehci.0,netdev=netdev-id
+# qemu -device qemu-xhci,id=xhci -device usb-tablet,bus=xhci.0,port=1
+  \end{verbatim}
+  範例使用用古老的 -usb 與 -drive 代替 -blockdev，前兩行用 -usb 與 usb-tablet
+  ，後三行設定一個 usb drive。
+  \begin{verbatim}
+# qemu-system-x86_64 \
+      -usb                                             \
+      -device usb-tablet,bus=usb-bus.0                 \
+      -drive if=none,id=usbstick,file=/path/to/image   \
+      -device usb-ehci,id=ehci                         \
+      -device usb-storage,bus=ehci.0,drive=usbstick
+  \end{verbatim}
+  這是 guest 上模擬有 usb 控制器，並不是 host 上的 usb 進到 qemu 去，所以
+  不是很有用，因為就用途來說，鍵盤用 PS/2, USB 對使用者沒差，網路與硬碟可以
+  用一般 PCI 模擬，不需要用 usb 網路跟 usb 硬碟反而更多 protocol 更慢，甚至
+  host 上的 usb 碟，可以用 /dev/sdx 直接當 file 的存取 image 就好。
+  \\\\
+  所以除了開發，除錯等用途， 真正終端使用者有用要從 guest 存取 host 上的 usb
+  ，必須用 passthrough，不過即使是 passthrough，那也要 guest 上有 USB 模擬。
+
+  \subsection{IPMI 模擬}
+  IPMI system interface 也是 register level 的 interface，可以掛上他，然後
+  遠端就可以管理這台 VM，像真的 server 一樣，開機關機，溫度幾度等。
+  \\\\
+  目前可以有
+  \begin{itemize}
+    \item internal 使用內建 device，不過這沒有完整的 ipmi 功能，
+      只有 system interface 沒有網路能力，只能在 guest 裡面用
+      \begin{verbatim}
+# opentool -I open <command>
+      \end{verbatim}
+    \item external 必須使用 openipmi 套件裡面的 ipmi\_sim 模擬，並且從一個
+      chardev 倒回。
+  \end{itemize}
+
+  \begin{center}
+    \includegraphics[width=0.4\textwidth]{images/vm-ipmi-internal.png}
+  \end{center}
+  \begin{center}
+    \includegraphics[width=0.4\textwidth]{images/vm-ipmi-external.png}
+  \end{center}
+  internal, IPMI system interface 使用 pci, bt，sdrfile= frudatafile= 兩
+  個參數可以指定假的 sdr 與 fru。
+  \begin{verbatim}
+# qemu-system-x86_64 \
+    -device ipmi-bmc-sim,id=mybmc
+    -device pci-ipmi-bt,bmc=mybmc
+  \end{verbatim}
+  使用 external 才有 lan, lanplus 界面，所以在 guest 裡面裝 ipmitool 只能用
+  -I open
+  \begin{verbatim}
+# lspci
+00:00.0 Host bridge: Intel Corporation 440FX - 82441FX PMC [Natoma] (rev 02)
+00:01.0 ISA bridge: Intel Corporation 82371SB PIIX3 ISA [Natoma/Triton II]
+00:01.1 IDE interface: Intel Corporation 82371SB PIIX3 IDE [Natoma/Triton II]
+00:01.3 Bridge: Intel Corporation 82371AB/EB/MB PIIX4 ACPI (rev 03)
+00:02.0 VGA compatible controller: Device 1234:1111 (rev 02)
+00:03.0 IPMI Interface: Device 1234:1112 (rev 01)
+00:04.0 Ethernet controller: Intel Corporation 82540EM Gigabit Ethernet Controller (rev 03)
+
+# ipmitool -I open power status
+Chassis Power is on
+  \end{verbatim}
+  他這內建的 ipmi device 沒有很大用途，很多資訊都沒有，也沒有 lan interface。
+  \\\\
+  external, system interface 用 ISA,KCS 試試看
+  \begin{verbatim}
+# ipmi_sim -c lan.conf -s run/bmc-stat-dir/ -f bmc.conf -d -n
+# qemu-system-x86_64 \
+    -chardev socket,id=ipmi0,host=localhost,port=9002,reconnect=10 \
+    -device ipmi-bmc-extern,id=bmc0,chardev=ipmi0 \
+    -device isa-ipmi-kcs,bmc=bmc0,irq=5
+  \end{verbatim}
+  當用 external 時，BMC 的設定 bmc.conf 檔，這是用來設定小 BMC 系統的能力的。
+  \begin{verbatim}
+# This is an example simulation setup for ipmi_sim.  It creates a single
+# management controller as a BMC.  That will have the standard watchdog
+# sensor and we add a temperature sensor.
+
+# The BMC is the MC at address 20
+mc_setbmc 0x20
+
+# Now add the BMC
+mc_add 0x20 0 no-device-sdrs 0x23 9 8 0x9f 0x1291 0xf02 persist_sdr
+sel_enable 0x20 1000 0x0a
+
+# Add a temperature sensor and its SDR.  Note that sensor 0 is already
+# taken as the watchdog sensor.
+sensor_add 0x20 0 1 0x01 0x01
+#main_sdr_add 0x20 \
+#            00 00 51 01 31 \
+#            20 00 01 03 01 67 88 01 01 c0 0f c0 7f 38 38 00 \
+#            01 00 00 01 00 00 00 00 00 03 60 b0 00 b0 00 a0 \
+#            90 70 00 00 00 00 00 00 00 00 c6 'D 'J 't 'e 'm \
+#            'p
+# Start with the value set to 0x60
+sensor_set_value 0x20 0 1 0x60 0
+# Set just the upper thresholds with the values 0x70, 0x90, and 0xa0
+sensor_set_threshold 0x20 0 1 settable 111000 0xa0 0x90 0x70 00 00 00
+# Enable all upper threshold events events
+sensor_set_event_support 0x20 0 1 enable scanning per-state \
+        000111111000000 000111111000000 \
+        000111111000000 000111111000000
+
+# Turn on the BMC
+mc_enable 0x20
+  \end{verbatim}
+  IPMI LAN interface 的模擬 server，要注意那個 port 跟 qemu 的設定要一致
+  \\\\
+  lan.conf
+  \begin{verbatim}
+# A configuration file for lanserv or ipmi_sim to configure the various
+#communication parameters for the device.
+
+# This is a name used to identify this instance, and used to create
+# the default name of the emulator startup command file and eventually # the storage facility for permanent storage.
+name "mybmc"
+
+#
+# Work on the BMC first
+set_working_mc 0x20
+
+  # Define a LAN channel on channel 1
+  startlan 1
+    # Define an IP address and port to listen on.  You can define more
+    # than one address/port to listen on multiple addresses.  The ::
+    # listens on all addresses.
+    addr :: 9002
+
+    # Maximum privilege limit on the channel.
+    priv_limit admin
+
+    # Allowed IPMI 1.5 authorization types
+ #   allowed_auths_callback none md2 md5 straight
+ #   allowed_auths_user none md2 md5 straight
+ #   allowed_auths_operator none md2 md5 straight
+ #   allowed_auths_admin none md2 md5 straight
+
+   # guid for IPMI 2.0 authorization  You can also use a string
+    guid a123456789abcdefa123456789abcdef
+    #guid "I_AM_A_REAL_BMC!"
+
+    # You can specify a BMC key for IPMI 2.0 authorization.  See the
+    # spec for details.
+    #bmc_key "abcdefghijklmnopqrst"
+
+    # A program to get and set the LAN configuration of the interface.
+    #lan_config_program "/usr/local/bin/ipmi_sim_lancontrol eth0"
+    lan_config_program "./ipmi_sim_lancontrol em1"
+  endlan
+
+  #chassis_control "./ipmi_sim_chassiscontrol 0x20"
+
+  # Define a serial VM inteface for channel 15 (the system interface) on
+  # port 9002, just available to the local system (localhost).
+  serial 15 0.0.0.0 9002 codec VM ipmb 0x20
+
+  # startcmd is what to execute to start a VM associated with the
+  # codec above (localhost 9002).  It also starts a console serial port
+  # on port 9003 that is also used as the monitor interface
+  startcmd "/usr/local/bin/qemu-system-x86_64 --enable-kvm -nographic
+    -net nic,model=e1000,macaddr=52:54:00:12:34:59
+    -net user,hostfwd=tcp::5555-10.0.2.15:22
+    -chardev socket,id=ipmi0,host=localhost,port=9002,reconnect=10
+    -device isa-ipmi,chardev=ipmi0,interface=bt,irq=5"
+
+  # Start startcmd at startup?  Default is false.
+  startnow true
+
+  # The amount of time to wait for the startcmd to do a graceful shutdown
+  # on a powerdown request.  The simulator will send a request to the
+  # target, wait this amount of time, and then do a SIGTERM kill on the
+  # process.  If this is zero, a SIGTERM will not be done (nor will a SIGKILL).
+  # Note that if the simulator does not have a connection to the VM, the
+  # graceful shutdown is skipped and a SIGTERM is done immediately.
+  # Default time is 60 seconds.
+  #poweroff_wait 30
+
+  # The amount of time to wait for SIGTERM to kill the process.  If the process
+  # does not terminate in this period of time, send a SIGKILL kill.  If this
+  # is zero, don't send the SIGKILL.  Default time is 20 seconds.
+  #kill_wait 5
+
+  # Now add some users.  User 0 is invalid, user 1 is the special "anonymous"
+  # user and cannot take a username.  Note that the users here are only
+  # used if the persistent user config doesn't exist.
+  #    # valid name    passw      priv-lim max-sess allowed-auths
+  user 1 true  ""      "test"     user     10       none md2 md5 straight
+  user 2 true  "admin" "password" admin    10       none md2 md5 straight
+
+ # sol "/dev/ttyS0" 115200 history=4000 historyfru=10
+  \end{verbatim}
+
+\section{其他功能}
+  \subsection{monitor}
+  qemu 有個 monitor 功能是可以輸入 qemu 自己的
+  \href{https://www.qemu.org/docs/master/system/monitor.html}{命令}
+  模擬一些機器操作，例如插入光碟，USB 碟等可以熱拔插裝備，重開機
+  (cold reboot)，或者輸入特殊鍵 ctrl-alt-f1 鍵等等。在有 GUI 的 console
+  \begin{itemize}
+    \item Ctrl-alt-1 進入 VGA console
+    \item Ctrl-alt-2 進入 monitor session
+    \item Ctrl-alt-3 進入 serial port 這也是 serial console
+    \item Ctrl-alt-4 進入 parallel port
+  \end{itemize}
+  命令中
+  \begin{itemize}
+    \item \verb=system_reset= reboot。
+    \item \verb=system_powerdown= shutdown。
+    \item \verb=device_add= 增加 device ，同理有 netdev, drive add 功能。
+    \item \verb=hostfwd_add= tcp/udp 的 port forwarding
+    \item change 置換 block 設備，光碟等等。
+    \item sendkey 可以送任何鍵盤按鍵
+    \item info 各種 VM 的 資訊，例如 info irq, info pci ..
+  \end{itemize}
+  在 qemu 命令中有 -mon 或 -monitor 選項，可以把他跟 serial 選項一樣連到
+  一個 unix domain socket
+  \begin{verbatim}
+-monitor /dev/tty5
+-monitor unix:/tmp/file.mon,server,nowait
+-monitor tcp::55555,server=on
+  \end{verbatim}
+  然後 host shell 可以光用 socat 或者 nmap 裏面的 ncat 把原本用 ctrl-alt-2
+  才能輸入的命令送給 guest
+  \begin{verbatim}
+$ echo system_powerdown | socat - UNIX-CONNECT:/tmp/file.mon
+$ echo system_reset | ncat -U /tmp/file.mon
+$ echo quit | ncat -U /tmp/file.mon
+  \end{verbatim}
+
+  \subsection{qemu 儲存設備}
+  qemu-img 基本內建功能
+  \begin{itemize}
+    \item sanpshot\\
+      在每個想要的硬碟狀態設 snapshot 點，將來可以把硬碟回到 snapshot 狀態。
+      \begin{verbatim}
+# qemu-img snapshot -c init vdisk.img
+# qemu-img info vdisk.img
+# qemu-img snapshot -a init vdisk.img
+      \end{verbatim}
+    \item \verb=backing_file=\\
+      \verb=backing_file= 的用法，就是一個 img 如果他有 \verb=backing_file= 時
+      ，還是繼續用 \verb=backing_file= 當 base，新的 img 會只有 base 跟他的差
+      別紀錄而已，最常的作法就是先安裝一個系統，這個系統成為 base, 
+      \verb=backing_file=，然後以後所有的新 img 都 base 在這個上面建立新的。
+      \begin{verbatim}
+# qemu-img create -f qcow2 debian.img 20G
+# qemu-img create -f qcow2 -F qcow2 -o backing_file=debian.img debian-dev.img
+# qemu-img create -f qcow2 -F qcow2 -b debian.img debian-desktop.img
+      \end{verbatim}
+      以上面為例子，則 debian.img 是基底 img，只裝了基本系統，然後
+      debian-dev.img 他的 base 是 debian.img，所以他不用重裝 debian 基本
+      系統就可以直接開機了，然後可以安裝開發需要的 gcc,make 等等東西，但 base
+      的 debian.img 還是沒有改變，這些新裝的套件只會紀錄在 debian-dev.img
+      裡而已。同樣道理，我們想要玩 GUI 的玩具，也可以這樣裝一個
+      debian-desktop.img，真是很方便。
+    \item convert\\
+      轉換不同 format，這好處是可以轉換 vmware 的 type 0 disk vmdk 或
+      microsoft vhd，使用 raw 的 format。
+      \begin{verbatim}
+# qemu-img convert -O vmdk disk.raw disk.vmdk
+# qemu-img convert -O vhd disk.raw disk.vhd
+      \end{verbatim}
+      -f 是 source format, -O 是 target format，不特別指定的話，會自己去抓。
+      此時的 disk.vmdk 是 vmware type 0的， 我們可以下載 vmware-vdiskmanager
+      轉成 compress 的 type 5。
+      \begin{verbatim}
+# vmware-vdiskmanager -r disk.vmdk -t 5 disk_type disk-5.vmdk
+      \end{verbatim}
+  \end{itemize}
+
+  \subsubsection{直接 disk image 操作}
+  對於 disk image 檔的操作，可以在 host 直接切割， 不需要開 guest 才能做。
+  如果是 raw 的形式，最簡單， 用 fdisk, parted, partx, losetup, udisksctl 掛
+  起，用 mkfs，mount 起來讀寫，首先建造 raw disk，可以用 qemu-img 也可用傳統
+  工具 dd
+  \begin{verbatim}
+# qemu-img create -f raw disk.raw 1g
+# dd if=/dev/zero of=disk.raw bs=1M count=1000
+  \end{verbatim}
+  再來 partition，先用 losetup 掛上 loop device
+  \begin{verbatim}
+# losetup -P -f disk.raw (losetup --partscan --find --show disk.raw)
+# losetup
+NAME       SIZELIMIT OFFSET AUTOCLEAR RO BACK-FILE                     DIO LOG-SEC
+/dev/loop0         0      0         0  0 /home/cyril/projects/vm/disk.raw   0     512
+
+# fdisk /dev/loop0
+# parted /dev/loop0
+# mkfs /dev/loop0p1
+# mount /dev/loo0p1 /mnt
+# umount /dev/loop0p0
+  \end{verbatim}
+  loop device 最後要解開
+  \begin{verbatim}
+# losetup -d /dev/loop0
+  \end{verbatim}
+  不過 fdisk 也能直接對 raw image 操作，完全不用動到 root losetup
+  \begin{verbatim}
+$ /sbin/fdisk disk.raw
+$ /sbin/parted disk.raw
+  \end{verbatim}
+  parted 的命令就是
+  \begin{itemize}
+    \item print
+    \item select disk.raw
+    \item mklabel msdos
+    \item mkpart primary ext4 1M 90\% (通常從 sector 2048, 1M 開始)
+    \item mkpart primary fat32 90\% 100\%
+    \item set 1 boot on
+    \item unit s (單位用 sector，更精準，mkpart 可以用 2048 開始)
+  \end{itemize}
+  mkfs 直接 offset 到 1 M，這會根據不同 fs 有不同選項
+  \begin{verbatim}
+$ /sbin/mkfs.ext4 -E offset=$((2048 * 512)) disk.raw
+$ /sbin/mkfs.fat --offset 2048 -F 32 disk.raw
+  \end{verbatim}
+  如果有 udisks2 套件，可以用 udisksctl，能在一般 user 直接操作 disk.raw
+  \begin{verbatim}
+$ udisksctl loop-setup --file disk.raw
+Mapped file disk.raw as /dev/loop0.
+$ udisksctl mount --block-device /dev/loop0p1
+Mounted /dev/loop0p1 at /media/cyril/1a0eacfb-beb7-41b0-a775-fd90889604c5
+$ ls /media/cyril/1a0eacfb-beb7-41b0-a775-fd90889604c5
+lost+found
+Mounted /dev/loop0p1 at /media/cyril/D628-4E2B
+$ udisksctl unmount --block-device /dev/loop0p1
+$ udisksctl loop-delete --block-device /dev/loop0
+  \end{verbatim}
+
+  \subsubsection{qemu-nbd}
+  如果是 qcow2 的形式，可以用 qemu-nbd 來掛上，必須 kernel 有 nbd driver，這樣
+  會形成 /dev/nbd0 device。
+  \begin{verbatim}
+# modprobe nbd max_part=8
+# qemu-nbd --connect /dev/nbd0 mydisk.qcow2
+
+# fdisk /dev/nbd0
+# mkfs.fat /dev/nbd0p1
+# mount /dev/nbd0p1 /mnt
+# umount /dev/nbd0p1
+
+# qemu-nbd --disconnect /dev/nbd0
+  \end{verbatim}
+  nbd device 其實也不是完全為了 qemu，其實 nbd 是個 network block device，原
+  本是為了網路丟來丟去 block device 用的，所以其實本來工具是 nbd-server 與
+  nbd-client。
+  \begin{verbatim}
+# nbd-server 12345 /dev/sda
+# nbd-server 12345 mydisk.img
+# nbd-client 10.0.0.10 12345 /dev/nbd0
+  \end{verbatim}
+  只不過 qemu-nbd 本身也有 nbd-server 功能並且能讀懂 qcow2 format，用
+  \begin{verbatim}
+# qemu-nbd --port=12345 vdisk.img。
+  \end{verbatim}
+
+  \subsubsection{guestfs}
+  要處理任意的 disk image 的話，有一個 guestfs 很厲害，qcow2, vmdk, hyper-V, 
+  virtualbox 等，另外他是用 FUSE 的，所以不需要 root 權限就能 mount 上一個
+  disk image，很是方便，但也因為如此命令很多。安裝package libguestfs-tools，
+  有一個 interactive 的 guestfish shell。例如，即使 disk.img 是 qcow2 格式
+  \begin{verbatim}
+  $ guestfish --add disk.img
+  \end{verbatim}
+  這樣會進入一個 shell mode, 有很多命令就是, 像 part-disk, mkfs, ... 有的跟系
+  統上的很像但其實已經都是 FUSE API 寫成的 guestfish 的命令了。
+  \\\\
+  guestfs有幾個重要的步驟
+  \begin{itemize}
+    \item add 就是 -{}-add, -a 加 disk image，第一件事就是用命令 guestfish -a。
+    \item launch (run), run 一個VM。
+    \item mount, mount filesystem。
+    \item 其他command, ls, mkfs, write, edit, ....  
+  \end{itemize}
+  例子如下
+  \begin{verbatim}
+><fs> run
+><fs> list-devices
+/dev/sda
+><fs> part-disk /dev/sda mbr
+><fs> list-partitions
+/dev/sda1
+><fs> mkfs ext4 /dev/sda1
+><fs> mount /dev/sda1 /
+><fs> ls /
+  \end{verbatim}
+  當然有很多 part-xxx 的命令來改變增加 partition, 最後我們用 mkfs ext4 來創造
+  一個 filesystem。 如果已經有一個 disk.img 裏面有 filesystem 了，用 -i 會自動
+  mount 上 filesystem 用 --ro 會只有 read only.
+  \begin{verbatim}
+$ guestfish --ro -i --add disk.img
+  \end{verbatim}
+  用 shell script 可以用 : 分開不同 command
+  \begin{verbatim}
+$ guestfish cmd [args...] : cmd [args...] : cmd [args...] ...
+  \end{verbatim}
+  可以寫成 guestfish 懂的命令 script， 可以將這些 FUSE 寫成的命令，做成 shell
+  script 然後跑。 另外還有 guestmount 是很好用的，覺得比較直觀。但這需要已經
+  有 filesystem 在上面了。要先有 disk, 切 partition, vgcreate, mkfs 的動作還是
+  要 guestfish，
+  \\\\
+  把 centos.qcow2 裏面的 /dev/sda1 mount 到mnt 這目錄。
+  \begin{verbatim}
+$ guestmount -a centos.qcow2 -m /dev/sda1 mnt
+  \end{verbatim}
+  把centos.qcow2 裏面所有的 partition mount read-only 到mnt 這個目錄。
+  \begin{verbatim}
+$ guestmount -a centos.qcow2 -i --ro mnt
+  \end{verbatim}
+  unmount mnt
+  \begin{verbatim}
+$ guestunmount mnt
+  \end{verbatim}
+  但 guestunmount 有個 race condition的問題，就是雖然 guestunmount 好像好了,
+  return 了，但其實他一直還在寫入，所以建議是要一直查那個 pid 是不是真的已經
+  死掉了，如果還沒，就不能用這個剛 unmount 的 image。
+  \\\\
+  guestfs 的3 個 man page 寫的不錯，一開始就是很實用的 example, 所以看這
+  man page 就很好用。總之 -a 是加一個 disk image, -i 會自動 mount 裏面的
+  partition 的 filesystem ，所以如果是空的就不行用 -i , -r 是 read only,
+  -w 是read/write, -d 是 libvirt 上的 domain 裏面的 image，這幾個比較常用。
+
+  \subsection{spice}
+  是 VM 的遠端 desktop protocol，這有點像 multiseat 的遠端 protocol 功能，
+  透過網路把 video, audio, mouse 等設備在遠端存取。標準 VNC 是沒有聲音的，
+  所以當時是有 spice protocol 來傳輸整個 console，不過 qemu 後來能把
+  pulseaudio 之類的 sound server 也夾帶在 VNC 傳輸中，所以只要用 browser
+  來連 qemu vnc console 也能有聲音了，不管是 spice protocol 或者特別 qemu
+  VNC protocol， 如果有一台超強的 VM server，然後上面 run 很多 VM，每台 VM
+  可以透過 spice 服務其他房間的使用者。
+  \\\\
+  remmina 是個有 vnc, rdp, spice, nx, xdmcp protocol 的遠端 desktop client，
+  另有個 virt-viewer 也能處理 vnc 與 spice，是個 vnc/spice client ，他可以用
+  spice://192.xx.xx.xx:5900/ 來連結一個遠端的 qemu VM，只要這個 VM 他啟動是
+  有支援 spice 的，那 video, audio 都可以連到 local 來。 
+  \begin{itemize}
+    \item video 使用特殊的 qxl pci device ， guest 上最好有特殊 qxl driver
+      ， qemu 啟動時使用 -vga qxl。
+    \item 特別運用為 guest 與 host 間 clipboard 的 copy/paste 可互通，可以使
+      用 spice agent (vdagent)，guest 要裝一個 spice agent，透過一個 host 上
+      的 vdi port device ，形成一個 spice client 直接跟 guest agent 溝通的
+      channel。 qemu 本身是有連結 VDI (virtual device interface) 的 library
+      的一個 spice server 
+  \end{itemize}
+  基本 VM 啟動時的 video 用 qxl, audio 用之前的 intel hda，設定 spice port
+  \begin{verbatim}
+qemu-system-x86_64 \
+    -machine vmport=off -spice port=30001,disable-ticketing
+    -vga qxl
+    -audiodev pa,id=mysnd,server=/run/user/1000/pulse/native
+    -device ich9-intel-hda
+    -device hda-micro,audiodev=mysnd -device hda-output,audiodev=mysnd
+
+需要特殊 spice agent 時
+
+qemu-system-x86_64 \
+    -device virtio-serial \
+    -chardev spicevmc,id=vdagent,debug=0,name=vdagent \
+    -device virtserialport,chardev=vdagent,name=vdagent
+\end{verbatim}
+
+  \subsection{檔案共享- 9p}
+  host 跟 guest 的檔案直接互通，以往可以用 NFS, SMB 這樣的網路檔案系統透過網路
+  連結，但現在可以透過 9pfs，直接 local 檔案系統就可連結，qemu 用 -virtfs，或
+  用 -fsdev -device 方法 export 一個目錄，讓 guest 來 mount 上檔案系統，在
+  host 要用
+  \begin{verbatim}
+qemu-system-x86_64 \
+-virtfs local,path=share-dir,mount_tag=g-tag,security_model=mapped,id=fs1,multidevs=remap
+或者
+-fsdev local,security_model=mapped,id=fsdev1,path=share-dir,multidevs=remap \
+-device virtio-9p-pci,id=fs1,fsdev=fsdev1,mount_tag=g-tag
+  \end{verbatim}
+  來 export 出要分享的目錄， security model 定義有
+  \begin{itemize}
+    \item passthrough 檔案的 security 跟在 host 一樣，qemu 需要 root 權限。
+    \item mapped-xattr 檔案 uid, gid, mode bits and link target 會存在檔案
+      attribute 裡面。
+    \item mapped-file 檔案 attributes 存在一個 \verb=.virtfs_metadata= 目錄
+      ，用這方法 export 的檔案，有些需要 attribute 的工具程式無法使用。
+    \item mapped 等於 mapped-xattr。
+    \item none 沒有 security，這也太危險了。
+  \end{itemize}
+  所以能用的就是 mapped-xattr。
+  multidevs 是如果很多 device share 9p 檔案時，那 host 檔案的 inode number
+  ，也就是檔案識別 id 以什麼方式重現在 guest 上， remap 會把 host inode
+  remapping 成不同 id。
+  \\\\
+  mount tag 就是將來 guest 會用來 mount 的
+  tag，在 guest 要用
+  \begin{verbatim}
+# modprobe 9p 9pnet_virtio
+# mount -t 9p -o trans=virtio g-tag /mnt -oversion=9p2000.L
+  \end{verbatim}
+
+  \subsection{Live Migration}
+  將正在執行的 VM 搬動到另一台 host 為 migration，這通常在管理，備份等情況，
+  不將目前執行 VM 給打斷，而能直接轉到另一台 host 去。
+  在 monitor 中有 migrate 命令。 
+
+\section{虛擬網路}
+內定 qemu 的網路是 -netdev user，是 user space networking 的意思，這是一個
+模擬 ppp/slip/cslip 的 SLIRP 網路，TCP/IP stack 是實做在 user space qemu 裡
+面，由裡面提供 NAT 與 port forwarding，通常也會自帶一個 dhcp server 跟 tftp
+server ，是自己的 1 to 1 NAT，裡面可以看到外面，外面看不到裡面，裡面的 VM
+看不到彼此，內定 network 是 10.0.2.0/24，DHCP 得到 IP 是 10.0.2.15， host
+是 10.0.2.2， default route 10.0.2.2，DNS 10.0.2.3，user network 的效率不是
+很好，就是測試使用。
+\\\\
+要外面能連進去，可以 -net user 做 port address translation (PAT)，轉 host
+tcp 4321 變成 guest tcp 22， 不要用 10.0.2.0/24 網路，改用 192.168.1.0/24
+\begin{verbatim}
+-net user,hostfwd=tcp::4321-:22,net=192.168.1.0/24
+\end{verbatim}
+新方法
+\begin{verbatim}
+-netdev user,id=mye1000,hostfwd=tcp:127.0.0.1:4321-:22,net=192.168.1.0/24
+-device e1000,netdev=mye1000,mac=52:54:98:76:54:32
+\end{verbatim}
+-netdev user 有一個 built-in DHCP server 總共 16 個從 15 \~{} 31，所以用
+dhcpstart=100 來表示從 100 \~{} 115。 也有 guestfwd 可外接網路或一個 netcat
+命令來導出不同 host port。
+\begin{verbatim}
+-netdev user,id=mye1000,dhcpstart=100,\
+guestfwd=tcp:10.0.2.100:1234-tcp:10.10.1.1:4321,\
+'guestfwd=tcp:10.0.2.100:1234-cmd:netcat 10.10.1.1 4321'
+\end{verbatim}
+
+新版 qemu 提供 socket 網路，如果只想單純要測試兩個 VM 間的網路功能， 可以用
+-netdev socket，-netdev stream 或 -netdev dgram，這只是 socket 程式中用 socket
+相連接的 TCP/UDP 連接，就像用 netcat/socat 一樣使用 socket, file descriptor 轉
+接。
+\begin{verbatim}
+$ qemu-system-x86_64 -m 2g server.img\
+  -device e1000,netdev=n1,mac=52:54:00:12:34:56 \
+  -netdev socket,id=n1,listen=127.0.0.100:12345
+
+$ qemu-system-x86_64 -m 2g client.img\
+  -device e1000,netdev=n1,mac=52:54:00:12:34:57 \
+  -netdev socket,id=n1,connect=127.0.0.100:12345
+\end{verbatim}
+只須改 mac 不一樣就行，主要用 listen 與 connect 兩個來串連一個看不到的 socket
+(file descriptor)，也可以用 fd= 來指定一個已知打開的 file descriptor。
+\\\\
+虛擬網路的使用方法非常多，先說結論是
+\begin{itemize}
+  \item 如果最簡單測試啟動 vm 內某功能，沒有用到網路，可用內定 user space 網路
+    ，好處是不用 root 就可啟動，但網路最慢，外面要連進去需要 tcp port forward
+    ，不管是 hostfwd 或 guestfwd 的轉換。
+  \item 只想測試兩個 VM 間網路功能，用 -netdev socket, stream, dgram。
+  \item 除了 user, socket 網路外， qemu 只能用 tap interface 連通 kernel。
+  \item 如果要一群內部 VM 自成一國，想要 NAT IP masquerade，用 Linux bridge +
+    tap，但這裡面自己要設 IP 或 DHCP server 或 DHCP relay。
+  \item 如果想要 VM 直接連通外部使用外部 DHCP，像真的多加一台電腦，用直通
+    interface macvtap。
+  \item 如果想要大型管理，用 openvswitch。
+  \item 如果 VM 不是 qemu 而是 container，可用直通 interface macvlan 或
+    veth + (openvswitch | Linux bridge)。
+  \item 如果有非常貴的 Intel, Broadcom 10G 以上企業級商用網卡，用 PCIe SRIOV。
+\end{itemize}
+
+  \subsection{tap + Linux bridge}
+  光 NAT/PAT 無法玩網路拓樸， 我們要讓 VM 能看到彼此，必須讓 host 網路界面跟
+  guest 網路界面連結， qemu 只能用假的 tap interface 跟 host 產生互相連結， 
+  然後用個 bridge 把大家連起來
+  \begin{verbatim}
+# ip tuntap add mode tap tap0
+# ip link set tap0 up
+# qemu-system-x86_64 \
+    -netdev tap,id=n0,ifname=tap0,script=no,downscript=no \
+    -device rtl8139,netdev=n0,mac=52:54:00:65:43:21
+
+# ip tuntap add mode tap tap1
+# ip link set tap1 up
+# qemu-system-x86_64 \
+    -netdev tap,id=n1,ifname=tap1,script=no,downscript=no \
+    -device e1000,netdev=n1,mac=52:54:00:12:34:56
+
+# ip link add dev br0 type bridge
+# ip link set dev br0 up
+# ip link set dev tap0 master br0
+# ip link set dev tap1 master br0
+  \end{verbatim}
+  其他 interface 都無法直接連接 qemu，不管是真的 eth 還是其他 veth, macvlan..
+  都不行， 使用 tap/bridge 後，就沒有自動的網路 10.0.2.0/24 與 DHCP server 在
+  裡面，也沒有 IP 了，必須加入的網路要有一個 DHCP 才行，或在 guest 裡面自己設
+  定 IP。
+  \\\\
+  選項裡面的 bridge 還有 -netdev, -nic, -net 的 bridge 選項，需要所謂 bridge
+  helper，與 bridge.conf 設定， 其實就是在做上面的事情， 要建立 tap, br0 等
+  interface 都要 root 權限， 而 script, downscript 也是一樣，去看
+  /etc/qemu-ifup 就會發現只是很簡單 script 做上面的命令而已，所以沒有很大意義
+  ， 不需要去管這些選項，script 跟 downscript 都設成 no，就不會煩人的訊息。
+
+  \subsection{真實網路}
+  不過前面這樣也只是一群 VM 在裡面而已，與真實世界連結，可以一群 VM 在 private
+  network 加上外面 interface NAT IP masquerade 出去與 直接 VM 是屬於 public
+  network 的一部分兩種做法。這都必須先把 ipv4 forwarding 功能打開
+  \begin{verbatim}
+echo 1 > /proc/sys/net/ipv4/ip_forward
+  \end{verbatim}
+
+  \subsubsection{part of public network}
+  必須把 br0 設成 gateway 才行，這是因為只有 bridge 才有 forwarding 功能，一般
+  port 是沒有的，
+  因此必須先把系統上真 ethernet 的 ip 拔掉，注意 dhcp client 的設定，並且殺掉
+  dhcp client 的 process ，換上 br0, 再把大家 interface 接上 br0，假設外部
+  IP 是 10.0.0.45。
+  \begin{scriptsize}
+  \begin{verbatim}
+# ip link set eno1 down
+# ip addr del 10.0.0.45/24 dev eno1
+# ip link set tap0 master br0
+# ip link set eno1 master br0
+# ip link show master br0
+2: eno1: <BROADCAST,MULTICAST> mtu 1500 qdisc fq_codel master br0 state DOWN mode DEFAULT group default qlen 1000
+    link/ether 98:90:96:b8:ea:40 brd ff:ff:ff:ff:ff:ff
+    altname enp0s25
+    altname enx989096b8ea40
+6: tap0: <BROADCAST,MULTICAST> mtu 1500 qdisc noop master br0 state DOWN mode DEFAULT group default qlen 1000
+    link/ether d6:c3:82:bd:5d:89 brd ff:ff:ff:ff:ff:ff
+  \end{verbatim}
+  \end{scriptsize}
+  重啟 br0 的 dhcp，由於 eno1 在 br0 內，裡面 packet 會 forward
+  \begin{verbatim}
+# dhclient br0
+或
+# systemctl restart systemd-networkd
+  \end{verbatim}
+  或者自己設成外部IP ip addr add 10.0.0.45/24 dev br0，ip route add default，
+  要注意的是，這是真的會連到外面去，因此 br0 就像真的一台 switch，會跟外面做
+  spanning tree algo 的。這時 eno1 變成是 bridge 的一個 port ，tap0 也是 VM
+  在 bridge 的 port。
+
+  \subsubsection{NAT IP masquerade}
+  使用 private network 的 IP masquerade 網路，不需要把 eno1 對外真實 port 插到
+  br0 來，但需要 iptables/nftables 把對外網路 interface 設成 masquerade，所有
+  出去 eno1 的 packet 的 src ip 會被改成 eno1 設定的 IP，過去的工具為 iptables
+  ，新工具為 nft，使用 iptables
+  \begin{verbatim}
+# iptables --table nat --append POSTROUTING --out-interface eno1 --jump MASQUERADE
+  \end{verbatim}
+  nft 例子
+  \begin{verbatim}
+# nft add table nat
+# nft add chain nat masq '{ type nat hook postrouting priority srcnat; }'
+# nft add rule nat masq oif eno1 masquerade
+  \end{verbatim}
+  有的人的 iptables 很複雜會擋掉很多東西，所以會多加 eno1 與 br0 的 forward 的
+  條件都接受
+  \begin{verbatim}
+# iptables -A FORWARD -i eno1 -o br0 \
+    --m state --state RELATED,ESTABLISHED -j ACCEPT
+# iptables -A FORWARD -i br0 -o eno1 \
+    -j ACCEPT
+  \end{verbatim}
+  nft 例子
+  \begin{verbatim}
+nft add chain nat forward '{ type filter hook forward priority filter; }'
+nft add rule nat forward oif br0 iif eno1 ct state established,related accept
+nft add rule nat forward oif eno1 iif br0 accept
+  \end{verbatim}
+  這在外面的 eno1 不需要掛進 br0 ，br0 也使用 private network，所有 VM 也使用
+  private netowrk 網址，例如所有 VM 內用 192.168.1.0/24 網路。
+  \begin{verbatim}
+ip addr add 192.168.1.1/24 dev br0
+  \end{verbatim}
+
+  \subsection{VLAN 與 802.1q switch}
+  在網路管理時有提到 Linux bridge 本身就也可以做 VLAN switch，現在只是變成用
+  一堆 tap 連上 bridge
+  \begin{verbatim}
+# ip link add br0 type bridge vlan_filtering 1
+# ip link set tap0 master br0
+# bridge vlan add vid 100 dev br0 pvid untagged self
+# bridge vlan add vid 100-110 dev tap0 pvid untagged
+# ip addr add 192.168.100.100/24 dev br0
+  \end{verbatim}
+  各 port 是 trunk port 時，要做各相對 VLAN 的 layer 3 static router (Cisco
+  SVI 假門神)。
+  \begin{verbatim}
+# ip link add tap0.100 link tap0 type vlan id 100
+# ip link add tap0.101 link tap0 type vlan id 101
+# ip link addr add 10.0.100.1/24 dev tap0.100
+# ip link addr add 10.0.101.1/24 dev tap0.101
+  \end{verbatim}
+
+  \subsection{直接虛擬 interface}
+  qemu 必須用 tap device 才能連上 host 網路，但一定要加上 Linux bridge 才能
+  連通外面， bridge 設定對很多只玩過 host 的新手可能怪怪的，效率也有待提昇，
+  Linux 提供了其他虛擬 interface 能直接通向外面
+  \begin{itemize}
+    \item macvlan 類似 SRIOV，能在 physical eth interface 建立多個 virtual
+      interface，qemu 無法直接用。
+    \item macvtap 類似 macvlan 但會多建立 tap device /dev/tapX，這可以給
+      qemu 直接連結。
+    \item ipvlan 類似 macvlan 能在 physical eth interface 上建立多個 ip
+      interface， 這些 ip interface 有相同的 mac address，這也有點像 IP alias
+      ，qemu 無法直接用。
+    \item ipvtap 跟 macvtap 一樣會建立 /dev/tapX ，只要有 tap 就能連結 qemu
+  \end{itemize}
+  \begin{center}
+    \includegraphics[width=0.6\textwidth]{images/virtual-interface.png}
+  \end{center}
+  常用建造方法
+  \begin{scriptsize}
+  \begin{verbatim}
+ip link add vm1 type veth peer name vm2
+ip link add link enp1s0 name macvlan0 type macvlan
+ip link add link enp1s0 name mactap0 type mactap mode bridge
+ip link add link enp1s0 name ipvaln0 type ipvlan
+ip link add link enp1s0 name ipvtap0 type ipvtap mode l2 bridge
+ip link
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+2: eno1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP mode DEFAULT group default qlen 1000
+    link/ether 98:90:96:b8:ea:40 brd ff:ff:ff:ff:ff:ff
+    altname enp0s25
+    altname enx989096b8ea40
+3: br0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN mode DEFAULT group default qlen 1000
+    link/ether 76:d9:8e:11:3c:ee brd ff:ff:ff:ff:ff:ff
+4: tap0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc fq_codel master br0 state DOWN mode DEFAULT group default qlen 1000
+    link/ether d6:c3:82:bd:5d:89 brd ff:ff:ff:ff:ff:ff
+5: macvtap0@eno1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP mode DEFAULT group default qlen 500
+    link/ether 4e:a4:ed:e2:f7:5e brd ff:ff:ff:ff:ff:ff
+6: vm2@vm1: <BROADCAST,MULTICAST,M-DOWN> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether be:08:ad:f6:52:b0 brd ff:ff:ff:ff:ff:ff
+7: vm1@vm2: <BROADCAST,MULTICAST,M-DOWN> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+  \end{verbatim}
+  \end{scriptsize}
+  雖然 interface 名字有 @ ，但實際用時，直接用 @ 前面的 interface 名字即可。
+  這裡面除了 SRIOV 需要硬體商配合提供外，其餘是 Linux kernel 軟體本來就有的，
+  \\\\
+  除了有 tap 外，qemu 都無法直接黏上 interface，所以只有 macvtap, ipvtap 可以
+  給 qemu 使用，其餘必須用 netns ，搭配 ns/cgroup container 使用。
+
+  \subsubsection{VM packet forwarding}
+  其實這些直通 interface 不會對不懂網路拓樸機器設定的新手有幫助，只是更困惑而
+  已，原因在於 VM 間的 packet 都需要 bridge forward 才能互通的，沒有無緣無故
+  就會自己轉傳的， 必須更深入了解 interface, port, bridge/VLAN switch 運作，
+  不然只是跟過去粗淺的認知混淆更糊塗，bridge 有兩件事很重要
+  \begin{itemize}
+    \item broadcast/multicast packet 不會再送回原本送出 broadcast 的 port 上，
+      因為這樣會沒完沒了的 storm，所以有件非常重要的是 broadcast packet 一旦
+      出了 host，不會再回來。
+    \item 不會回答回應跟自身無關的 protocol，即使他知道很多 MAC address，他也
+      不會告訴任何人，他只是單純在自身機器上做 forwarding。
+  \end{itemize}
+  所有 VM 都需要 bridge/switch 在一個 broadcast domain 上 forwarding，在 tap
+  + Linux bridge 就自己創造一個，在使用這種直通 physical 時，最原本想法是用外
+  部 switch 就好，這最大的問題就是 broadcast 會回不來裡面，所以通常內部實做會
+  有一個看不見的內部 virtual switch，但除了 broadcast packet 外， switching
+  交由 virtual switch 做還是外部 real vlan switch 做，這有不同考量
+  \begin{itemize}
+    \item 真實 switch 的硬體 switching 能力比較強，
+    \item 真實 switch 上有些特殊功能需要把 traffic 交出來，例如兩個 port 能做
+      copy 一份 traffic 的 port mirroing，能做 ACL 控制，能做資安監控與
+      firewall，能做 QoS 等等，這些需要真實 switch 來做。
+    \item 節省 host CPU 能力，不要讓他做 software switching
+    \item 電腦群裡面互相傳 packet，卻還要到外面才 switch 回去，不太有效率。
+  \end{itemize}
+  因此 virtual switch 與 real switch 的 traffic 到底怎麼做有不同想法，會跟服
+  務 server 放在哪裡有關。新真實 switch 像 Cisco, Juniper 提供不同 mode 來應
+  付虛擬化網路，這同時需要 virtual switch 的設定不同 mode，如果內部 virtual
+  switch 沒有這種設定就沒用。
+  \\\\
+  外部 switch 會提供
+  \begin{itemize}
+    \item hairpin 也稱 NAT lookback 或叫 reflective relay，相同 local network
+      的 traffic 能 forward back 相同的 port，這個表示這個 switch port 會根據
+      ip/mac 馬上彈回去，這會克服 broadcast 不會回來原本送出 broadcast port 的
+      問題，不會完成整個 switch forwarding 程序。對應的內部 virtual switch 需
+      是 vepa mode，一般家裡用的 dumb switch 是不用笑想有這種 mode。
+  \end{itemize}
+  內部 virtual switch 一般會提供
+  \begin{itemize}
+    \item vepa (Virtual Ethernet Port Aggregator) mode，這是 IEEE 802.1qbg 的
+      標準，VM 之間 traffic 會繞道外面 switch 才回來，virtual switch 設在 vepa
+      mode 的， 連結的外部 switch 必須在 hairpin mode 才行。
+    \item bridge mode, VM 間 traffic 在 virtual switch 內自己 forward 掉，不會
+      到外部去，因此如果外面是 dumb switch 的都要設這個 mode。
+    \item private mode，這有點像 qemu 內定的 1-1 的 NAT，VM 間無法溝通，但能通
+      向外面。也就是說 qemu 內定網路裡面有一個看不見的 virtual switch/router
+      在裡面，只是他不給我們設定而已。
+  \end{itemize}
+
+  \subsubsection{macvtap}
+  不額外用 Linux bridge，可以直接看到外面網路，目前 qemu 必須使用 -netdev fd，
+  無法直接用 ifname 的名字，外面的 mac 必須跟裡面 mac 一樣，如下使用
+  \begin{verbatim}
+# ip link add link eth1 name macvtap0 type macvtap mode bridge
+# 10<>/dev/tap$(cat /sys/class/net/macvtap0/ifindex)
+# qemu-system-x86_64 \
+  -netdev tap,id=n0,fd=10 \
+  -device e1000,netdev=n0,mac=$(cat /sys/class/net/macvtap0/address)
+  \end{verbatim}
+  跟 SRIOV, VFIO 差別是 macvtap, ipvtap 還是假的，所以可以設定 guest 的模擬硬體
+  ，可是 SRIOV 是 passthrough 的硬體，原本是 Broadcom 的就是 Broadcom 的網卡
+  ，guest 看到的就是 brcm 的卡。
+  \\\\
+  macvlan/macvtap 有看不見類似 virtual switch 做 guest 與 guest 的 traffic
+  forwarding， 提供幾個 mode，設在同 mode 的 interface, guest 有以下行為
+  \begin{itemize}
+    \item vepa default mode，所有 VM traffic 會到外部 switch forwarding，
+      外部 switch 必須支援 hairpin mode 或者有 TCP/IP router forward layer 3
+      packet。沒有 hairpin mode 的外部 VLAN switch 就連 guest-guest 不會通。
+    \item bridge 所有同 bridge mode 的 VM traffic 都在內部完成，不會倒到外部
+      switch 去，這也是外面是傳統 switch 時，能用的 mode。
+    \item private 即使外面 switch 是在 hairpin mode，也不讓同一 macvlan 下的
+      機器在同一 physical interface 互相溝通。guest-guest 不會通。
+      guest-host
+    \item passthru [nopromisc] 在 macvtap 時，只有一個 macvtap interface 能用
+      ，這很像 SRIOV 或者網卡 VF passthrough，當同一個 eno1 內很多 macvtap
+      中的一個設成 passthru mode，其他 macvtap 都無法用。
+  \end{itemize}
+  由左至右分別為 vepa, bridge, private, passthru
+  \begin{center}
+    \includegraphics[width=\textwidth]{images/vswitch-mode.png}
+  \end{center}
+  之前所說的都是 guest 對 guest 而已，guest - host 一樣的道理，
+  兩個機器會不會通，一定是有對方的 ip 跟 layer 2 mac 建立，一開始要用 arp
+  使用 layer 2 broadcast，然後要有 switch 灑到所有機器去由相對應的 IP 回達
+  MAC，switch/bridge 不會回答的，switch/bridge 只會 forward 不會回答 arp。
+  因此即使有 virtual switch 在裡面，只要他不 forward broadcast packet，機器
+  就看不到 packet。
+  \\\\
+  這種直接 interface 有個問題是當 host 機器的 IP 是掛在原本 eno1 時，traffic
+  會直接走 eno1 的 IP stack，直接出去，因為 eno1 本來就是 host interface 啊，
+  從 kernel 角度看，他就是一般 ethernet interface，直接跟原本的使用一樣，
+  所以他到外面喊 broadcast ，但外面 bridge 卻不會 forward 回本來這個 port，
+  喊破了喉嚨也沒人回答。
+  \\\\
+  總之為了相容以往 eno1 的定義，創造 macvtap interface 所產生看不見的 switch
+  裡面並沒有 eno1 的連結 port，創造 macvtap interface 不改變 eno1 的原本行
+  為是當初的設計。那 eno1 ping 遠方可以通，guest ping 遠方也可以通，那 switch
+  有兩方的 MAC 紀錄啊，但即使外面 bridge/switch/router 有 host 與 guest 的 MAC
+  ，他只會 forward 不會回答 arp，而所有 icmp request arp 都是 broadcast 根本沒
+  有機會回答。因此 guest macvtap 與 host 相同的 physical interface 是不會通的。
+  \\\\
+  但如果使用 vepa <-> hairpin 的 switch，則 broadcast 會沿著 eno1 線回來，則
+  host 與 guest 可以互通。
+  \\\\
+  在沒有 hairpin 的外部 switch 下，使用者第一要有觀念是 broadcast 跟 switch
+  forwarding 的關係，所以 guest 與 host 不會通， 任何走 eno1 出去的都無法到達
+  guest，像 tap + Linux Bridge 一樣，所以我想對新手也是想不透， 解決辦法一樣
+  要先把 eno1 的設定尤其是 route 部份都拿掉，然後用新的 macvlan 或 macvtap 的
+  interface 當做 host interface 不能用 physical 那個當 interface
+  \begin{verbatim}
+ip link add link eno1 name veno1 type macvlan mode bridge
+ip addr add 10.0.0.45/24 dev veno1
+ip route add default via 10.0.0.1 dev veno1
+或者
+ip link add link eno1 name fake-eno1 type macvtap mode bridge
+ip addr add 10.0.0.45/24 dev fake-eno1
+ip route add default via 10.0.0.1 dev fake-eno1
+  \end{verbatim}
+  很奇怪的是用 eno1 時， icmp packet gust <-> host 完全看不到對方，這是對的，
+  不過全部用 macvtap 時，host 有時回不到 guest，但 guest 是知道 host 的
+  macvtap 的 MAC 且 host 也知道 guest 的 MAC 的，ssh 也能通就是有點慢，但有時
+  卻又相當順暢，不知哪裡有問題。
+
+  \subsubsection{ipvtap}
+  ipvtap 用法跟 macvtap 一樣
+  \begin{verbatim}
+# ip link add ipvtap0 type link eno1 ipvtap mode l2 bridge
+# 10<>/dev/tap$(cat /sys/class/net/ipvtap0/ifindex)
+# qemu-system-x86_64 \
+  -netdev tap,id=n0,script=no,downscript=no,fd=10 \
+  -device virtio-net-pci,netdev=net0,mac=$(cat /sys/class/net/ipvtap0/address)
+  \end{verbatim}
+  沒有 dhcp，必須設 dhcp relay， 我想這比 macvtap 還麻煩。
+
+  \subsection{openvswitch - ovs}
+  openvswitch 是個內定為 802.1q 的 VLAN switch， 所有的 bridge port 自然都是
+  trunk port，他有自己的 kernel module， 不是用傳統的 Linux bridge，管理工具
+  是個大型中央集權 bridge 管理中心，可以管理很多 bridge，但不能跨網路的
+  distribution 管理另一台機器的 openvswitch。
+  \\\\
+  跟 Linux bridge 一樣， 不是 physical 直通 virtual interface 的設定，不需要
+  vepa 的設定，因為既然選擇了 software switch，就沒有必要讓外部 switch 做 VM
+  switching 工作。
+  \\\\
+  啟動本身帶有 openvswitch 的 service，所以 systemd 要啟動 systemctl start
+  openvswitch 或 /etc/init.d 下要啟動
+  \begin{verbatim}
+# /etc/init.d/openvswitch-switch start
+  \end{verbatim}
+  會啟動 db 與 switch 的 兩個 daemon, ovsdb-server 與 ovs-vswitchd， 在
+  /usr/sbin/ 下的兩隻程式會找到 /var/lib/openvswitch 的資料，然後在
+  /var/run/openvswitch 下建立 socket。 主要不同點是 ovs 有個 database db，
+  是藏著像 switch 裡面豐富的參數的 database，所以其實很多命令是跟這 database
+  有關，基本上 default db 是 /etc/openvswitch/conf.db，可以從已有的 schema
+  自己產生自己的，然後由 ovs-vswitchd 使用
+  \begin{small}
+    \begin{verbatim}
+# ovsdb-tool create /usr/local/etc/openvswitch/conf.db \
+    /usr/share/openvswitch/vswitch.ovsschema
+# ovsdb-server /usr/local/etc/openvswitch/conf.db \
+    --remote=punix:=/usr/local/var/run/openvswitch/db.sock \
+    --pidfile=/usr/local/var/run/openvswitch/pid.txt --detach
+# ovs-vsctl --db=unix:/usr/local/var/run/openvswitch/db.sock \
+    --no-wait init
+# ovs-vswitchd unix:/usr/local/var/run/openvswitch/db.sock \
+    --pidfile /usr/local/var/run/openvswitch/pid_vswitchd.txt --detach
+    \end{verbatim}
+  \end{small}
+  基本管理工具，不過有些是重複在不同工具的，ovs-vsctl 是最常用的
+  \begin{itemize}
+    \item ovs-vsctl 一般 switch 操作，也包括其他部份管理。
+    \item ovs-appctl run time 的 vswitchd 管理，例如 fdb (forward database)
+      等資訊設定，用來動態改變目前 vswitch 內部參數的。。
+    \item ovs-ofctl openflow 管理工具。
+    \item ovs-dpctl openflow datapath 管理工具。
+    \item ovsdb-client 與 ovs-server 溝通工具。
+  \end{itemize}
+  openvswitch 在管理上，就設定是管理 "多台" bridge 的大 bridge/switch，每台
+  switch 上有很多 port，外面 host interface 可以接上 switch 的 port，就像真的
+  switch 的想法一樣，跟之前所說 interface 是電腦上的洞洞， port 是 bridge 上
+  的洞洞想法。
+  \begin{verbatim}
+# ovs-vsctl add-br br0
+# ovs-vsctl show
+ac01035a-9a54-4c53-9c87-683db87d2e54
+    Bridge br0
+        Port br0
+            Interface br0
+                type: internal
+    ovs_version: "3.5.0"
+
+# ip tuntap add dev tap0 mode tap
+# ovs-vsctl add-port br0 tap0
+# ovs-vsctl show
+ac01035a-9a54-4c53-9c87-683db87d2e54
+    Bridge br0
+        Port br0
+            Interface br0
+                type: internal
+        Port tap0
+            Interface tap0
+    ovs_version: "3.5.0"
+
+# ip link
+ip link;
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+2: eno1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP mode DEFAULT group default qlen 1000
+    link/ether e8:39:35:3c:24:8c brd ff:ff:ff:ff:ff:ff
+    altname enp0s25
+    altname enxe839353c248c
+3: enp1s0: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether 00:15:17:cf:4c:aa brd ff:ff:ff:ff:ff:ff
+    altname enx001517cf4caa
+7: ovs-system: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether ba:2b:da:14:bc:50 brd ff:ff:ff:ff:ff:ff
+8: br0: <BROADCAST,MULTICAST> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether da:c1:0d:c4:86:48 brd ff:ff:ff:ff:ff:ff
+9: tap0: <BROADCAST,MULTICAST> mtu 1500 qdisc noop master ovs-system state DOWN mode DEFAULT group default qlen 1000
+    link/ether 0e:27:63:6a:be:a8 brd ff:ff:ff:ff:ff:ff
+  \end{verbatim}
+  這裡面
+  \begin{itemize}
+    \item ovs 分層結構裡面有 bridge, port, interface
+    \item interface 有所謂 \emph{internal type}，是創造 bridge 時，ovs 內部
+      管理的一種分類。每個 port 都有一個相對 interface，用來連結外部虛擬設備，
+      ovs 用自己的 kernel 模組，所以內部的 interface type 有
+      \begin{itemize}
+        \item internal, 跟 bridge name 一樣的 interface，不能做 bond，這在現
+          實世界中，應該類似 bridge 的 management interface，而不屬於 switch
+          port。
+        \item system, 系統上的真實 physical interface, eth0, eth1...，如果是
+          空字串則表示是 system type。
+        \item tap, tuntap tap device 但 ovs-vsctl show 時，發現用 ip tuntap
+          製造的 tap 並沒有顯示 interface type 是 tap，反而是空字串，因此
+          這個 tap 應該是 ovs 自己製造的假 tap，不是 Linux bridge 用 ip tuntap
+          製造的 tap。
+      \end{itemize}
+        ovs 創造的 bridge (internal type) ，並不是 Linux bridge type，用 ip
+        link show type bridge 是看不到的，也不是 tap，internal type interface
+        就是真實 bridge 的 management interface。
+    \item 一樣只有 bridge 才有 forwarding 能力，當 host 真實 en interface 插
+      上 bridge 時，想要讓外部 traffic 在內部 forward 是要把 IP 設在 bridge
+      不是 en port 上。
+  \end{itemize}
+  ovs 的 database 是所有參數的設定，結構由大到小，db -> table -> row (record)，
+  man ovs-vswitchd.conf.db， 發現 ovs 的 database \verb=Open_vSwitch= 的幾個
+  內定 table 名稱： \verb=Open_vSwitch=, Port, Interface... ， 大小寫沒有差別，
+  \verb=Open_vSwitch= 是 db 名字，也是一個內定 table 名字。內定的 db 就是
+  \verb=Open_vSwitch= 這個 db, 所以用
+  \begin{verbatim}
+# ovsdb-client list-dbs
+# ovsdb-client list-tables
+# ovsdb-client list-columns
+
+# ovs-vsctl list bridge
+# ovs-vsctl list port
+# ovs-vsctl list interface br0
+  \end{verbatim}
+  網路的參數太多太複雜，每種主題都有特別參數放在
+  \begin{itemize}
+    \item \verb=other_config= key value pair 設定很少用的 features
+    \item \verb=external_ids= key value pair 設定外部 integrated 模組，不是
+      ovs 本身的設定
+  \end{itemize}
+  都可以在 man page 裡面找到。 例如設定 \verb=Open_vSwitch= table 的 dpdk 設定
+  ， 使用 -{}-no-wait 參數表示立刻寫入 database
+  \begin{verbatim}
+# ovs-vsctl --no-wait set Open_vSwitch . other_config:dpdk-init=true
+  \end{verbatim}
+  不同 data type 清空設定 key value pair 的值
+  \begin{itemize}
+    \item number key=0
+    \item boolean key=true|false
+    \item string key=string
+    \item array key=[]
+    \item dictionary key=\verb={}=
+  \end{itemize}
+
+  \subsubsection{VLAN 與 trunking}
+  當用 list port 時，會看到一堆設定
+  \begin{verbatim}
+# ovs-vsctl list port tap0
+_uuid               : 322229f7-a945-482d-b215-8d569c56344c
+bond_active_slave   : []
+bond_downdelay      : 0
+bond_fake_iface     : false
+bond_mode           : []
+bond_updelay        : 0
+cvlans              : []
+external_ids        : {}
+fake_bridge         : false
+interfaces          : [7ad28106-b6df-4fc0-8be9-8f70ef68ed6d]
+lacp                : []
+mac                 : []
+name                : tap0
+other_config        : {}
+protected           : false
+qos                 : []
+rstp_statistics     : {}
+rstp_status         : {}
+statistics          : {}
+status              : {}
+tag                 : [100]
+trunks              : []
+vlan_mode           : native-untagged
+  \end{verbatim}
+  man ovs-vswitchd.conf.db 會找到 ovs-vsctl list port eno1 的那些設定，尋找
+  port table 下的 \verb=vlan_mode=， 可以找到 VLAN 的設定說明， ovs 自動就是
+  802.1q switch，內定值 trunks 設定是空的時候，自然 trunk 所有 VLAN 0 \~{}
+  4095。 有以下 \verb=vlan_mode= 設定
+  \begin{itemize}
+    \item 如果是空的時候
+      \begin{itemize}
+        \item 如果 tag 有值，port 是 access port，trunks 應該是空的。
+        \item 不然這是 trunk port. 遵守 turnks 裡面的設定。\verb=vlan_mode=
+          如果是空的，然後 tag, trunks 裡面都有值，是錯誤的設定。
+      \end{itemize}
+    \item trunk\\ 
+      只有 trunks 設定裡面的 VLAN frame 與沒有 VLAN tag 的 frame 會被當成 vlan
+      0 允許進入，除此外都會 drop 掉，離開此 port 的 frame 都會有相對應的 vlan
+      ID。 trunk range 是 0 \~{} 4095。
+    \item access\\
+      tag 裡面有一個值，除了 VLAN tag 0 外，任何帶有 VLAN tag 的 frame 會被
+      drop 掉，任何出這個 port 的 traffic 沒有帶 VLAN tag。
+    \item native-tagged\\
+      代表這是一個 trunk port，設定在 tag 的值是 native vlan，任何進入的 frame
+      沒有 802.1q 的 tag，會被加上 tag 的值成 vlan frame。
+    \item native-untagged\\
+      代表這是一個 trunk port 而且自動有 native-tagged 的定義，然後離開此 port
+      的 frame 會被 untagged 掉 tag 定義的值。
+    \item dot1q-tunnel\\
+      這個 port 的 frame 是 802.1q 在 802.1q 裡面的 frame，pdu 裡面是另外一個
+      802.1q frame (tunnel)，外面的 802.1q frame 的 VLAN id 是 tag 設定的，
+      叫 service vlan，裡面的 802.1q 稱為 customer vlan。進出 dot1q-tunnel 的
+      是 customer vlan frame，但一旦進入 switch 時跟 access port 一樣會增減
+      service vlan。
+  \end{itemize}
+  他這設定有點囉唆，當初在建造 db table 時，沒有用 contraint 把一些不可能設定
+  排除掉，變成使用者要小心不要亂設。
+  \\\\
+  access port，\verb=vlan_mode= 是空的，tag 有值，所以是 access port
+  \begin{verbatim}
+# ovs-vsctl set port tap0 tag=10
+  \end{verbatim}
+  VLAN trunk，\verb=vlan_mode= 是空的，但有 trunks 值，所以是單純 trunk port
+  \begin{verbatim}
+# ovs-vsctl set port eno1 trunks=10,20
+# ovs-vsctl set port eno1 trunks=10-20
+  \end{verbatim}
+  trunk port 但 \verb=vlan_mode= 不是空的，tag 是 native vlan 100，但因為
+  trunks 是空的，所以表示 0 - 4095 都是 trunk VLAN。
+  \begin{verbatim}
+# ovs-vsctl set port eno1 tag=100
+# ovs-vsctl set port eno1 vlan_mode=native-untagged
+  \end{verbatim}
+  一些 VLAN switch 的 features，在 Cisco, Juniper 上看得到的
+  \begin{itemize}
+    \item SPAN port，port mirroring，把 port 的 traffic 在 tap1 也複製一份
+      \begin{verbatim}
+# ovs-vsctl add-port br0 tap1 \
+    -- --id=@p get port tap1 \
+    -- --id=@m create mirror name=m0 select-all=true output-port=@p \
+    -- set bridge br0 mirrors=@m
+
+# ovs-vsctl clear bridge br0 mirrors
+      \end{verbatim}
+    \item RSPAN 是把整個 traffic 在一個 VLAN 複製，從 vlan 10 到 vlan 15
+      \begin{verbatim}
+# ovs-vsctl \
+    -- --id=@m create mirror name=m0 select-all=true select-vlan=10 \
+       output-vlan=15 \
+    -- set bridge br0 mirrors=@m
+
+# ovs-vsctl clear bridge br0 mirrors
+      \end{verbatim}
+  \end{itemize}
+
+  \subsubsection{bonding/ethernchannel/nic teaming}
+  LACP bonding 還是很重要
+  \begin{verbatim}
+# ovs-vsctl add-bond ovsbr1 bond0 eth1 eth3 lacp=active
+# ovs-vsctl set port bond0 lacp=active
+# ovs-appctl bond/show bond0
+# ovs-appctl lacp/show bond0
+  \end{verbatim}
+  lacp 有以下設定，分別對應 LACP 的兩種 mode
+  \begin{itemize}
+    \item active
+    \item off
+    \item passive
+  \end{itemize}
+  Linux bridge 有五種 load balance 實做， \verb=bond_mode= 有以下 load balance
+  實做
+  \begin{itemize}
+    \item balance-slb
+    \item active-backup
+    \item balance-tcp
+  \end{itemize}
+
+  \subsubsection{OpenFlow}
+  openflow 是一個用來做 SDN (software defined network) 的 protocol， 在過去
+  Cisco 網路大公司的設備都是 control plane 與 data plane 都在一台非常昂貴的
+  機器裡面， 所有的機器透過固定畫出來的 VLAN (control plane)，交換彼此資訊，
+  以達到目前網路狀態的了解與 routing， 所謂 SDN 就是把所有機器的 control
+  plane 從機器中抽取出來集中到一個中央集權控制中心， 用 software 來做網路管
+  理，並且用 openflow protocol 來通知只有 data plane 的 switch 如何 forwarding。
+  \begin{center}
+    \includegraphics[width=0.4\textwidth]{images/openflow.png}
+  \end{center}
+  OpenFlow switches 使用一個 \emph{group table} 與多個 \emph{flow table} 
+  來檢視與 forward packet，中央集權 controller 可以加入，改變 flow table 裡
+  面的項目來定義新的 forwarding，
+  \\\\
+  ovs bridge 是一個 openflow switch，是一個 openflow listener， 內定是 tcp
+  port 6653 聽從 controller 的指示來 forward packet，目前 opensource 的實做
+  openflow controller 是 \href{https://faucet.nz/}{faucet}，每個 openflow
+  switch 可以有很多個 controller。
+  \\\\
+  本來 kernel datapath 意思為 packet 在各 driver, tcp/ip stack, filter 等模
+  組流來流去的 path，在 ovs 裡面是 openflow switch 的意思，一個 openflow
+  switch 的 datapath 包含了 flow table piple, group table 還有各個 ports。
+  \begin{verbatim}
+# ovs-vsctl set-controller br0 tcp:10.0.0.89:5580,tcp:10.0.0.90:5580
+# ovs-vsctl get-controller br0
+  \end{verbatim}
+  其他控制
+  \begin{verbatim}
+# ovs-dpctl show
+
+# ovs-ofctl show br0
+# ovs-ofctl dump-ports br0
+# ovs-ofctl dump-flows br0
+
+# ovs-appctl bridge/dump-flows br0
+
+改變 flow 裡面的參數
+# ovs-ofctl add-flow br0 \
+         "table=0, priority=10, in_port=veth_l0, actions=veth_r0"
+  \end{verbatim}
+  google 內部網路其實實做了 openflow 架構，google 自己設計了便宜的 openflow
+  switch 硬體，controller 都用 server 來指揮， 宣稱比用 Cisco 傳統網路還要有效
+  率 ，SDN 網路其實跟 Cisco 賣機器的 business model 是違背的。
+
+  \subsection{vde2 switch}
+  使用 qemu 很早支援的 vde2 switch， 原本是 Linux brdige 的加強版，後來延伸
+  成新 project. 可以在不同的 host 上裝很多台來溝通彼此的 vm，qemu 必須要編譯
+  時有加入 vde 的 support，就可以直接跟 vde 溝通，需要安裝 vde2 套件，不過
+  vde2 好像很少人用，除了 debian 系列的 package 比較完整，其他 distro 的支援
+  不是很好。
+  \\\\
+  建立 vde switch，內定 /tmp/vde.ctl 的 unix domain socket 溝通， 改用
+  /tmp/vde 來溝通，並且也啟動一個 mgmt 的 unix domain socket， qemu 必須啟動
+  一個網卡與連結 vde switch ，用 -nic
+  \begin{small}
+  \begin{verbatim}
+# vde_switch -sock=/tmp/vde/ -mgmt /tmp/vde/vde_switch.mgmt
+
+$ qemu -nic vde,sock=/tmp/vde,mac=52:54:00:12:34:56 -hda /vm/sandbox0.img
+$ qemu -nic vde,sock=/tmp/vde,mac=52:54:00:65:43:21 -hda /vm/sandbox1.img
+  \end{verbatim}
+  \end{small}
+  /tmp/vde/vde-switch.mgmt， 會出現跟 Cisco switch 類似的 CLI 介面，使用
+  \begin{verbatim}
+$ unixterm /tmp/vde/vde-switch.mgmt
+
+vde$ vlan/create 10
+vde$ port/setvlan 3 10
+vde$ port/setvlan 4 10
+  \end{verbatim}
+  可以 vm1 vm2 自設 IP, 192.168.1.100 192.168.1.101 在裡面就可以 ping 來
+  ping 去。
+  \\\\
+  把這個網路加上 static router
+  \begin{verbatim}
+$ vde_l3 -v /tmp/vde:192.168.1.1/255.255.255.0
+  \end{verbatim}
+  則在裡面 ping 192.168.1.1 會有回應。
+  \\\\
+  同樣要跟 host 連上，可以用 NAT IP masquerade 或者 br0 + eth0 + vde-sw 方式，
+  但 NAT IP masquerade vde2 有很簡單的工具幫忙，完全不用設定 filter, ipv4
+  forwarding。
+
+  \subsubsection{NAT IP masquerade}
+  過去使用 slirpvde 的程式會自動把 vde network 變成 NAT 模式，並且自動有
+  dhcp server 設定在裡面，自動會連結外部網路，什麼都不需要設定，如下並且開
+  啟一個 PAT 轉換 host TCP port 22222 變成裡面的 10.10.0.123:22
+  \begin{verbatim}
+# slirpvde --sock /tmp/vde --dhcp -network 192.168.1.0/24 -L 22222:10.10.0.123:22
+  \end{verbatim}
+  現在改用 \verb=vde_plug= 加上 slirp plugin 才行，舊的 slirpvde 似乎無法在
+  新的 qemu 上成功 NAT。debian 要先額外安裝 \verb=libvdeplug_slirp=，但這好
+  像只有 debian 系列的有這 package
+  \begin{verbatim}
+vde_plug vde:///tmp/vde slirp:///host=192.168.1.2/tcpfwd=22222:10.0.2.15:22
+  \end{verbatim}
+  完全不用其他 tap + Linux bridge, 也不用去設 ipv4 forwarding，iptables/nft
+  的 filter，VM 並不需要額外設 IP，因為裡面自動有 dhcp ， slirp:/// 下的參數
+  可以在 man page 找到。 當然也可以用複雜的 tap + Linux bridge + ipv4
+  forwarding + iptables 設 NAT IP masquerade。
+
+  \subsubsection{使用 Linux bridge}
+  前面啟動 vde switch 時，都沒有跟 host 有任何的連結，用 ip link 或者 /proc
+  下的 ipv4 forwarding 也都沒有改變，現在要跟 host 有關聯還是需要一個代表
+  vde 的 tap
+  \begin{verbatim}
+# ip tuntap add vde-sw mode tap
+
+# vde_switch -tap vde-sw -sock=/tmp/vde/ -mgmt /tmp/vde/vde_switch.mgmt
+$ qemu -nic vde,sock=/tmp/vde,mac=52:54:00:12:34:56 -hda /vm/sandbox0.img
+  \end{verbatim}
+  則從這邊開始就跟過去用 tap + Linux bridge 沒有差別了，可以用複雜的 ipv4
+  forwarding + iptables 設定 NAT IP masquerade，或者拔掉 eno1 對外的 ip，
+  把他加入 br0 bridge，變成 public 網路一部分。
+  \begin{verbatim}
+# ip addr del 10.0.0.45/24 dev eno1
+# ip link add br0 type bridge
+# ip link set eno1 master br0
+# ip link set vde-sw mater br0
+  \end{verbatim}
+  這樣在 VM 上 dhclient 時，就應該抓到外面網路的 dhcp 位址。
+
+  \subsubsection{多台 vde switch}
+  設立兩台以上 vde switch，並且串連 layer 2，可以用 dpipe
+  \begin{verbatim}
+# vde_switch -sock=/tmp/vde1/ -mgmt /tmp/vde1/vde_switch.mgmt
+# vde_switch -sock=/tmp/vde2/ -mgmt /tmp/vde2/vde_switch.mgmt
+# dpipe vde_plug /tmp/vde1 = vde_plug /tmp/vde2
+
+$ qemu -nic vde,sock=/tmp/vde1,mac=52:54:00:12:34:56 -hda /vm/sandbox0.img
+$ qemu -nic vde,sock=/tmp/vde2,mac=52:54:00:65:43:21 -hda /vm/sandbox1.img
+  \end{verbatim}
+  則兩邊設定相同的 ip 網段可以不靠 layer 3 router 互相 ping 對方，要隔開
+  兩個 IP 網段， 原本的 \verb=vde_l3= 可以設定 static router，透過 layer 3
+  來連結兩個 vde switc
+  \begin{verbatim}
+# vde_l3 -v /tmp/vde1:10.10.10.1/255.255.255.0 \
+         -v /tmp/vde2:10.10.100.254/255.255.255.0
+  \end{verbatim}
+  則 qemu 可以掛在兩邊網路上，一邊設定 10.10.10.x，一邊設定 10.10.100.x 與
+  ip route add default，則可以互相 ping 對方。
+  \\\\
+  如果兩台 vde switch 在不同的Host上，那就用
+  \begin{small}
+  \begin{verbatim}
+$ dpipe vde_plug /tmp/vde0 = ssh vdeuser@remote.vde.host vde_plug /tmp/vde1
+  \end{verbatim}
+  \end{small}
+  不管怎樣，vde switch 跟外面溝通可以用簡單的 slirp 幫助，也可以用傳統方式
+  加上 tap，就跟原本沒兩樣，但是內部相連也有簡單的方式，主要透過代表 vde
+  switch 的 unix domain sockt 互通就是。
+
+\section{passthrough}
+把 host 上的設備轉給 guest 上使用，guest 好像真的看到有這麼一個硬體在上面
+並且能控制他。一般 char, parallel, terminal 透過 /dev/tty 之類的就算是把
+host 的導給 guest，比較在意的是 usb 與 pci bus 上的設備。
+
+  \subsection{CPU pinning}
+  在本機系統管理 CPU pinning 章節\ref{subsubsec:cpu-pinning} 提過把 process
+  指定給幾個特別 CPU 執行，而不影響其他 CPU 的效率，而所謂虛擬機器在 userspace
+  上看他就只是一個 process 而已，可以直接設定 host CPU 給 VM 使用，且只有 VM
+  獨享此 host CPU，同樣也能在開機時，先 isolate 一些 CPU 不參加 scheduler 排
+  序，然後這些 CPU 專門指定給這些 VM process。
+  \\\\
+  而 container 的 cgroup 也一樣，
+  cgroup cpuset, 如上 container 所認知，cgroup 是一個能限制系統資源給某群
+  process 的機制，所以我們可以用裏面的 cpuset 來設定 cpu 的使用，首先也先檢查
+  是否 cgroup 檔案系統已經在 /sys/fs/cgroup下，沒有的話一樣要先
+  \begin{verbatim}
+# mount -t cgroup -ocpuset cpuset /sys/fs/cgroup/cpuset
+# mkdir /sys/fs/cgroup/myvm
+  \end{verbatim}
+這時/sys/fs/cgroup/myvm下面又跑出很多cpuset的相關檔案。
+  \begin{verbatim}
+# echo 1-3,5 > /sys/fs/cgroup/cpuset/myvm/cpuset.cpus
+# echo 1 > /sys/fs/cgroup/cpuset/myvm/cpuset.mems
+  \end{verbatim}
+  則cpu 1-3 跟 5 屬於這個 myvm 名字的 cgroup，並且設定 NUMA node 1 給 myvm，
+  這個 man cpuset 有完整的解說。
+  \begin{verbatim}
+# echo $vm_pid > /sys/fs/cgroup/cpuset/myvm/tasks
+  \end{verbatim}
+  把 VM process 的 pid 綁在這 cgroup 上， 當去看最外面的tasks ，會看到 VM 的
+  PID 的 cpuset
+  \begin{verbatim}
+# cat /proc/<vm_pid>/cpuset
+  \end{verbatim}
+  會顯示目前在哪一個 cgroup， 可以用 ps -eo pid,psr 來看 psr 這個欄位表示
+  process是跑在哪個CPU上
+
+  \subsection{USB device}
+  Host 上的 USB device，三種方法
+\begin{verbatim}
+-device usb-host,hostbus=bus,hostaddr=addr
+-device usb-host,vendorid=vendor,productid=product
+-device usb-host,hostbus=bus,hostport=port
+\end{verbatim}
+  host 上的 /dev/bus/usb 下面也有 host 上的 device
+  用 lsusb 找出 bus port 在哪裡，
+  這應該是類似 USB wacom tablet, 印表機比較有用。
+
+  \subsection{PCI device - VFIO}
+  PCI passthrough 本來為 KVM/XEN 上的一種 I/O 指定給 VM 使用的方法，也就是 kvm
+  上可以把一個 PCI 上的device直接交給 VM 管理，可以省下透過 hypervisor 的介入與
+  overhead. 不只網路 chip 能，video chip 也能。基本上這個必須在 host 把原本的
+  driver 拔除，然後 bind 一個新的 kernel 特殊 driver，讓 guest 能直接使用，通常
+  都是 memory mapping 的轉換。目前有多種方法。
+  \begin{itemize}
+    \item PCIe SRIOV 這是之前網路卡介紹的，直接 PCIe 晶片上有能力切 vf。
+    \item pci-stub 早期使用的
+      \begin{verbatim}
+# modprobe pci-stub
+# echo "8086 10b9" > /sys/bus/pci/drivers/pci-stub/new_id
+# echo "0000:01:00.0" > /sys/bus/pci/devices/0000:01:00.0/driver/unbind
+# echo "0000:01:00.0" > /sys/bus/pci/drivers/pci-stub/bind
+# qemu-kvm -m 512 -boot c -net none -hda /root/ia32e_rhel5u1.img
+    -device vfio-pci,host=01:00.0
+      \end{verbatim}
+    舊版 qemu device 用 -device pci-assign,host=01:00.0
+    \item uio-pci-generic userspace I/O 用在需要 user space driver 的時機
+      \begin{verbatim}
+# modprobe uio-pci-generic
+# echo "8086 10f5" > /sys/bus/pci/drivers/uio_pci_generic/new_id
+# echo -n 0000:00:19.0 > /sys/bus/pci/drivers/e1000e/unbind
+# echo -n 0000:00:19.0 > /sys/bus/pci/drivers/uio_pci_generic/bind
+      \end{verbatim}
+      這時應該會出現 device node, /dev/uio0, /dev/uio1，如果要寫程式的話，
+      應該是 mmap 
+      \begin{verbatim}
+/sys/class/uio/uio0/device/resource0
+      \end{verbatim}
+      這個 memory region。 qemu 使用也是 -device vfio-pci device，舊版也是用
+      -device pci-assign。
+    \item vfio-pci 新的 kernel 4.1 後才有的， VFIO 是 PCI passthrough 的
+      framework，需要 IOMMU，雖說 PCI，但 PCI-X PCIe 設備都可用，
+      \\\\
+      kernel command line
+      \begin{verbatim}
+intel_iommu=on 或 amd_iommu=on
+      \end{verbatim}
+      一樣需要 unbind, \verb=new_id=
+      \begin{verbatim}
+# modprobe vfio-pci
+# lspci 找到要的 pci id
+# echo "0000:82:00.3" > /sys/bus/pci/devices/0000\:82\:00.3/driver/unbind
+
+必須找到 pci device code
+# lspci -s 0000:82:00.3 -n
+ 82:00.3 0200: 8086:1521 (rev 01)  所以是 8086 1521
+# ls /dev/vfio
+
+把他跟vfio這個driver bind起來
+# echo '8086 1521' > /sys/bus/pci/drivers/vfio-pci/new_id
+
+把 qemu network 模擬拔掉並改用 vfio 的 driver，不需要 -netdev
+# lspci -s 0000:82:00.3 -k
+# qemu-kvm -m 16G -smp 8 -net none \
+-device vfio-pci,host=82:00.3,id=net0 \
+
+# echo '8086 1521' > /sys/bus/pci/drivers/vfio-pci/remove_id
+      \end{verbatim}
+  \end{itemize}
+  這些 unbind, \verb=new_id= 後原本 host 上的標準 driver 不見了，所以像網路
+  driver, 用 ip link 去看時都會看不到那個 interface 了。
+
+  \subsubsection{IOMMU group 與 PCIe device}
+  雖然 qemu 都用 vfio-pci device，但真正的 vfio pci 需要 PCIe 與需要 IOMMU，
+  IOMMU 是硬體廠商提供的幫助，能將 I/O virtual address (IOVA) mapping 到
+  physical memory address，沒有 IOMMU 則所有 devices 共享單一的 physical memory
+  space，只是以前必須靠軟體，區隔獨立管理個別 guest 所傳下來的位址，有了 IOMMU
+  則可以借助 IOMMU，有了新的 IOVA address space，不需要辛苦計算，可 pass 給
+  guest 用，而且由於大家都看得到同一 memory space，不肖 driver 是能 access
+  其他 DMA 的 memory 的，這有安全疑慮。
+  \\\\
+  基本上這種硬體新 address space 的提供轉換的原理都是一樣的，都是在大片原本
+  記憶體中，用個小 window 連續位址的快速轉換，有的叫 bank, 有的叫 page，有的叫
+  window ...， 傳統 IOMMU 通常只做 translation，與提供小連續位址 ，只有兩種能力
+  \begin{itemize}
+    \item 避免 bounce buffer, bounce buffer 是一塊能讓 device 暫時做 DMA 的
+      buffer，然後稍後在 completion (Linux kernel 提供的一種拆解 I/O 的stage
+      ，是最後 I/O 終結時所呼叫的) 時候，需將 buffer 內容 copy 至 driver 所
+      allocted 的 buffer 再做處理。IOMMU 能避免這個多餘的 buffer 與 guest
+      host 來回 copy 的動作，直接提供 IOVA 是在 device 的位址空間裡面。
+    \item 創造連續的 DMA 操作, 在單一的 I/O 操作中， drivers 通常運用多個
+      buffer 在 physical memory 上，IOMMU 能把這些散在各地的 physical memory
+      map 成一個連續的 IOVA space 並達到連續 DMA 操作要求。
+  \end{itemize}
+  現代 IOMMU 還提供了 virtualization 最需要的 isolation 能力，isolation 只
+  在 PCIe bus 上可能提供，因為 PCI 傳輸沒有一個 requester ID (就是
+  bus:device:function) 在傳輸 frame 中，所以傳統 PCI bus 是無法提供的，
+  requester ID 當成 IOVA table 的識別 ID。
+  \\\\
+  每一個 device 必須要有相關聯的獨一無二的 IOVA space，如果多個 devices 連到相
+  同 IOVA space，那麼 IOMMU 無法區別不同 device，所以在 PCI 時，x86 PC 會把傳統
+  PCI 上的 device 放在同一個 group，因為所有 PCI device 是被宣告成同一個
+  PCIe-to-PCI bridge 上的。
+  \\\\
+  因此如果是 PCIe device 則，vfio-pci 應該可以一個 device 一個 IOMMU IOVA
+  mapping，但如果是 PCI device，會出現多個 device 在一個 IOMMU group 下情況
+  \begin{itemize}
+    \item IOMMU group 是那些眾多 device 中，從 IOMMU 角度看能被考慮共同
+      isolation 的最小集合的所有 device。
+    \item VFIO 使用 IOMMU 的資訊在 userspace 來表示安全的獨立切割，除了 PCI
+      bridge, root port 所有在同一 IOMMU group 下的 devices 都要 bind 到一個
+      VFIO device driver，這稱為安全的 stub driver。
+    \item 對於 PCI， 如果使用 VFIO 時，有錯誤發生，表示所有的在同一 IOMMU
+      group 下的 devices ，必須 bind 到一個適當的 host driver。
+  \end{itemize}
+  上面的討論總結就是
+  \begin{itemize}
+    \item VFIO 要 unbind/bind 一個 host device 是以 IOMMU group 為一個單位的。
+    \item 系統上如果是 PCI device，則會有很多不同 device 屬於同一個 IOMMU group
+      ，在 unbind/bind 時，要所有的 device 都 passthrough 才行。
+  \end{itemize}
+  如果 VGA 或 network 卡是 PCI 的要小心找出 IOMMU group 內的其他 PCI device
+  % vfio kernel developer explains what is vfio and IOMMU group
+  % https://vfio.blogspot.com/2014/08/iommu-groups-inside-and-out.html
+  % the script provided
+  \begin{verbatim}
+find /sys/kernel/iommu_groups/ -type l
+
+for d in /sys/kernel/iommu_groups/*/devices/*;
+  do n=${d#*/iommu_groups/*};
+    n=${n%%/*};
+    printf 'IOMMU Group %s ' "$n";
+    lspci -nns "${d##*/}";
+  done;
+...
+
+IOMMU Group 13 01:00.0 VGA compatible controller [0300]: NVIDIA Corporation 
+  GP104 [GeForce GTX 1080] [10de:1b80] (rev a1)
+IOMMU Group 15 02:00.0 VGA compatible controller [0300]: Advanced Micro Devices,
+  Inc. [AMD/ATI] Ellesmere [Radeon Pro WX 7100] [1002:67c4]
+IOMMU Group 16 02:00.1 Audio device [0403]: Advanced Micro Devices, Inc.
+  [AMD/ATI] Ellesmere [Radeon RX 580] [1002:aaf0]
+  \end{verbatim}
+  PCI passthrough 的簡單操作起來就是
+  \begin{itemize}
+    \item BIOS 打開 CPU Intel VT-d 或 AMD-Vi/IOMMU 硬體支援
+    \item kernel command line 加 \verb|intel_iommu|=on 或 \verb|amd_iommu|=on
+    \item 使用 VFIO unbind, \verb=new_id=
+    \item qemu 使用 -device vfio-pci,host=<bus>:<slot>.<function>,id=myvfio
+  \end{itemize}
+  即使是使用 GPU passthrough 到 VM 打電動，也應該是一樣的，但 GPU 有些晶片可
+  能需要多一點的特別設定，有的是 memory 位址的特別設定，還有 GPU 的 bios 也
+  必須額外找到相對的特殊 video bios firmware bin file 才行啟動，不然只可能啟
+  動一般標準 VESA bios，就失去 GPU passthrough 的意義了，例如使用 ASUS 的 vga
+  ROM。
+  \begin{verbatim}
+-device ioh3420,bus=pcie.0,addr=1c.0,multifunction=on,port=1,chassis=1,id=root.1 \
+-device piix4-ide,bus=pcie.0,id=piix4-ide \
+-device vfio-pci,host=01:00.0,bus=root.1,addr=00.0,romfile=$HOME/Asus.HD6850.1024.110616.rom \
+-device vfio-pci,host=01:00.1,bus=pcie.0 \
+  \end{verbatim}
+  一般 guest IOMMU 用法，guest 有虛假的 IOMMU interrupt remap
+  \begin{verbatim}
+-machine q35,accel=kvm,kernel-irqchip=split -m 2G \
+                   -device intel-iommu,intremap=on \
+                   -netdev user,id=net0 \
+                   -device e1000,netdev=net0 \
+  \end{verbatim}
+  使用 vfio-pci passthrough
+  \begin{verbatim}
+-M q35,accel=kvm,kernel-irqchip=split -m 2G \
+                   -device intel-iommu,intremap=on,caching-mode=on \
+                   -device vfio-pci,host=02:00.0 \
+  \end{verbatim}
+  使用 virtio
+  \begin{small}
+  \begin{verbatim}
+-M q35,accel=kvm,kernel-irqchip=split -m 2G \
+    -device intel-iommu,intremap=on,device-iotlb=on \
+    -device ioh3420,id=pcie.1,chassis=1 \
+    -device virtio-net-pci,bus=pcie.1,netdev=net0,disable-legacy=on,disable-modern=off,iommu_platform=on,ats=on \
+    -netdev tap,id=net0,vhostforce \
+  \end{verbatim}
+  \end{small}
+
+  \subsection{PCIe SRIOV}
+  PCI passthrough 的想法被 PCI 組織的人定義了規格，single root input/output
+  virtualization 是 PCIe 上的一個 I/O 虛擬化規格，必須 hardware, firmware
+  (主機板PCIe, 網卡), OS 都有支援才有的 I/O virtualization。本來 PCI bus 的
+  規格裏面就有 functions 這個東西， PCI 規格裡面對於設備指認本來就是 domain
+  -> bus -> slot -> funtion，function 是一張卡裡面有多種功能的分類，例如一張
+  音效卡裡面能有音效與搖桿的功能，這樣功能就有兩個 function， PCI 組織定義了
+  如果 PCI 卡同一功能支援虛擬化， 為 SRIOV 設備 ，只是實體的為 PF, physical
+  function，虛擬化的實體為 VF， 做為 logical 上 partition resource 的定義。
+  每一個 partition 能有多個 logical interface，每一個 SR-IOV interface 相對於
+  一個 VF，這必須要好網卡，Intel, Broadcom 那種企業級 10G 以上才有的，因為 VF
+  相當於真的硬體上多出一個 PCI device ，所以用 VFIO passthrough 讓 VM 真的看到
+  這個硬體使用，或用在 container。
+  \begin{verbatim}
+lspci -vvv | grep "Single Root I/O Virtualization"
+  \end{verbatim}
+  以 Intel CNA X710 XL710 這個 sr-iov networking 與他的 linux driver 來說，
+  kernel command line 必須打開 \verb|intel_iommu=on|, load driver 時要多給
+  \begin{verbatim}
+# modprobe i40e max_vfs=4,4
+  \end{verbatim}
+  或者在/sys中要
+  \begin{verbatim}
+# echo 2 > /sys/class/net/enp130s0/device/sriov_numvfs
+  \end{verbatim}
+  來設定numvfs 為 2。
+  \begin{verbatim}
+# ip link show dev enp130s0f1
+7: enp130s0f1: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 9000 qdisc mq state DOWN mode DEFAULT qlen 1000
+    link/ether a0:36:9f:34:6b:8d brd ff:ff:ff:ff:ff:ff
+    vf 0 MAC 00:00:00:00:00:00, spoof checking on, link-state auto
+    vf 1 MAC 00:00:00:00:00:00, spoof checking on, link-state auto
+  \end{verbatim}
+  然後可以設定 VF 的 mac address
+  \begin{verbatim}
+# ip link set ens787f0 vf 0 mac aa:bb:cc:dd:ee:ff
+  \end{verbatim}
+  Intel 網卡在 SRIOV mode 時，會有假的 switch 產生，不是真的硬體電路 switch
+  晶片，而是 firmware 根據 ethernet 晶片做出來的假 switch 功能，能幫助裡面
+  的 VM 快速的 ethernet forwarding， 這可以回看直接虛擬 interface 章節，有
+  完整說明， 在網卡設 share mode 時，Intel physical port vrirtual switch
+  mode 有
+  \begin{itemize}
+    \item Virtual Ethernet Bridge (VEB) 外面的 switch 看不到 logical ports
+      間的彼此 traffic ，這是 macvlan 的 bridge mode，外面是傳統 switch 時
+      用。
+    \item Virtual Ethernet Port Aggregator (VEPA) logical ports 彼此間的
+      traffic 必須被外部的 switch route 到 physical port. 要 enable physical
+      port 為 VEPA mode之前，外部 switch 必須確定是否有支援 VEPA 以及 enable
+      reflective relay 的 hairpin mode，這只有高級 Cisco/Juniper 等 switch 才
+      有的。
+  \end{itemize}
+  通常網路 chip 要configure 的就是 VF 的數量與 switch mode 是哪個。
+
+\section{性能提昇}
+  virtio 是一個獨立的設計，讓不同的 hypervisor 與 OS 都能用，他處理
+  guest kernel 與 host qemu user space mmeory，不是 host kernel
+  \begin{itemize}
+    \item 提供一組標準 virtio API 讓 guest OS 使用。
+    \item virtIO 使用 "virtqueues" (circular buffers)，是個 shared memory
+      來有效率的傳遞 guest driver 與模擬 device 的 host間的資料。
+    \item 而 vhost 是 host kernel 的效能提昇， vhost kernel module 註冊
+      virtqueues 並且直接處理這些 guest kernel shared memory。
+      \\\\
+      主要是傳統上使用 virtio 時，雖然 guest kernel 裡面有 virtio device，
+      guest 是透過 qemu 處理 virtio device 的模擬 emulation，vhost 把這個模
+      擬也放到 host kernel，尤其使用 vhost-net 這個模組來處理 virtio 的網路
+      晶片。利益有
+      \begin{itemize}
+        \item 減少 guest 有 I/O 時，每次都要 guest <-> host 來回切換。
+        \item 直接與 kernel 其他模組的 API 呼叫，不需要再回到 user space，來
+          回呼叫
+      \end{itemize}
+    \item 另外一個應用是 vhost-user 使用 unix domain socket 來 offload guest
+      OS virtio 的 data plan 到 host userspace DPDK 或者 software switch。
+  \end{itemize}
+
+  \begin{center}
+    \includegraphics[width=0.8\textwidth]{images/virtio.png}
+  \end{center}
+
+  \subsection{vhost-user}
+  傳統的網路 driver 都有一個 ring buffer 結構，也就是一團記憶體，然後網路晶片
+  發現網路傳東西來了，就會把網路晶片上的東西先丟到這團記憶體來，然後通知上面
+  的趕快來拿喔，如果 buffer 滿了就丟掉網卡上的資料。VM 即使使用了 virtio 的
+  paravirtualization 的 driver，這些 ring buffer 是在一些 qemu user space 的
+  virtqueue 上， VM 其實只有跟 qemu process 共同享有 virtqueue, 但如果 VM 的
+  traffic 要跟 host 上的 switch, bridge 等交流，就必須先由 qemu 處理完，再丟到
+  host kernel tcp/ip stack 或跟其他 process 像 openvswitch 等溝通，因此讓 qemu
+  與 qemu 外部 process 也共享這個 virtqueue memory 的存取為 vhost-user 的目的。
+  \\\\
+  使用 vhost-user 包括 vhost-user-blk, vhost-user-scsi, vhost-user-gpu ...
+  \begin{itemize}
+    \item 會有一個外部 daemon 經由 unix domain socket 連結 qemu，兩者用
+      vhost-user protocol 溝通。
+    \item 為了能存取 virtqueue guest，這個 daemon 必須透過 mem object，可以用
+      memory-backend-file, memory-backend-memfd, 或 memory-backend-shm objects
+    \item 這個連結 mem object 可以使用 hugepages 的。
+    \item 允許 virtqueue 是可以直接給 host kernel 共享的。網路主要就是 netdev
+      設定一個 id 與打開然後 -device nic 的 netdev 指向這個id。
+      \begin{verbatim}
+-mem-path /dev/hugetlbfs,prealloc=on,share=on \
+-netdev vhost-user,id=net0,file=/path/to/socket \
+-device virtio-net-pci,netdev=net0
+      \end{verbatim}
+  或者
+      \begin{verbatim}
+-chardev socket,id=ba1,path=/var/run/xxx.sock \
+-device vhost-user-xxx,chardev=ba1,$OTHER_ARGS \
+-object memory-backend-memfd,id=mem,size=4G,share=on,hugetlb=on,hugetlb‐size=4G \
+-numa node,memdev=mem \
+      \end{verbatim}
+  \end{itemize}
+  目前知道的 vhost-user unix domain socket 有 openvswitch with dpdk, ovs
+  daemon 會使用 vhost-user 來跟 qemu 上溝通，storage 類似 dpdk 的 SPDK
+  (Storage Performance Development Kit) 也有用 vhost-user-scsi。
+
+  \subsection{memory balloon driver}
+  guest 的 memory 氣球設備是 host 能動態的收集給與 guest 記憶體，host 要求 guest
+  吹氣球(inflate) 把氣球填滿還給 host，或消氣球 (deflate) 要 host 記憶體，
+  memory 需要隨時回報給 host 讓 host 動態調整記憶體使用，可以使用 ballon
+  virtio driver，guest OS 需要有 balloon device driver
+  \begin{verbatim}
+-device virtio-balloon,free-page-reporting=on
+  \end{verbatim}
+
+  \subsection{block device}
+  POSIX 標準 aio 是非同步 I/O 也就是當讀寫碰到暫時忙碌時，不會卡住(block)，會
+  有背後靈幫助看著 I/O，並把該讀寫的做完，然後回報呼叫的程式，這背後靈有可能
+  是 thread ，有可能是 kernel 內部的特殊處理，Linux 的 aio 實做有 pthread 背
+  後靈的 POSIX 標準 aio 呼叫，與 Linux system call 特有的 native aio 呼叫。
+  block device 的 cache 包含了
+  \begin{itemize}
+    \item cache.no-flush 當是 on 的時候，資料改變不寫入 disk ，而是一直在
+      cache 而已，如果斷電會損失資料的。
+    \item cache.writeback 當是 on 的時候，資料一旦寫入 host 的 page cache
+      ，就會回報好了，所以必須不斷 flush 進 disk，不然斷電也是損失資料，
+      不過通常 Linux block 系統會一直自己在後面默默的 flush disk，不然使用
+      writeback off 時，效率會很差。。
+    \item cache.direct 當是 on 的時候，避免轉換 guest kernel 與 host kernel
+      的轉換，host page cache，會直接做 disk I/O 到 guest 的 memory
+  \end{itemize}
+  -drive 的 cache=none 等於 writeback 與 direct 都是 on 的最好效率。
+  \begin{verbatim}
+-drive file=vm_harddisk.qcow2,index=0,cache=none,aio=threads,if=virtio \
+  \end{verbatim}
+  最後大概的選項
+  \begin{verbatim}
+qemu-system-x86_64 -m 6G -enable-kvm -cpu host -smp 4 -daemonize \
+-device virtio-balloon,free-page-reporting=on
+
+# hard drive
+-drive file=debian.qcow2,if=virtio,aio=threads,cache=none
+
+# network device
+-netdev tap,id=n0,
+-device virtio-net,netdev=n1,mac=52:54:00:12:34:56
+
+# 使用 vhost-net vhost-user
+-netdev vhost-user,id=n1,file=/path/to/socket
+-device virtio-net-pci,netdev=n1
+  \end{verbatim}
+
+  \subsection{dpdk}
+  Intel Dataplane Developers Kit (DPDK) 是一個提供網路應用程式的底層架構，
+  因此他提供的是理論與程式庫，應用 DPDK 的程式呼叫 DPDK 並編譯。
+  DPDK 主要是不再透過 kernel 的那些 driver, tcp/ip stack， netfilter ... ，
+  而是在 user space 直接處理 packet，因此有所謂 user space 的網路 driver 
+  以達到 packet switching/routing， 應該只有 software switch 有興趣這麼
+  做，不然要從頭到尾實做一次 tcp/ip stack 在 user space，目前看到 ovs 有
+  dpdk driver。
+
+  \subsubsection{packet kernel 處理}
+  在 kernel 2.6 後，網路處理 packet 是用所謂 polling queue 方式
+  \begin{itemize}
+    \item 接到 interrupt 收 packet
+    \item 並不處理完所有 packet 而是 disable 掉 interrupt，但時時 polling
+      回來看 packet queue 的接收有沒有滿，等到收完，再把 interrupt enable，
+      等待下次的接收。
+    \item 這樣的好處是，CPU 不接網路中斷，把 CPU 使用權給其他程式，polling
+      只是一個 scheduler 下的單位，CPU 能平滑的處理其他事務。
+  \end{itemize}
+  所以 dpdk 有以下特點與使用
+  \begin{itemize}
+    \item dpdk 是 user space 程式庫，是跑在 CPU ring 3 的應用程式，無法直接
+      碰到系統硬體 interrupt。
+    \item 所以使用 2.6 以後的 NAPI，不需要 interrupt 而是 polling queue 方法。
+    \item 所以每個相對應硬體有 user space 的網路 poll mode driver (PMD)。
+      \begin{itemize}
+        \item 不能搶斷 non-preemptive
+        \item 不能有兩個 PMD 在同一個 hardware
+      \end{itemize}
+    \item pci memory mapping
+    \item configure hw acceleration in NIC
+    \item hugepage page (2M or 1G)
+    \item dma, iommu, memory pool
+  \end{itemize}
+  DPDK 不是什麼都可以用的，必須有 \href{https://core.dpdk.org/supported/}
+  {硬體支援}，有 PMD driver，通常只有很貴的
+  高速網卡才有，跟 SRIOV 網卡一樣，Intel, BRCM, NVDA 的網路晶片才有意義。
+  使用 DPDK 則會看到一堆的 ksoftirqd ，所以為了不要讓所有 CPU 都去處理
+  dpdk ，會用 CPU pinning 讓兩顆 CPU 來處理 packet。
+  \\\\
+  使用 openvswitch + dpdk port，ovs 上面使用特別 dpdk port 處理 switching
+  \begin{itemize}
+    \item 要重新編譯 openvswitch，讓 ovs 吃 dpdk library
+      \begin{verbatim}
+./configure --with-dpdk
+      \end{verbatim}
+    \item 啟動 ovs \verb=Open_vSwitch= table 要設 \verb=other_config=
+      \begin{verbatim}
+ovs-vsctl set table open_vswitch . other_config:dpdk-init
+      \end{verbatim}
+    \item unbind device dpdk 有一個 dpdk-devbind 工具，不過也應該能自己 unbind
+      device 就是。
+      \begin{verbatim}
+dpdk-devbind --status
+
+由於 dpdk 需要 user space driver，因此可能選擇 uio passthrough
+dpdk-devbind --bind=igb_uio 0000:01:00.0
+dpdk-devbind --bind=igb_uio 0000:01:00.0
+
+dpdk-devbind --bind=vfio-pci 0000:01:00.0
+dpdk-devbind --bind=vfio-pci 0000:01:00.1
+      \end{verbatim}
+      要 unbind
+      \begin{verbatim}
+dpdk-devbind --bind=none 0000:01:00.1
+      \end{verbatim}
+  \end{itemize}
+  把 port 加上去
+  \begin{verbatim}
+ovs-vsctl add-br br0 -- set bridge br0 datapath_type=netdev
+ovs-vsctl add-port br0 dpdk-p0 \
+      -- set Interface dpdk-p0 type=dpdk options:dpdk-devargs=0000:01:00.0
+ovs-vsctl add-bond br0 dpdkbond p0 p1 \
+      -- set Interface dpkp-p0 type=dpdk options:dpdk-devargs=0000:01:00.0
+      -- set Interface dpkp-p1 type=dpdk options:dpdk-devargs=0000:01:00.1
+  \end{verbatim}
+  測試 dpdk port
+  \begin{verbatim}
+# iperf3 -s
+  \end{verbatim}
+  在 storage 部份，由於 NVME 的超高速度，也有提出一個類似的
+  \href{https://spdk.io/doc/intro.html}{SPDK}。
+  \\\\
+  測試覺得 virtio/vhost-user 不見得很慢，dpdk/spdk 要重新 compile against
+  dpdk/spdk，家裡用是不太用得到，這都是商業大型公司或 data center 內用的。
+
+\section{使用者界面}
+管理大型系統，就像管理公司機器一樣，成千上萬台需要好的管理軟體，虛擬機器
+不可能自己還要每台都去生出不同 mac address 來產生網卡，當只有一台，兩台
+vm 時，還好管理，很多台，甚至跨 host 都要統籌管理就會力不從心。
+
+  \subsection{libvirt}
+  libvirt 與其工具是 CLI 的管理工具，virsh 是他的界面程式，裝了libvirt，
+  會有個 libvirtd daemon 啟動。/etc/libvirt/ 與 /var/lib/libvirt 有相關
+  的設定與 images 所在，libvirt 的 VM 設定每一台由相關的 xml 檔來描述，
+  稱為 domain， 每個 VM <-> xml <-> domain。
+
+  \subsubsection{virsh-install}
+  最簡單用 virsh-install 建立一個 xml 先與安裝一個 VM
+  \begin{verbatim}
+# virt-install -n mydpdkvm --description "Test VM with dpdk"
+    --virt-type kvm --os-type=Linux --ram=2048 --vcpus=2
+    --disk path=/var/lib/libvirt/images/mydpdk.img,bus=virtio,size=10
+    --cdrom mylinux.iso --boot cdrom --network network:default --graphics vnc
+  \end{verbatim}
+  會建立 /etc/libvirt/qemu/mydpdkvm.xml ， 裝好後，將來需要更改就要去改動 xml，
+  disk 所指的檔案如果不存在，就內定是自動建立一個 disk 檔案，最後那個 network
+  是最基本的每個 libvirtd 啟動就有的 network 叫 default。然後也可以啟動一個
+  vnc，用 vnc 去聯結他。使用
+  \begin{verbatim}
+# ps -aef | grep qemu
+  \end{verbatim}
+  可以看到 libvirt 如何啟動一個 qemu-kvm 的。他這個說穿了就是跟之前 qemu
+  -{}-enable-kvm 一樣的命令，只是換了他的 CLI 選項，然後會自動幫你多做一些
+  人需要的資訊集中管理，例如每一台 VM 的名字與 mac address 要不一樣等等，與
+  管理所需的 configuration 檔案，所以幾乎跟 qemu 的命令是一樣的，一樣可以用
+  kernel initrd  兩個檔就啟動一個 VM。 還可以直接用
+  \begin{verbatim}
+--boot network --location=http://ftp.us.debian.org/debian/dists/stable/main/installer-amd64/
+  \end{verbatim}
+  指到一個網路 repository ，他會直接幫你把 pxeboot 的 kernel/initrd 下載回來。
+  以下是他認得的 repository tree 例子 ，我們可以改成國家高速電腦中心，或任一
+  distro 的 mirror ，只要 debian/ubuntu 的要指向 installer-amd64，
+  centos/redhat/fedora的要指向 repodata 的上層，例如
+  \begin{itemize}
+    \item Fedora http://download.fedoraproject.org/pub/fedora/linux/releases/31/Server/x86\_64/os
+    \item Debian http://ftp.us.debian.org/debian/dists/stable/main/installer-amd64/
+    \item Ubuntu http://us.archive.ubuntu.com/ubuntu/dists/wily/main/installer-amd64/
+    \item Suse http://download.opensuse.org/distribution/11.0/repo/oss/
+    \item Mandriva ftp://ftp.uwsg.indiana.edu/linux/mandrake/official/2009.0/i586/
+    \item Mageia ftp://distrib-coffee.ipsl.jussieu.fr/pub/linux/Mageia/distrib/1
+  \end{itemize}
+  virt-install 如果使用 -{}-graphics vnc 或 -{}-graphics spice 會自動叫用
+  virt-viewer， 如果使用 -{}-graphics none，則會自動叫用 virsh console 進到
+  serial console 可以看到 VM console，但他會等待guest reboot 一次後才會離開，
+  如果不要則可以用 -{}-noautoconsole。
+  \\\\
+  這邊有個很困擾一般人的是 virsh create my-vm.xml 命令不是從新建造一個 xml，
+  要一個全新 virsh 幫你建造的 xml 只有 virt-install，沒有其他，只有從已有
+  的 xml 檔 virsh dumpxml exist-vm.xml > new-vm.xml，從已有的 new-vm.xml
+  再 virsh edit new-vm.xml 才能成為新的 VM xml，virsh create my-vm.xml 是
+  把這 xml 檔註冊到 virsh 系統下而已。
+
+  \subsubsection{virsh}
+  可以直接命令也可以進到 virsh 的 shell，接下來命令才是操作 VM，而不是 xml。
+  \begin{verbatim}
+# virsh # list --all
+# virsh # dominfo mydpdkvm
+# virsh # console mydpdkvm
+# virsh # start mydpdkvm
+# virsh # shutdown mydpdkvm
+# virsh # destroy mydpdkvm
+# virsh # reboot mydpdkvm
+  \end{verbatim}
+  virsh console 需要那個 VM 起來時，在 kernel command line 有把 console 導向
+  serial ，不然會看不到。 virsh destroy  這算是冷關機，暴力關掉 qemu process
+  \\\\
+  不滿意 default 的設定，可以自己改 xml 檔。基本上就 <name> 與 <uuid> <network>
+  是要特別不同的。shell 可以用 uuidgen 產生新的 uuid。
+  \begin{verbatim}
+# virsh # edit mydpdkvm
+  \end{verbatim}
+  這個 domain 裏面有兩件事是很 confused 的，主要是 libvirt 裏面對 VM 有很多
+  states 的定義。 virt-install 除了產生 xml 檔，不僅有檔案還多跑了幾個 state
+  \begin{itemize}
+    \item create 把 domain 建立。
+    \item define 把 domain 加到libvirt中管理。
+    \item start 把還沒 active 的 domain power on。
+    \item undefine 使domain 脫離libvirt 管理，virsh list 會看不到。
+  \end{itemize}
+
+  \subsubsection{autostart}
+  libvirt 下機器如果 host reboot 在大型管理中，是希望 VM 也能自動回復到原本
+  狀態，這不只 VM 也包含了 network。
+  \begin{verbatim}
+# virsh net-autostart default
+  \end{verbatim}
+
+  \subsubsection{virsh net-define}
+  每個網路要有一個識別名字， 內定網路名字叫 default，如果沒有，就自己建立一個
+  \begin{verbatim}
+# virsh net-define /usr/share/libvirt/networks/default.xml
+Network default defined from /usr/share/libvirt/networks/default.xml
+# virsh net-autostart default
+Network default marked as autostarted
+# virsh net-start default
+Network default started
+  \end{verbatim}
+  基本 default 網路xml
+  \begin{verbatim}
+<network>
+  <name>default</name>
+  <uuid>8b541fe7-acf0-4d47-beba-e8d3350235b4</uuid>
+  <forward mode='nat'>
+    <nat>
+      <port start='1024' end='65535'/>
+    </nat>
+  </forward>
+  <bridge name='virbr0' stp='on' delay='0'/>
+  <mac address='52:54:00:11:52:48'/>
+  <ip address='192.168.122.1' netmask='255.255.255.0'>
+    <dhcp>
+      <range start='192.168.122.2' end='192.168.122.254'/>
+      <host mac='24:42:53:21:52:45' name='demo2' ip='192.168.122.4'/>
+      <host mac='24:42:53:21:52:46' name='centos' ip='192.168.122.5'/>
+    </dhcp>
+  </ip>
+</network>
+  \end{verbatim}
+  他會自己建立一個 virbr0 的 bridge， 由此為基礎慢慢建立別的網路，
+  可以建立多個不同網路，基本命令。
+  \begin{verbatim}
+# virsh net-iist
+# virsh net-info
+# virsh net-define myvnet
+# virsh net-edit default
+# virsh net-dumpxml myvnet
+# virsh net-start default
+# virsh net-autostart default
+  \end{verbatim}
+  每次 libvirt 起來也自動 start default 網路
+  \\\\
+  其中也跟之前 qemu 一樣，他這網路如果不使用其他 virtual switch ，是自動使用
+  Linux kernel 內的 bridge 功能，就是之前用的 brctl 或 ip bridge 就是，只是
+  他幫你做掉 tap 的建立與 configuration 檔案的管理。
+  \\\\
+  網路拓樸中有兩個重要設定
+  \begin{itemize}
+    \item interface type
+    \item forward mode
+  \end{itemize}
+  network type 有 nat, bridge, routed 分類。 但他的 NAT 網路不是單純的 SNAT, 
+  DNAT 定義而已，等於是 NAT IP masquerade，libvirtd 自動幫你在 host 上做掉
+  \begin{verbatim}
+net.ipv4.ip_forward = 1
+  \end{verbatim}
+  而且也會幫你自動加上 iptables 的 masquerade forwarding rules，所以他這個
+  NAT 定義比較像一般家裡用分享器的講法，所以 VM 用他的 NAT 網路就等於是 NAT
+  IP masquerade 網路，彼此可以看得到，也可以跑到外面去。他的 default 網路為
+  nat 網路，用 virt-install 建立的 xml 中，網路 interface 使用就是這樣。
+
+  \begin{verbatim}
+  <interface type='network'>
+     <source network='default' bridge='virbr0'/>
+     <mac address='00:16:3e:1a:b3:4a'/>
+  </interface>
+  \end{verbatim}
+
+  bridge 網路定義就是傳統中的 bridge ，所有 VM 跟真的host 一樣在同
+  broadcast domain，會跟外面連在一起的。
+  一樣必須自己先用 brctl  或  ip bridge 命令先建立一個 bridge,
+  我們叫他 mybr0 ，而且要把 eth0 ，或任一對外的 host interface 連上這個
+  mybr0 就好。最後 virsh edit myvm把 <interface type> 改成 bridge ，
+  並且把 <source network> 改成 <source bridge>
+
+  \begin{verbatim}
+<interface type="bridge">
+  <source bridge="mybr0"/>
+  <mac address="52:54:00:4f:47:f2"/>
+</interface>
+  \end{verbatim}
+  這樣就可以把這 myvm 放到真實網路去。其實如果把那個 <source bridge> 指到
+  default 的 'virbr0' 去，一樣是把這 VM 放到NAT去。
+  \\\\
+  routed 網路是可以切一個 CIDR 小網路，不像 NAT/masquerade 使用 private
+  network address, 而且外面可以直接看到裡面的 VM 所提供服務。可以不用自己
+  做 iptables rule，要自己建立
+\begin{verbatim}
+# virsh net-define myvnet
+
+<network>
+  <name>myvnet</name>
+  <bridge name="mybr0" />
+  <forward mode="route"/>
+  <mac address="52:54:00:a0:cc:00"/>
+  <ip address="140.112.100.1" netmask="255.255.255.0">
+    <dhcp>
+      <range start="140.112.100.10" end="140.112.100.50"/>
+      <host mac="52:54:00:a0:cc:19" name="myhost" ip="140.112.100.201"/>
+    </dhcp>
+  </ip>
+</network>
+\end{verbatim}
+
+當然我們也可以把 default 網路改成我們要的 bridge 是 mybr0 ，並且改forward mode 是 route ，加上 dhcp server 在這網路上，然後重新啟動網路
+
+  \begin{verbatim}
+# virsh net-destroy default
+# virsh net-start default
+  \end{verbatim}
+
+  總之net-define, net-edit 就是那個 forward mode 變化nat 或者 route，然後 VM
+  的 <interface type> 跟 <source network>要設對就是。
+
+  \subsubsection{virsh 與 qemu monitor}
+  virsh 要使用 monitor 做 power on/off ，換 cdrom ，加 device 等等可以用
+  qemu-monitor-command
+  \begin{verbatim}
+# virsh qemu-monitor-command --hmp <domain> '<command>'
+  \end{verbatim}
+
+  \subsubsection{virsh live migration}
+  \begin{verbatim}
+# virsh migrate --live GuestName DestinationURL
+  \end{verbatim}
+
+  \subsubsection{virsh 與 CPU pinning}
+  qemu 本身提供很多種方法使用 CPU 與 I/O 系統，也就是說自己可做 kvm 的上層，
+  也能做某硬體的 emulator，所以其實他跑起來時，內部有些 threads 是可以做不同
+  的事的。因此 virsh 有個 emulatorpin 這個設定，也就是 qemu 有 virtio 跟沒有
+  virtio 的選項時是有差的，使用 pstree 可以看出不同的 qemu 選項所 fork 出的
+  treads 數目是不一樣的，他的 I/O 有可能是使用 emulator 而不是 para
+  virtualization，為了 I/O 的 performance，很多人會把 emulatorpin 設給通常是
+  cpu 0，表示所有 interrupt, I/O 等處理都由 cpu 0 來做就好。
+
+  \subsubsection{virsh 與 passthrough}
+  \subsubsection{virsh 與 openvswitch}
+  \subsubsection{virsh 與 dpdk}
+
+  \subsection{GUI 界面}
+  當安裝 virsh 時會有 GUI 使用界面 virt-viewer，這 virt-viewer 是個 vnc 與
+  spice client viewer，也用在 GUI 的管理工具 virt-manager 中。 virt-manager
+  是個跨網路管理 qemu 的平台，所以會有 daemon 跑起來，GUI 就是裝
+  起來玩，內部細節就不需要講解了。
+  \\\\
+  Web GUI 有幾個不錯的
+  \begin{itemize}
+    \item \href{https://www.proxmox.com/en/downloads}
+      {proxmox virtual environment}\\
+      不錯的 distribution 系統管理，連 distribution storage 像 ceph, zfs 管理
+      都整合的不錯，不想傷腦筋可以用這個。
+    \item \href{https://cloudstack.apache.org/}{apache cloud stack}\\
+      apache 基金會用 Java 寫的管理軟體。
+    \item \href{https://opennebula.io/}{opennebula}\\
+      用傳統 perl 寫的 web 管理軟體。
+    \item \href{https://www.ovirt.org/}{ovirt}\\
+      redhat 用 Java 寫的管理軟體。
+  \end{itemize}
+
+  \subsection{cloud 管理}
+  cloud 雖說有 3 種 service
+  \begin{itemize}
+    \item SaaS，software as service，這大概是比較靠近一般使用者的， 除了一些
+      應用早就被做完了，例如 email client，購物網站，連傳統桌上應用像檔案
+      管理員， office word excel 使用， 畫圖的 canvas，可以畫 CAD 的 onshape
+      ，出版的 overleaf 等等應用軟體都搬上網路，使用瀏覽器界面即可。
+      \\\\
+      一般 web 上的 application 例如 jenkins，CRM 等等所有管理型態的軟體也都是
+      ，這些管理軟體後面提供的 RESTful API 的 service 呼叫也就是深入一點的
+      programmer 的 SaaS 就是網路 API 的提供，像 google 提供的 map 服務的API，
+      或者有的金融公司提供存取股票資訊的呼叫都是。
+    \item PaaS，platform as service，這是像 web hosting 提供的東西，例如提供一
+      個網域名稱，提供資料庫，apache server，php/python/perl 工具等等任何支援
+      software 建造的 service，web 管理軟體是 SaaS 的部份，底層的 OS，資料庫管
+      理是 PaaS 的部份。
+    \item IaaS，infrastructure as server，基本上 SaaS, PaaS 原本就有了， 新聞
+      媒體瘋狂自己也搞不懂的 cloud 其實是 VM infrastructure 的管理。amazon aws,
+      microsoft azure, google cloud, IBM 等公司提供的 VM 管理，opensource 中也
+      有一個很大的 openstack，這裡面包括了之前說的 computing，不同 hypervisor
+      ，不同網路，不同 storage 像 fiber channel 等等都要能支援能設定，
+      不過後來由於 container 的風行與標準化，所以連同 container 一起管理的工
+      具也很多。 商用的 cloud 管理，牽涉到資源與成本運算價錢的關聯，例如使用一
+      個 vcpu 多少錢，使用網路頻寬，儲存設備都可以虛擬與計算成本，在管理上會
+      有些成本參數在裡面。
+  \end{itemize}
+  這些 IaaS cloud 大型管理都相當龐雜，跟上面 GUI 界面不太一樣的是使用自己
+  程式庫，並且提出架構與 API，讓其他的應用也能整合進整體架構，不光是成套應用
+  軟體而已，他們的 API 程式庫很多都是自己建立的，甚至是新的 open 標準
+  \begin{itemize}
+    \item kubernetes, k8s，這是能管理全球性佈署，多個 data center 管理的龐大
+      管理軟體，也能管理 container。
+    \item openstack opensource 的 cloud 管理。
+    \item redhat openshift 跟 k8s 很接近的管理工具，也有自己的 cloud service
+      賣錢。
+    \item openQRM 這好像比較少聽人用過
+  \end{itemize}
+  如果要當最終端使用者，就是上網，開帳號，付錢，要虛擬機器，除了像 google
+  後面知道用 kubernetes 管理，後端的管理工具就不知道用什麼寫的，都是他們大公司
+  自己做出來的，其實他們這些也有提供 end-user 的 API 使用，讓人可以佈署，遠端
+  start, stop 等等終端使用者管理，很多公司的管理軟體，現在都用訂閱方式，每年繳
+  保護費，直接在這些 cloud service 上跑，就是必須用到這些 API 寫作
+  \begin{itemize}
+    \item \href{https://aws.amazon.com}{Amazon AWS}
+    \item \href{https://azure.microsoft.com}{Microsoft Azure}
+    \item \href{https://cloud.google.com/}{Google Cloud Platform- GCP}
+    \item \href{https://www.ibm.com/cloud}{IBM cloud}
+    \item \href{https://www.oracle.com/cloud/}{Oracle Cloud Infrastructure}
+    \item \href{https://www.digitalocean.com/}{digitalOcean}
+    \item \href{https://www.linode.com/}{Akami/Linode}
+    \item \href{https://www.vultr.com/}{vultr}
+  \end{itemize}
+
+\section{container}
+Linux 特調功能中，namespace 能創造出一個獨立命名資源控管的執行時空，這也是個
+虛擬執行環境，跟 qemu 的差別是 guest 只是個不同 namespace 的 Linux 環境，所以
+跟 host 同用一個 kernel，OS 是同一個的，不能跑不同 CPU 架構的，當然在不同
+namespace 中偷跑一個 emulator, qemu，也能創造好像不同 CPU, 不同 OS，但那是
+virtual machine qemu 的功能， namespace 就是負擔最小的同 kernel 虛擬運用。
+以 busybox initrd 做範例，其實很像， dev, proc, sys, run 四個目錄要注意，
+在使用 namespace 章節中，最後用
+\begin{verbatim}
+$ unshare --user --uts --net --ipc --pid --fork --cgroup --mount \
+    --mount-proc=proc --root=/home/user/rootfs/ sh
+\end{verbatim}
+就能產生一個類似 container 的獨立環境，但這離 container 的定義還是不夠的。
+\\\\
+OS 本身是沒有 container 概念的，container 的概念與使用是基於 namespace 應用
+與 virtual machine 應用上提出的管理概念，靠 namespace/cgroup/capabilities
+在於
+\begin{itemize}
+  \item 獨立執行空間，包括了根目錄， uid/gid/pid, 網路界面 lo, eth ...，這
+    仰賴 namespace unshare。
+  \item 能限制這個執行 process 的能力，例如 cpu 計算能力，記憶體使用多寡，
+    這仰賴 cgroup 設定。
+  \item 給與不同使用者 process 更細微的分類使用 root 的能力靠 capabilities
+\end{itemize}
+除了核心 3 劍客外，還仰賴其他 Linux 功能來創造一個\emph{基本}虛擬環境，建造
+一個虛擬環境相當把 Linux 所有 18 般武藝都用上
+\begin{itemize}
+  \item mount -{}-bind\\
+    container 是所有 instance 共用 kernel，因此關於 kernel 的 /dev, /proc,
+    /sys 裡面的東西必須限制並且用 bind mount 共同讓同一檔案出現在不同目錄
+    結構中，例如原本的 terminal 通常在 /dev/pts 下，則可以 mount -{}-bind
+    devpts /dev/pts rootfs/dev/pts 把原本的 pseudoterminal 轉給 container
+    內的 shell 使用。
+  \item 使用 union (overlay) 檔案系統\\
+    在之前用 unshare 時，一旦在假 root 上做事情，就會把整個假 root 裡面弄亂
+    掉，container 管理提出 image 概念是，一個假 root 結構當成 image，利用
+    overlay 方法，假 root 整個做唯讀，其他真的 instance 成 container 的根目
+    錄變成 merge 的目錄使用，這樣可以節省硬碟使用，也方便 image 的使用。
+  \item virtual network interface + Linux bridge\\
+    container 中的網路，要像 qemu 一樣有假網路界面，連上一個 bridge 使用，一
+    開始的設計就往這方向走，所以會使用 veth interface 與 Linux bridge。另外
+    這還包括了可能啟動一個 dhcp server 來負責一個虛擬網段，而 dhcp 裡面會給
+    dns，所以也包括了動態 dns 的轉傳 relay。
+  \item NAT, PAT mapping\\
+    網路中既然有 bridge，那也有可能使用 NAT IP masquerade 與可能不同 TCP/UDP
+    port 服務的轉換，這有的用 iptables/nft firewall 做到，有的用 user space
+    的 slirp 做到，有很多種不同可能做法。networking 建立 interface 或用
+    iptables/nft 都需要 root 權限， 在 host 建立 link 在 host user namespace
+    要給予 process \verb=CAP_NET_ADMIN= 才行，這都需要克服。
+  \item chroot, pivot-root\\
+    檔案系統的 root 可以在任意目錄下，必須用 chroot 轉過去，使用 pivot-root
+    方法被認為比較安全做法。
+  \item uid/gid map\\
+    container 中既然是一個新 ns，則有自己獨立的一些 id， uid, gid, pid ...
+    uid gid 會關於 security 問題要能 map 真正 host 上的 id 到一個 container
+    內的 root id，這除了靠 unshare -{}-user，還要靠 /etc/subuid /etc/subgid
+    設定。
+  \item systemd -{}-user\\
+    是每個 user login 後，logind 會帶起來的一個負責管理這位 user namespaces
+    所跑的 service daemon，這需要安裝 dbus-user-session。
+\end{itemize}
+一個基本 container 用手動建造就是，做一個假 rootfs， 然後 mount proc, sys,
+dev 3 個重要目錄
+\begin{itemize}
+  \item unshare -UrmunipCf bash
+  \item mount -t proc proc rootfs/proc
+  \item mount -t sysfs sys rootfs/sys
+  \item mount -t tmpfs tmpfs rootfs/dev
+  \item mkdir -p rootfs/dev/pts
+  \item mount -{}-bind /dev/pts rootfs/dev/pts
+  \item mount -t tmpfs run rootfs/run
+  \item \# ... 一堆 mount，主要是 /dev 下 bind mount 一些重要的 devices
+    ，測試時，可做可不做
+    \begin{itemize}
+      \item /dev/zero
+      \item /dev/null
+      \item /dev/random /dev/urandom
+      \item ...
+    \end{itemize}
+\end{itemize}
+如果是有 allocate 一個 terminal 的，應該是 mount -{}-bind 外面的 /dev/pts 到
+新 rootfs 下的 dev/pts，這樣新 shell 才有 /dev/pts/X 可以用，不然會沒有
+control terminal，新 shell 的 stdout 會變成是 not a tty。
+\\\\
+如果只是要做 build/package 的事情，可以用 chroot . sh -l 這樣，改變 root 目錄
+，但要做到 container 的安全性，必須用 \verb=pivot_root=，
+用 \verb=pivot_root=，必須要有一個是 mount point 的 new-root 跟 一個在
+new-root 下的空目錄，將來會自動把舊的 / 掛在這空目錄下，我們用 mkdir
+rootfs/.pivot\_root，最後要 umount 他
+\\\\
+可以先用 mount -{}-bind 把 rootfs 變成一個 mount point，因為 \verb=pivot_root=
+還有像 mount -{}-make-private 都必須是一個 mountpoint，make-rprivate 表示從此這
+個 mount point 做的事情， 外面 host 都看不到，
+\begin{itemize}
+  \item mount -{}-bind rootfs/ rootfs/
+  \item mount -{}-make-rprivate rootfs/
+  \item mkdir -p rootfs/.\verb=pivot_root=
+  \item \verb=/sbin/pivot_root= rootfs/ rootfs/.\verb=pivot_root &&= cd /
+  \item mount -{}-make-rprivate /.\verb=pivot_root &&= umount -l /.\verb=pivot_root=
+  \item exec sh
+\end{itemize}
+systemd 也有一個 systemd-nspawn 實做，只要有假的 rootfs，一行命令就把上面
+該做的都做完了，不過這個有的 distro 要額外安裝，不是內定有安裝的
+\begin{verbatim}
+systemd-nspawn --directory path/to/container_root
+\end{verbatim}
+如果是有含 systemd Linux 的根目錄，可以用 -{}-boot，表示在裡面再跑 systemd
+做為 init，例如在 archlinux 裡面可以用 pacstrap 來安裝一個基本 Linux，
+debian 可以用 debootstrap 裝一個含 systemd 的 Linux ，例如
+\begin{verbatim}
+$ pacstrap -K -c ~/my-root base
+# debootstrap --include=dbus,libpam-systemd stable ~/my-root
+
+$ systemd-nspawn --boot --directory ~/my-root
+\end{verbatim}
+如果把 rootfs 放到 /var/lib/machines 則可以用 machinectl 管理
+\begin{verbatim}
+# systemd-nspawn -D /var/lib/machines/container-name passwd
+# machinectl start container-name
+\end{verbatim}
+所以除了 cgroup/ns/cap 以外，其實還需要很多東西配合才能做出 container，而且
+本來 container 的發展是在本機上的虛擬環境使用，但後來演變成 high level 應用
+軟體的發布管理，例如一個 web application 應用往往牽涉到多個相關應用軟體的安
+裝，設定，管理像 http server, database server ..., 或者一個網管平台，裡面
+包含 snmp server, dhcp server ... 或者像 NAS storgage 平台，裡面包含 http,
+ftp, NFS, samba 或者像 DevOps 需要的 Jenkins 但裡面包含 http, database 等建
+制，container 變成是更像某 platform 軟體包的服務。因此整個打包的 image 規格
+就像 package deb, rpm, tar, cpio ... 一樣，需要有新的規格統一讓大家遵守，執行
+時 runtime 的命名，id 識別， process 狀態規定 (run, start, stop, dead, kill
+...)，非執行的 image 如何包裹，如何定義，格式為何，到遠端 repository 的定義
+設定，資訊安全的權限執行等等， 有了統一的規格，則即使不同 OS 有不同虛擬實做
+，只要遵守就能到處下載，到處轉換到自家的虛擬環境上執行，使用者完全不用擔心
+跑在什麼 host 上。
+\\\\
+因此跟 libvirt 一樣，多個虛擬環境的整體整合管理也需要特別管理軟體，古老有
+LXC，還有後來流行的 docker/podman，乃至複雜 kubernetes，這些工具後來多是混合
+container 與 virtual machine (qemu/kvm) 的管理工具，從最上層看反正就是虛擬系
+統，管他是什麼，就是要生出一個虛擬系統，帶有多少 cpu power, 網路資源，硬碟大
+小，多少錢的 cloud 管理，這些工具也多帶有 API 讓更上層寫 front end 像 GUI,
+web 管理軟體使用。 
+\\\\
+基本重要課題與問題有
+\begin{itemize}
+  \item runtime 管理\\
+    namespace/cgroup 中的參數裡面有很多，如何在管理軟體中設定，像 CPU, memory
+    資源限制等等，同樣 namespace 裡面也是，而這些都只是最原始的設定，OS 是沒有
+    container 概念的，這個新名詞是包裹 Linux 技術所呈現的一個新名詞，runtime
+    是一個 container 執行時的管理，因此他定義了一些執行 mode，參數管理等等，
+    會有一個管理程式在上面看著 container。
+    \\\\
+    因此這個 container 的 runtime 動作也要定義，例如 start / stop / execute
+    / status ... container 等動作， 讓使用者不用真的去管下面包括 bind mount,
+    virtual network, id mapping ... 等這些東西，在上層傻傻的使用就好，這是
+    所謂 high level runtime。
+    \\\\
+    過去 lxc 有 system container 與 application container 分類，差別是
+    有沒有真的多跑一個 container init，其實 container 只是創造不同 ns ，所以
+    根目錄就是可以原本的 /，因此執行 (execute) 都只是在不同 ns 上跑一個執行檔
+    ，如果根目錄是新的，就只是跑一個新目錄下的執行檔，如果執行檔是
+    /sbin/init 會真的像系統 init，SysV init, systemd init 一樣，就是 system
+    container，這在 docker 中類似 docker exec 或者 docker run 的分別，而
+    system container 此時可選擇把目前 tty 轉成 container tty，或留在原 host 上
+    ，例如 docker run -dt 與 -it 分別。
+  \item image 管理\\
+    當用 system container 時，通常包括整個根目錄下所有檔案包裹，於是這樣包裹檔
+    跟 package 檔一樣需要定義命名，版本，設定，與包裹檔格式等，打包，解開，解讀
+    ，執行。
+  \item distribution 管理\\
+    發布也是要有 server，版本，url/uri 格式，使用哪個 TCP port 等等定義。
+  \item security 管理\\
+    主要靠 kernel 3.8 後的 unprivileged user 能創造自己的 user namespace，也就
+    是自己能創造新的從 0 開始的 uid, gid 空間，所有其他 namespace 是綁在自己的
+    user namespace 上，有些定義
+    \begin{itemize}
+      \item unprivileged container 任何 container 內的 root id 是由 host 上
+        的非 root id 所 mapping 的就是 unprivileged container ，不管這個
+        container 是由 host 上 root 還是非 root 所建立執行的，反之，則稱為
+        privileged container。
+      \item privileged user 就是 host root 管理者，privileged user 不是因為
+        uid gid 為 0，而是這個系統賦予他有特殊權力的 capabilities 的使用者都
+        稱為 privileged user。除了在 container 中執行權力問題外，在一些設定
+        例如網路設定， docker 需要 iptables，這會需要 root 權限才能設定，或
+        像 interface vfio passthrough, macvlan, pcie sriov ，都需要 root 權限
+        。這沒有什麼神奇辦法一樣要用已知的 cgroup delegation 或有的用 setuid
+        root 解決，有的用 user space networking 解決。
+      \item rootless 執行為，非 root 使用者能建立，執行 container instance 的
+        系統為 rootless 系統。
+    \end{itemize}
+    所有的 unprivieged container 與 rootless 使用都需要 id map，必須在 host 的
+    /etc/subuid /etc/subgid 中有設定可使用的 user 以及允許這個使用者使用的 uid
+    gid 範圍，設定是從一個 id 號碼開始，有多少個可使用。現在系統建立新 user 時
+    ，通常也順帶會設定 /etc/subuid /etc/subgid，目前看到是從 100000 開始，有
+    65536 個可以用，如果沒有可以用 usermod 設定。
+    \\\\
+    除了本機使用外，資安問題還包括
+    \begin{itemize}
+      \item 網路傳遞所需的 TLS 所需的 PKI。
+      \item 是否有使用者惡意使用，例如怎麼知道，如何驗證發布的 image 是安全的
+        ，沒有惡意。
+    \end{itemize}
+\end{itemize}
+
+  \subsection{OCI 與 CNCF}
+  hypervisor 也好，或 container 的概念也好，cgroup/namespaces/capabilities
+  ，這些概念是可以在別的 OS 中也做出來的，於是 Windows BSD 等 OS 也有了他們的
+  類似 qemu/container 這些虛擬機器實做，只是或許名字不同。
+  \\\\
+  而同樣的這些概念也能抽象化，也能形成一層層的架構，相同的，不同的抽離出來，
+  於是又有了標準化，程式呼叫界面，使用者界面等等，只要在不同作業環境中實做這
+  些公開標準化，就可以把應用跨平台帶著跑來跑去，就像 pdf 檔的格式是公開的，
+  就每個地方都應該能讀出 pdf 檔，呈現在不同視窗中。
+  \\\\
+  Open Container Initiative (OCI) 是 Linux foundation 下的一個 project，本來
+  只注重在 Linux container，但現在規格也延伸到其他 OS ，主要有 3 個規格制定
+  \begin{itemize}
+    \item Runtime Specification (runtime-spec)\\
+      定義一個 container 如何在一個 host 上執行， 實做有 runC，這是 low-level
+      的工具，負責 cgroup/ns 最後的調整，fork 一個 process 與 namespaces 的管
+      理，這樣的實做如果是跨平台的， 那就要底層做 container 時，呼叫那個 OS 的
+      虛擬環境製作方法， 另外一個 podman 使用的實做是 crun。
+    \item Image Specification (image-spec)\\
+      定義 container image 檔如何包裝，如何解開，這有點像 OS 的 package
+      檔定義的解讀，還有跟檔案系統互動。
+    \item Distribution Specification (distribution-spec)\\
+      多個 site, data center 的 container 管理， repository 定義等等，裡面
+      資料結構例如有版本，url 等等定義。
+  \end{itemize}
+  Cloud Natvie Computing Foundation (CNCF) 也是 Linux foundation 下的分支，
+  OCI 重點在定義規格，CNCF 實做這些規格並推動這些實做的使用佈署。CNCF 下的
+  projects 非常多，例如 containerd, 還有 google 捐贈的 kubernetes 都屬於這
+  下面的 projects。projects 分為
+  \begin{itemize}
+    \item graduated - 已經是大量使用穩定，production ready，containerd 就是。
+    \item incubating - 成功被小眾使用在 production 系統中。
+    \item sandbox - 實驗性 projects。
+    \item archive - 已經結束實做，不再維護。
+  \end{itemize}
+  CNCF 對於實做 API 提出規格定義，算是工業化標準，這些 API 很多也是抽象化的實
+  際定義，例如檔案系統的 open/read/write/ ... 的定義，因此不同真實檔案要實做
+  這些定義，不同實做就是常聽到的 plug-in, engine ...。 CNCF 除了定義實做 API
+  ，也通常有應用參考實做，就像晶片公司，都會給一個 reference board 一樣， 例子
+  \begin{itemize}
+    \item Container Runtime Interface (CRI)\\
+      上層管理怎麼知道現在某個 container 的狀態，使用資源等等的 API 與應用。
+      就像寫網路程式用 socket，寫 gtk 程式用 gtk， 有了 CRI，則不同工具實做
+      就跟著這 API 寫就好，不同 OS 只要實做 CRI 程式庫，工具程式就能跨平台。
+      實做有
+      \begin{itemize}
+        \item containerd: 這是 high-level runtime 的管理 daemon，所謂 high
+          level 與 OCI 的 low-level runtime 差別在於 low-level 的角度是 OS
+          admin 的角度，面對的是 OS 提供的虛擬環境，high-level 的角度是
+          container admin，他只知道 start，stop，kill, destroy ... 這些東西
+          ，不需要知道什麼 cgroup/ns 這些，而且不同 OS 提供的也不一樣名詞，
+          也提供 API 讓完成一個成熟的 container 所需的網路，例如設定 bridge
+          ，設定 firewall 等不同人有不同想法所需的 plug-in，不光是 network
+          有 plug-in，其他另外負責像下載 container image， disk drive 的準備
+          等等儲存設備也有 plug-in API。
+          \\\\
+          另外有 gRPC API 能負責跟 上面 distribution cloud 管理像 kubernetes
+          資訊溝通並準備 container，然後跟 OCI runC 要求執行一個 container。
+        \item CRI-O: kubernetes 所準備的最小 CRI 相容 runtime 管理。
+        \item Dockershim: 讓 docker 能整合進 kubernetes 的 CRI。
+      \end{itemize}
+    \item Container Network Interface (CNI)\\
+      這是網路設定的程式庫與規格，有一些實做
+      \begin{itemize}
+        \item Calico: 大型網路佈署設定
+        \item Flannel: Kubernetes 的網路設定
+        \item Weave Net: 設定 container 網路的安全性
+      \end{itemize}
+    \item Container Storage Interface (CSI)\\
+      就是如何管理儲存設備的 API 程式庫，實做有
+      \begin{itemize}
+        \item Rook: 給 distribution storage 像 Ceph 的管理工具。
+        \item OpenEBS: Kubernetes 動態管理 local 的儲存設備。
+        \item AWS EBS CSI Driver: 讓 Kubernetes 能管理 Amazon Elastic
+          Block Store volumes.
+      \end{itemize}
+  \end{itemize}
+  以網路做例子， OSI 提出網路分類規格 (OCI)， ethernet 規格是 IEEE (相當 CNCF)
+  提出 phy, data link, mii 這些 interface 與工業化，晶片公司 Intel 根據這些不同
+  實做 (相當各種 CNCF projects)。
+  \\\\
+  OpenTelemetry (OTEL) 是一個所謂 observability 的 open API，是 CNCF 下的一個
+  project。 observability 是從控制理論 (control theory) 來的名詞，意思是從一
+  個流動系統的測量 feedback，自動調節控制這個流動系統，例如水管中的水流控制。
+  \\\\
+  這個在 cloud 系統中，意思是從一連串像水流一樣的資料流能自動調整整個 cloud
+  系統。這個資料流資料來自 cloud 系統上的 software, hardware, network, storage
+  等來源，這是用在會日益長大的 distribution 系統中，telemetry 是所有這些遙測的
+  資料稱為 telemetry，在控制理論有三個主要資料分類。
+  \begin{itemize}
+    \item logs
+    \item metrics
+    \item traces
+  \end{itemize}
+  Cloud Foundary 也是 Linux Foudation 下的分支計畫，以 CNCF 的實做為基礎，提供
+  platfrom-as-service ，也就是當有人想要用這 container 觀念開公司時，可以用 cf
+  提供的 API 與工具 build 一個 container 管理公司，像 amazon aws, microsoft
+  azure ... 一樣的 container 管理公司。
+  \begin{center}
+    \includegraphics[width=0.8\textwidth]{images/container-arch.png}
+  \end{center}
+  這其實對中小企業是很有用的，例如開一家中小企業，需要
+  \begin{itemize}
+    \item 有公司的網站，這有網站管理公司，能提供網頁管理，所以一家網站管理
+      公司提供操作界面給所有付錢的公司管理各自網站。
+    \item 有公司的 email account，同樣有 email 管理公司，提供帶有自己公司名字
+      的 email 服務，DNS 服務。
+    \item 有公司的電腦，這由 amazon aws, kubernetes 提供，公司不需要真的買很貴
+      的機器，只要有小電腦螢幕，連到 VM/container 管理公司，這些 VM/container
+      不會當掉且提供 24x7 的服務，新增，刪除電腦都很方便。
+    \item 如果是軟體公司，也可以去 github, bitbucket，開個公司版本管理，
+      所有東西都是網路管理公司幫助搞定。
+    \item 各種應用可能的管理系統，文件，儲存，影音，到可能進銷存，會計等
+      系統管理公司也能成立。
+  \end{itemize}
+  不需要聘請 IT 人員，不需要自己架設網站，只專注在人類的大塊活動邏輯就是。
+
+  \subsubsection{runc}
+  unshare 只有起來一個 namespace 而已，而 container 定義，與多個 container
+  基礎管理是 runc 去做到的，如果只單純要起來一個假 root，會覺得 runc 跟
+  unshare 沒兩樣，不過 OCI 的 runc 把建造 container 管理所需的瑣事變成 CLI 
+  ，就像 virsh 需要 uuid 等等識別種種物件，還有 container 定義的一些動作變成
+  另種 interface，讓人忘記了 namespace, mount, uuid ... 這些瑣事，可以看
+  \href{https://github.com/opencontainers/runc/blob/main/libcontainer/SPEC.md}
+  {runc 的規格}知道他怎麼做的，包括怎樣 mount /dev, /sys, /proc 3 個重要目錄
+  \begin{itemize}
+    \item low level 的 runtime 表示針對 local 的 OS 能力所產生的 container
+      ，並不是個服務 daemon，而是將 Linux cgroup/ns/cap 還有其他能力整合的
+      container 維護 CLI。
+    \item 使用所謂 \emph{bundle}，是個定義 container 的一些參數的 config.json
+      檔，加上一個假的 rootfs 目錄的包裹，用來準備建立 container，runc 沒有
+      image 的完整概念。
+    \item 一個 container instance 定義是有起來一個 runtime daemon，負責整個
+      namespace 等環境的使用。runtime 一個重要的設定是 terminal 中 console
+      的定義
+      \begin{itemize}
+        \item detach mode 表示 runc 不會介入 container 的 stdin/stdout/stderr
+          ，runc 只是設定完 container 後，就回到原本 host terminal，不再維護
+          container 內 terminal 與外部真 terminal 的連結， container 內
+          的 console 沒有連結到 host 上的真 terminal，在 container shell 用
+          tty 命令是得到 not a tty。
+        \item allocate terminal 表示 container 內的 console 會是 host 上的一個
+          /dev/pts/X，通常就是 runc 執行的那個 pseudoterminal。
+      \end{itemize}
+    \item 有基本的 list, start, run, exec container 等功能
+  \end{itemize}
+  首先跟 initrd 或 unshare 一樣做個假 root
+  \begin{verbatim}
+$ mkdir -p busybox/rootfs
+$ cd busybox && runc spec --rootless
+  \end{verbatim}
+  runc spec 會產生一個內定 config.json 檔，使用 -{}-rootless 創建一個 rootless
+  的組態檔，跟使用一般 root 的 config.json 比較
+  \begin{itemize}
+    \item shell terminal devpts 少了 gid=5 設定，gid 5 是 tty。
+    \item /sys mount 是用 none type 不是 sysfs，且 option 多了 rbind
+    \item 有設定 uid/gid map，但少了 device 存取
+    \item unshare 的 namespace 少了 -{}-network 多了 -{}-user
+  \end{itemize}
+  這時也會看到 /proc 裡面被 mask 掉與 read-only 的一些 entries，所以 runc 的
+  runtime 定義與設定比之前自己用 unshare 玩的例子要嚴謹多了。
+  \\\\
+  此時把 busybox 跟需要 lib copy 進去
+  \begin{verbatim}
+$ mkdir -p rootfs/{bin,sbin,lib/x86_64-linux-gnu,lib64,etc}
+$ cp -av /lib64/ld-linux-x86-64.so.2 rootfs/lib64/ld-linux-x86-64.so.2
+$ cp -av /lib/x86_64-linux-gnu/libresolve.so* rootfs/lib/x86_64-linux-gnu
+$ cp -av /lib/x86_64-linux-gnu/libc.so* rootfs/lib/x86_64-linux-gnu
+$ cd rootfs/bin && cp /bin/busybox . && ln -s busybox sh && ln -s busybox ls
+  \end{verbatim}
+  回到 busybox 上層建造一個叫 bb 的 container，並且進到 shell 去
+  \begin{verbatim}
+$ runc run -b busybox bb
+
+BusyBox v1.37.0 (Debian 1:1.37.0-6+b3) built-in shell (ash)
+Enter 'help' for a list of built-in commands.
+
+~ #
+  \end{verbatim}
+  他這跟 unshare 不一樣的是檔案系統內定是唯讀的， 到外面用 runc list 可以看到
+  container 起來。 千萬記住對於系統來說 container 就只是一個 process 而已，
+  runc 的起始，結束命令有
+  \begin{itemize}
+    \item runc run 從一個 bundle 建造 container 並且執行 sh，會根據 config.json
+      裡面 terminal 設定，決定 sh 有沒有 control terminal，如果是 false，那沒有
+      control terminal，去看 /dev/pts 下面是沒有 pseudotermianl slave 的， 所以
+      用 tty 去看會是 not a tty， 但 runc 這個程式會補抓他執行的 sh 的 stdout
+      送出的字元轉從 runc 的 stdout 送出， 在螢幕上能執行 shell 命令，只是單純
+      字元輸出入，還是看得到互動，但變得怪怪的。
+    \item runc create 從一個 bundle 建造 container， container 會在 created 狀
+      態，可以用 start 執行假 rootfs 下的 sh，或 exec 執行假 rootfs 下的程式。
+      \\\\
+      runc create 會讓 runc 建立一個 detach mode 的 container，如果 config.json
+      裡面的 terminal 是 true，則跟 detach mode 衝突設定，所以有一個
+      -{}-console-socket 設定，可以設定一個外部程式透過一個 unix domain socket
+      ，當 runc allocate 一個 tty 後要 detach 時，會把 pseudotermianl (pty) 的
+      master 端 (/dev/ptmx) 的 file descriptor 藉由這個 unix domain socket 送給
+      這個外部程式，這個外部程式能控制這個 tty 的 stdin/stdout/stderr，所以使用
+      console-socket 是要寫個外部程式監聽這個 socket 的，這將來是 containerd 或
+      其他 management 程式在做的。
+    \item runc exec 從一個 created/running container 執行程式，沒有 runc attach
+      命令，因為要進去系統，就 exec 一個 sh 就進去了。在一個 created container
+      試著執行 runc exec <container-id> ls -l /dev 可以看到已經自動 mount 上
+      /dev /proc ...
+    \item runc start 從一個 created container 啟動並執行 sh，但這邊如果原本
+      terminal 是 false，因為 created 是 detach mode， runc 已經離開，不像
+      runc run 還控制著 sh，所以這時 sh 的 stdin/stdout 是沒人補抓到的，無法
+      進行 interactive 控制。
+    \item runc kill xxx KILL 中止一個 running 的 container，KILL 是送進 kill
+      這個 signal 給 container process， 會讓 container 進入 stop 狀態，也可
+      送其他 signal STOP, HUP 等等。
+    \item runc delete 砍掉一個 stopped 的 container
+  \end{itemize}
+  只要一進入 stopped 狀態，就只能 delete 了，他跟後來的更上層的 container 管理
+  不一樣的是 runc 完全沒有建立東西在 /var/lib，當用 runc create 時，其實是跑了
+  一個 runc init 這個 daemon 在記憶體中，當執行 run/start 後，如果是 root 會在
+  /var/run/runc 下，一般 user 會在 /var/run/user 下開一個 runc 的 state.json，
+  所以接下來的 runc run/start/state ...  等等都是對著這個工作，如果用 runc run
+  命令則這個命令會成為 daemon， 進入 shell 等待命令，一旦 exit ，則 container
+  也消失， 因此 stopped 狀態就是已經完全沒有 daemon 了，只能 delete，也因此系統
+  reboot 後，會什麼都不見去。
+  \\\\
+  有四個 runc 定義的 runtime 操作
+  \begin{itemize}
+    \item runc pause 暫停所有在 conatiner 內的 process
+    \item runc resume 繼續暫停動作
+    \item runc checkpoint 凍結 process container 執行，建立一個 checkpoint
+    \item runc restore 繼續 checkpoint 的執行
+  \end{itemize}
+
+  \subsubsection{containerd}
+  CNCF 的 containerd 把架構更擴大一些，他是個服務 daemon，接受 management
+  client 的請求，管理 container，這比較像 libvirtd 的作用。
+  \begin{verbatim}
+management GUI dashboard -> containerd -> runc -> cgroup/ns
+management CLI client -> containerd -> runc -> cgroup/ns
+  \end{verbatim}
+  安裝 CNCF 的 containerd
+  \begin{itemize}
+    \item 會同時安裝 OCI 的 runc，兩者是不同的套件。
+    \item 會安裝 criu 套件，能凍結 container process 的執行，建立 process
+      checkpoint 與將來的 restore。
+    \item containerd 裡面帶個叫 containerd-shim-runc-v2 的程式，這是用來
+      containerd 與 runc 中間的 helper，所謂 shim 是墊片的意思，是用來墊在
+      containerd 與 container runtime 中間的修正， shim-runc 是主要功能在
+      process management，signal handling ... 等介於 host, container 間 OS
+      的一些管理。
+    \item containerd 有帶一個官方沒有支援的 containterd client 叫 ctr，這原
+      本只是用來 debug 用途而已， 除了 ctr，也有 crictl 等 containerd client
+      可以下載。 本身這些 client 就是一個 management frontend, 在 GUI 上就是
+      一個 dashboard
+    \item containerd 會被當成 systemd service 啟動，建立 unix domain socket
+      /run/containerd/containerd.sock 服務 management client，但需要 root 才
+      能存取，所以不是 rootless 系統，內部有個 default 的 cgroup 與 ns，檢查
+      /sys/fs/cgroup/default 可以看到這個 cgroup。
+    \item 使用 /etc/containerd/config.toml 檔做為 configuration 檔，這叫做
+      CRI plugin configuration，也就是例如可以裝個 network plugin，則
+      containerd 啟動 container 時，如果有 network plugin 則會把網路的設定交
+      給此 plug-in 完成，用 containerd config 可以產生一個 default 的 toml 檔
+      \begin{verbatim}
+containerd config default > config.toml
+      \end{verbatim}
+      內定設定其實是需要 root 權限的。
+  \end{itemize}
+  containerd 只是個產生 container 的中心樞紐，完成一個 container 有太多可能性
+  ，就跟 virsh 一樣光網路設定，可能就 bridge, nat 等等不同需求，可以透過公開的
+  API 呼叫不同需求的實做 plug-in 完成想要的心中 container。
+  \\\\
+  containerd 的功能還能提供遠方的 gRPC API，遠方 gRPC 可透過這些 REST API 來
+  要求 containerd 做動作，獲得資訊，這些動作與資訊就變成遠方管理 client，可能
+  是 web gui，可能是 cli，就像 virt-manager 或 proxmox web dashboard 一樣。
+  \begin{center}
+    \includegraphics[width=0.8\textwidth]{images/containerd-grpc.png}
+  \end{center}
+  使用 ctr 來看 containerd 的內在
+  \begin{verbatim}
+# ctr plugin list
+TYPE                                   ID                       PLATFORMS      STATUS    
+io.containerd.event.v1                 exchange                 -              ok        
+io.containerd.internal.v1              opt                      -              ok        
+io.containerd.warning.v1               deprecations             -              ok        
+io.containerd.snapshotter.v1           blockfile                linux/amd64    skip      
+io.containerd.snapshotter.v1           btrfs                    linux/amd64    skip      
+io.containerd.snapshotter.v1           devmapper                linux/amd64    skip      
+io.containerd.snapshotter.v1           native                   linux/amd64    ok        
+io.containerd.snapshotter.v1           overlayfs                linux/amd64    ok        
+io.containerd.snapshotter.v1           aufs                     linux/amd64    skip      
+io.containerd.snapshotter.v1           zfs                      linux/amd64    skip      
+io.containerd.content.v1               content                  -              ok        
+io.containerd.metadata.v1              bolt                     -              ok        
+io.containerd.gc.v1                    scheduler                -              ok        
+io.containerd.differ.v1                walking                  linux/amd64    ok        
+io.containerd.lease.v1                 manager                  -              ok        
+io.containerd.streaming.v1             manager                  -              ok        
+io.containerd.runtime.v1               linux                    linux/amd64    ok        
+io.containerd.monitor.v1               cgroups                  linux/amd64    ok        
+io.containerd.runtime.v2               task                     linux/amd64    ok        
+io.containerd.runtime.v2               shim                     -              ok        
+io.containerd.sandbox.store.v1         local                    -              ok        
+io.containerd.sandbox.controller.v1    local                    -              ok        
+io.containerd.service.v1               containers-service       -              ok        
+io.containerd.service.v1               content-service          -              ok        
+io.containerd.service.v1               diff-service             -              ok        
+io.containerd.service.v1               images-service           -              ok        
+io.containerd.service.v1               introspection-service    -              ok        
+io.containerd.service.v1               namespaces-service       -              ok        
+io.containerd.service.v1               snapshots-service        -              ok        
+io.containerd.service.v1               tasks-service            -              ok        
+io.containerd.grpc.v1                  containers               -              ok        
+io.containerd.grpc.v1                  content                  -              ok
+...
+  \end{verbatim}
+  可以看到 containerd 的目前 plugin，他有所謂 btrfs, devmapper 的 snapshot
+  服務，這會跟目前系統所有的工具資源有關，目前我的系統上沒有，就會跳過沒有
+  插上。但會看到 containerd 的功能，包含會處理 filesystem，會有 runtime
+  , monitor, image, gRPC ... 等服務，這比 runc 提供了更多的管理可能性。
+  \\\\
+  containerd 介紹了 image 觀念， containerd 的定義感覺多一個狀態，
+  \begin{verbatim}
+image -> container -> running
+  \end{verbatim}
+  不像 runc 只有 bundle -> container，當初的狀態定義很多不同，lxc, docker
+  ... 等又會不一樣，基本 client ctr 使用，已經能使用遠端 image 檔了，先檢
+  視 hub.docker.com，然後 pull 一個 image 下來
+  \begin{verbatim}
+ctr image pull docker.io/library/debian:stable
+ctr container create docker.io/library/debian:stable debian
+ctr task start debian
+  \end{verbatim}
+  或者直接從 image run 一個，建立新 container 並且進入 interactive tty
+  \begin{verbatim}
+ctr run docker.io/library/debian:stable debian
+  \end{verbatim}
+  這時進去看 ls -l /dev/pts 會發現是沒有 tty 的，等於是 runc 的 terminal
+  false 情況。
+  \\\\
+  在外面 host 看看
+  \begin{verbatim}
+ctr image list
+ctr container list
+ctr task list
+  \end{verbatim}
+  是因為會在 /var/lib/containerd 下建立 rootfs，所以會有一個永久在 conatinerd
+  維護下的檔案狀態， task 相當於看目前處於 running 的 container。 -d 等於
+  detach tty 回到 host 的 tty，然後用 application container 方法執行一個在
+  container 下的命令，最後 attach 進 container tty。
+  \begin{verbatim}
+ctr task start -d debian
+ctr task exec --exec-id 100000 debian /bin/ls
+ctr task attach debian
+  \end{verbatim}
+  限制 cgroup 資源的方法
+  \begin{verbatim}
+ctr run --memory-limit 100MB --cpus 0.5 docker.io/library/nginx:latest nginx-limited
+  \end{verbatim}
+
+  \subsubsection{containerd rootless unprivileged user}
+  containerd 內定是必須用 root 才能執行的，非 root 執行需要設定， 先抓下內
+  定的 config.toml 檔
+  \begin{verbatim}
+containerd config default > config.toml
+  \end{verbatim}
+  在 config.toml 檔中，需要將 grpc 的 CRI interface 中的 uid gid 設成
+  containerd 啟動者允許的 uid gid
+  \begin{verbatim}
+  [plugins."io.containerd.grpc.v1.cri".containerd]
+  ...
+  uid = 1000
+  gid = 1000
+  \end{verbatim}
+  將這個 config.toml 檔替換掉 /etc/containerd/config.toml 檔，並確定 3 個檔案
+  設定與存取權限是能被設定的 uid gid 存取執行
+  \begin{itemize}
+    \item root = "/var/lib/containerd"
+    \item state = "/run/containerd"
+    \item \verb=[grpc]= section 下的 address = "/run/containerd/containerd.sock"
+  \end{itemize}
+  重新啟動 containerd
+  \begin{verbatim}
+systemctl stop containerd
+systemctl start containerd
+  \end{verbatim}
+  則在那個 gid 下的使用者才能使用 ctr 命令，所以 containerd 的設計當初其實
+  對非 root user 也不是很友善。
+
+  \subsubsection{OCI image file}
+  在 containerd 已經有 image 概念，OCI 對 image 建造有相關規定，建造一個
+  imagedir 目錄，下面基本如下
+  \begin{verbatim}
+imagedir/
++--- blobs/
++--- index.json
++--- oci-layout
+  \end{verbatim}
+  \begin{itemize}
+    \item blobs 目錄\\
+      底下目錄結構是 blobs/<hash-algo>/<data-checksum>，例如 runc 的 busybox
+      rootfs 把他做成 busybox.tar.gz，並且 sha256sum busybox.tar.gz，則 blobs
+      下面是
+      \begin{small}
+      \begin{verbatim}
+blobs/sha256/8963d0a0a06f49732ff09e99b14cb4605f92eb650b6f4c2749e7705bd2222df0/busybox.tar.gz
+      \end{verbatim}
+      \end{small}
+      要做一個這個 busybox 的 config.json
+      \begin{verbatim}
+cat <<JSON > config.json
+{
+  "created": "$(date --iso-8601=ns)",
+  "author": "john.doe",
+  "architecture": "amd64",
+  "os": "linux",
+  "config": {
+    "Env": [ "PATH=/usr/bin:/bin" ],
+    "Entrypoint": [ "/usr/bin/bash" ]
+  },
+  "rootfs": {
+    "type": "layers",
+    "diff_ids": [
+      "sha256:$(sha256sum busybox.tar | cut -d ' ' --fields=1)"
+    ]
+  }
+}
+JSON
+      \end{verbatim}
+      注意的是 \verb=diff_ids= 裡面的 sha256 是 sha256sum .tar 檔，不是
+      .tar.gz 檔。這個一樣要放到 blobs 下
+      \begin{small}
+      \begin{verbatim}
+blobs/sha256/ef7925485eb0638bb35e50eee0ccb594c842d667648ca73330c45ff3a28015e5/config.json
+      \end{verbatim}
+      \end{small}
+      還有一個 manifest.json 檔
+      \begin{verbatim}
+cat <<JSON > manifest.json
+{
+  "schemaVersion": 2,
+  "config": {
+    "mediaType": "application/vnd.oci.image.config.v1+json",
+    "size": $(du --bytes config.json | grep -oE "[[:digit:]]+"),
+    "digest": "sha256:$(sha256sum config.json | cut -d ' ' --fields=1)"
+  },
+  "layers": [
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "size": $(du --bytes busybox.tar.gz | grep -oE "[[:digit:]]+"),
+      "digest": "sha256:$(sha256sum busybox.tar.gz | cut -d ' ' --fields=1)"
+    }
+  ]
+}
+JSON
+      \end{verbatim}
+      這裡面的 digest 才是 .tar.gz 檔， 同樣放到 blobs 下
+      \begin{small}
+      \begin{verbatim}
+blobs/sha256/9089a24e5d51a9257b6e8585511b34144b164c3212a7cc4a73ddddf70aa4f640/manifest.json
+      \end{verbatim}
+      \end{small}
+    \item oci-layout 檔\\
+      這是個 json 檔，用目前版本 1.0.1
+      \begin{verbatim}
+{
+  "imageLayoutVersion": "1.0.1"
+}
+      \end{verbatim}
+    \item index.json\\
+      \begin{verbatim}
+cat <<JSON > imagedir/index.json
+{
+  "schemaVersion": 2,
+  "manifests": [
+    {
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "size": $(du --bytes manifest.json | grep -oE "[[:digit:]]+"),
+      "digest": "sha256:$(sha256sum manifest.json | cut -d ' ' --fields=1)",
+      "platform": {
+        "architecture": "amd64",
+        "os": "linux"
+      }
+    }
+  ]
+}
+JSON
+      \end{verbatim}
+  \end{itemize}
+  所有的 json key/value pair 在
+  \href{https://specs.opencontainers.org/image-spec/?v=v1.0.1}
+  {OCI image spec} 定義，架構如圖
+  \begin{center}
+    \includegraphics[width=0.8\textwidth]{images/oci-image.png}
+  \end{center}
+  表示一個 image 檔可以有很多根目錄與由 index.json 內的 manifests array
+  表達。 最後包成 tar 檔
+  \begin{verbatim}
+$ tar cvf ../oci-busybox.tar .
+  \end{verbatim}
+  可以用 podman 測試
+  \begin{verbatim}
+$ podman load --input oci-busybox.tar
+  \end{verbatim}
+
+  \subsection{netns 虛擬網卡}
+  之前談到虛擬網卡，有些是不能給 qemu 直用的，必須創造不同 namespace netns
+  ，才能使用，這都是應用 ns/cgroup container 情況， 這包括了 veth， macvlan,
+  ipvlan 與 SRIOV，macvlan/ipvlan 就跟 macvtap/ipvtap 一樣 ip 命令創造，只是
+  他們沒有 tap 讓 qemu 使用，SRIOV 算是 PCI passthrough 的硬體支援。
+
+  \subsubsection{veth}
+  veth interface 是一次 create 兩個 interface 產生，作用像是一條假的 cable
+  串了兩個假 interface，不過他不是 tap， qemu 並無法直接使用 veth interface
+  ， 他必須是黏在不同 netns， 這通常應用是 host 系統的 ns/cgroup container 中，
+  或者兩個虛擬設備，例如 openvswitch 與 Linux bridge 間串連。
+  \begin{small}
+  \begin{verbatim}
+# ip link add vm1 type veth peer name vm2
+# ip link
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+2: eno1: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP mode DEFAULT group default qlen 1000
+    link/ether 98:90:96:b8:ea:40 brd ff:ff:ff:ff:ff:ff
+    altname enp0s25
+    altname enx989096b8ea40
+3: vm1@vm2: <BROADCAST,MULTICAST,M-DOWN> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether 72:1b:bc:6b:89:18 brd ff:ff:ff:ff:ff:ff
+4: vm2@vm1: <BROADCAST,MULTICAST,M-DOWN> mtu 1500 qdisc noop state DOWN mode DEFAULT group default qlen 1000
+    link/ether 92:bf:b5:72:76:de brd ff:ff:ff:ff:ff:ff
+  \end{verbatim}
+  \end{small}
+  ip netns exec 可以在那個 network namespace 下執行一個程式
+  \begin{verbatim}
+# ip netns add vm1
+# ip netns add vm2
+# ip link set vm1 netns vm1
+# ip link set vm2 netns vm2
+# ip netns show
+# ip netns exec vm1 ip link vm1 up
+# ip netns exec vm1 ip addr add 192.168.1.100/24 dev vm1
+# ip netns exec vm2 ip link vm2 up
+# ip netns exec vm2 ip addr add 192.168.1.101/24 dev vm2
+# ip netns exec vm2 ping 192.168.1.100
+  \end{verbatim}
+  要從 netns 拿回 veth 則設回 pid 1 所屬的 netns，所以他會回到 host 的 ns 來。
+  \begin{verbatim}
+# ip link set dev vm2 netns 1
+  \end{verbatim}
+  只要 del 掉一個 vm1 或 vm2 則兩個都會消失。
+
+  \subsection{LXC}
+  當然也可以完全不理會 containerd/runc 這樣的組合，直接自己做掉這些邏輯，lxc
+  就是很早由 IBM 開發的，不過經過很多代的實做
+  \begin{verbatim}
+management tools CLI -> cgroup/ns
+management tools -> management server -> cgroup/ns
+  \end{verbatim}
+  目前
+  \begin{itemize}
+    \item 有個 lxcfs daemon 這跟 containerd 類似，負責 image 的解讀，解開，
+      建立，與檔案系統的溝通，mount bind 等等動作。
+    \item 有個 lxc-monitord 會 monitor 所有 container 的 status，回報 client
+      的詢問要求。
+    \item client manmagement 工具是 lxc-xxxx 形式的命令群。
+    \item 需要 dnsmasq 這個 daemon 服務 dhcp，動態 dns。
+    \item client 的設定在 /etc/lxc 與 /etc/share/lxc 下的 conf 檔， 由這麼多的
+      conf 檔裡面的設定來決定 cgroups/namespaces/capabilities 的參數並由這些
+      工具程式完成工作，這些就是所謂 runtime 的定義，也是其他 container 架構
+      的根本。
+    \item 內定設定 /etc/lxc/default.conf，有個 apparmor 設定
+      \begin{verbatim}
+lxc.apparmor.profile = generated
+      \end{verbatim}
+      需要 root 權限，需要 path 有 /sbin /usr/sbin， 會使用在 /sbin /usr/sbin
+      下的 apparmor 程式，所以要注意 PATH。
+    \item rootless 執行者看的 conf 檔在 \~{}/.config/lxc/default.conf
+    \item 個別 container 的 conf 檔在 /var/lib/lxc/<container>/config
+      所以設定加在 3 個地方有不同設定範圍。
+    \item 目前有遠端 repository 在 images.linuxcontainers.org。
+    \item incus 管理工具是能同時管理 qemu/kvm 之類真正 virutual machine 的
+      混合 container/VM 管理工具，lxc 以前只能管理 container 而已。
+    \item LXD 則是類似 incus 的另一工具，現在在 Canonical 公司的 project 下，
+      LXD 與 incus 也提供 Go 語言的 API 給應用軟體呼叫。
+  \end{itemize}
+
+  \subsubsection{unprivileged container/rootless user}
+  設定 lxc 需要的 conf 檔，先看 user 在 /etc/subuid /etc/subgid 是否已經有
+  設定，一般會從 100000 開始有 65536 個 id 可以用來 map，接下來 copy 系統
+  上內定的 config 到一般 user 上
+  \begin{verbatim}
+cp /etc/lxc/default.conf ~/.config/lxc/default.conf
+
+echo "lxc.idmap = u 0 100000 65536" >> ~/.config/lxc/default.conf
+echo "lxc.idmap = g 0 100000 65536" >> ~/.config/lxc/default.conf
+  \end{verbatim}
+  必須把有關 apparmor profile 設為 unconfined，然後允許子 process 的 namespaces
+  存取，設 nesting 為 true，因為像網路設定需要存取不同網路 ns
+  \begin{verbatim}
+lxc.net.0.type = veth
+lxc.net.0.link = lxcbr0
+lxc.net.0.flags = up
+
+lxc.idmap = u 0 100000 65536
+lxc.idmap = g 0 100000 65536
+
+lxc.apparmor.profile = unconfined
+lxc.apparmor.allow_nesting = 1
+  \end{verbatim}
+  當需要換不同的 host id mapping 就設立不同的 conf 檔，然後 create/start
+  用 -f 指定 conf 檔就好。
+  \\\\
+  /etc/lxc/lxc-usernet 是用來設定非 root 使用者能建立多少網路界面的設定，給
+  自己 10 個 veth 界面，這需要 root 設定。
+  \begin{verbatim}
+alibuda veth lxcbr0 10
+  \end{verbatim}
+  需要把 HOME 打開，因為會存取 \~{}/.local/share/lxc，如果用 ext4 ACL 可以用
+  “u:100000:x” 讓 uid 100000 能存取，一般公司的 home 好像也是開給存取的。
+  \begin{verbatim}
+  chmod +x $HOME ~/.local/share/lxc
+  \end{verbatim}
+  這樣一般使用者應該可以使用了，試試看 create，會建立 rootfs 在
+  \~{}/.local/share/lxc/ 下。
+  \begin{verbatim}
+$ lxc-create -n myarch -t download -- -d archlinux -r current -a amd64
+$ ls .local/share/lxc/myarch/rootfs/
+  \end{verbatim}
+
+  \subsubsection{基本 client 使用}
+  檢視 images.linuxcontainers.org 後決定用 debian，lxc 沒有像 containerd 區分
+  image 與 container 兩個定義，就是沒有多一個 image 的管理觀念，直接就是
+  container 管理，建立 container 不是從遠端，就是自己的一個假 rootfs 開始，
+  沒有 pull image 命令
+  \begin{itemize}
+    \item 遠端下載\\
+      \begin{verbatim}
+$ lxc-create --name lxc-debian --template download -- \
+      --dist debian --release bookworm --arch amd64
+      \end{verbatim}
+    \item 執行 application container\\
+      \begin{verbatim}
+$ lxc-execute -n alibuda -f my.conf -- /bin/ps -aef
+      \end{verbatim}
+    \item 起始 system container\\
+      \begin{verbatim}
+$ lxc-start --name lxc-debian
+      \end{verbatim}
+    \item 檢視\\
+      \begin{verbatim}
+$ lxc-ls --fancy
+$ lxc-info --name lxc-debian
+      \end{verbatim}
+    \item 進入 system container shell\\
+      \begin{verbatim}
+$ lxc-attach --name lxc-debian
+      \end{verbatim}
+    \item 進入 system container console\\
+      這跟 shell 不一樣的是，他會從 container 的 /dev/console, /dev/tty1 進去
+      ，所以如果在 /dev/tty1 有 getty 跟 login 的話就能看到 login: 等待。這在
+      商業軟體中要求也很常見
+      \begin{verbatim}
+$ lxc-console --name lxc-login
+      \end{verbatim}
+    \item 停止 system container\\
+      \begin{verbatim}
+$ lxc-stop --name lxc-debain
+      \end{verbatim}
+    \item 砍掉\\
+      \begin{verbatim}
+# lxc-destroy --name debian
+      \end{verbatim}
+    \item autostart\\
+      \begin{verbatim}
+# echo "lxc.start.auto = 1" >> /var/lib/lxc/lxc-debian/config
+      \end{verbatim}
+      所有 container 都自動 autostart
+      \begin{verbatim}
+# echo "lxc.start.auto = 1" >>/etc/lxc/default.conf
+# lxc-start lxc-debian
+# lxc-ls --fancy
+NAME       STATE   AUTOSTART GROUPS IPV4       IPV6 UNPRIVILEGED
+lxc-debian RUNNING 1         -      10.0.3.226 -    false
+      \end{verbatim}
+      用 lxc-autostart -a 可以一次 start 所有設 autostart 的 container
+      \begin{verbatim}
+# lxc-atuostart -a
+      \end{verbatim}
+      設定 autostart group，並且可以 start/stop/kill 整個 group 內 containers
+      \begin{verbatim}
+# echo "lxc.group = get-service" >> /var/lib/lxc/lxc-debian/config
+# lxc-autostart -g "net-service"
+      \end{verbatim}
+    \item 建立 container 使用 /etc/lxc/xxx.conf\\
+      \begin{verbatim}
+# lxc-create --name myxxx --config /etc/lxc/xxx.conf --template download -- \
+      --dist debian --release bookworm --arch amd64
+      \end{verbatim}
+      網路與 storage 等設定來自於 /etc/lxc/xxx.conf ，所以只要檢視這些 conf 檔
+      就知道為什麼 container 是這樣啟動的。
+  \end{itemize}
+  內定會建立 lxcbr0 界面，container 會建立 veth 界面，一端連著 container，一端
+  連著 lxcbr0，這邊要小心的是有些 distro 安裝起來就自動設了一些 firewall，所以
+  要檢查是否有 firewall rule 擋掉 lxcbr0 的 traffic。其實是只要真的對前面章節
+  所敘述了解就知道要如何建立 container 了 ，後面都只是一些管理手段，檢查 lxc 的
+  dhcp leases
+  \begin{verbatim}
+# cat /var/lib/misc/dnsmasq.lxcbr0.leases
+1756491895 da:bb:43:f8:f3:ed 10.0.3.226 lxc-debian 01:da:bb:43:f8:f3:ed
+  \end{verbatim}
+  最早的 user space 的 container 管理工具包，需要裝 lxc 套件，早期有三件事
+  \begin{itemize}
+    \item 確定有 cgroupfs mount 在系統上，這個現在 systemd 就會自己 mount
+      /sys/fs/cgroup
+    \item 必須寫個 lxc.conf 檔，設定 lxc 需要的組態，包括 root, network ...
+    \item 用 lxc-execute 工具執行程式，其實就是之前用的 unshare, nsenter 執行。
+      \begin{verbatim}
+# lxc-execute -n alibuda -f my.conf -- /bin/ps -aef
+      \end{verbatim}
+  \end{itemize}
+  lxc-execute 就是使用 application container 的例子，也就是 cgroups/namespaces
+  新創一個空間用 .conf 設定執行一個假 root 裡面的 ps -aef。而在 /var/lib/lxc 下
+  控管的都是 system container，以前可以不用給 .conf，但假 root 卻是真的 /，這
+  現在認為危險， 因此現在一定要求有 .conf 檔，裡面一定要設定一個假 rootfs 執行
+  比較妥當。
+  \\\\
+  -f 的 .conf 檔就是 configuration 的重點，做一個 rootfs.conf，主要設定 rootfs
+  ，必須用絕對路徑，用之前 runc 的 busybox/rootfs 根目錄一樣做例子
+  \begin{verbatim}
+$ cd busybox
+
+$ cp ~/.config/lxc/default.conf busybox.conf
+$ echo "lxc.rootfs.path = dir:/home/lxc/busybox/rootfs" >> busybox.conf
+  \end{verbatim}
+  執行一個 application container
+  \begin{verbatim}
+$ lxc-execute -f busybox.conf -n busybox -- /bin/ip link
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+2: eth0@if9: <BROADCAST,MULTICAST,UP,LOWER_UP,M-DOWN> mtu 1500 qdisc noqueue qlen 1000
+    link/ether 00:16:3e:79:b8:fc brd ff:ff:ff:ff:ff:ff
+  \end{verbatim}
+  system container 就是之前建立在 /var/lib/lxc 下的，現在也能自己建立在
+  \~{}/.local/share/lxc 下，system container 跟 application container 不同就是
+  使用 lxc-start 命令啟動，不是 lxc-execute，然後內定會去叫 /sbin/init，所以在
+  假 root 裡面要放 /sbin/init，system container 用 lxc-create 建立，而參數裡
+  面的 template，以前就有不同 template 在 /usr/share/lxc/templates 下，以前有
+  debian template，只要用 -t debian 就可建立
+  \begin{verbatim}
+$ lxc-create -n mydebian -t debian
+  \end{verbatim}
+  但這些在 lxc 遠端 repository 架構建立後，就沒有了，目前看到 4 種 template
+  \begin{itemize}
+    \item busybox\\
+      使用簡單 busybox
+      \begin{verbatim}
+$ lxc-create -n busybox -t busybox
+$ lxc-start busybox
+      \end{verbatim}
+    \item download\\
+      之前用的 images.linuxcontainers.org 範例
+      \begin{verbatim}
+# lxc-create --name myxxx --config /etc/lxc/xxx.conf --template download -- \
+      --dist debian --release bookworm --arch amd64
+      \end{verbatim}
+    \item oci\\
+      從 docker 或其他遵循 oci image 的 repository 建立 lxc container 用 -t oci
+      ，這需要安裝 remote image registry 工具 skopeo, umoci 與 jq，去 hub.docker.com 
+      找，使用 alpine
+      \begin{verbatim}
+$ lxc-create -n alpine -t oci -- --url docker://alpine:latest
+      \end{verbatim}
+      不知道是否由於 hello-world 不符合 oci image 規範， 所以用 docker 基本的
+      hello-world container 反而失敗
+      \begin{verbatim}
+$ lxc-create -n alpine -t oci -- --url docker://hello-world:latest
+      \end{verbatim}
+    \item local\\
+      使用自己的假 root 用 -t local 建造自己的 system container
+  \end{itemize}
+
+  \subsubsection{self built rootfs}
+  lxc 雖然管理上沒有多一層 image，但卻可以下載 image，也能使用自做的假 rootfs
+  給 system container 使用，lxc-create 可以用 -t local 加入一個自建 rootfs。
+  當 lxc-start 時，會去叫用 /sbin/init，所以一定要給一個 /sbin/init 在假 root
+  裡面，用之前 rootfs 做示範，-m 是一個 tar ball，裡面要有個 /config 檔，不過
+  通常就用 -f ，用 -f 是 tar ball 不用給 config，而 tar ball 必須是 xz 壓縮，
+  會自動用 .config/lxc/default.conf 當成 system container 的啟動
+  \begin{verbatim}
+$ (cd rootfs/sbin && ln -s /bin/busybox init)
+$ echo "" >> rootfs/etc/inittab
+$ echo "#!/bin/sh " >> rootfs/etc/rcS
+$ (cd rootfs && tar Jxvf ../rootfs.tar.xz .)
+$ lxc-create -n busybox -t local -- -f rootfs.tar.xz
+$ lxc-start -n busybox
+$ lxc-attach busybox
+  \end{verbatim}
+  同樣的要有用的 container 不會只是光 busybox 或單一的程式，而是整個 root，
+  root 目錄跟最早 live linux 的做法很像，主要還是 4 個目錄要小心，而且由於
+  這次的 proc dev sys 等都跟系統上的一樣，這很重要要如何掛上與避免衝突，例如
+  console 如何使用
+  \begin{itemize}
+    \item /proc
+    \item /dev
+    \item /sys
+    \item /run
+  \end{itemize}
+  另外跟 live linux 一樣，幾個檔案很重要
+  \begin{itemize}
+    \item /etc/fstab 不需要或裡面是空的
+    \item /dev/pts 目錄
+  \end{itemize}
+  這必須藉由 configuration 來設定
+
+  \subsubsection{configuration}
+  configuration .conf 語法就是 man lxc.container.conf 與 lxc.system.conf，這個
+  有版本分別的，以前的設定跟現在語法很多不相容。
+  \begin{itemize}
+    \item cgroup/cgroup2 基於 security 原因能把某個檔案 expose 出來給子 cgroup
+      使用， conf 檔設定範例 cgroup2，例如只允許 /dev/null 允許 rwm，
+      其中 a 是 all，b, c 就是 block, char device，rwm 的 m 是 mount bind，表
+      示可建立 bind mount 到 container 來
+      \begin{verbatim}
+lxc.cgroup.devices.deny = a
+lxc.cgroup2.devices.allow = c *:* m
+lxc.cgroup2.devices.allow = c 1:3 rwm
+      \end{verbatim}
+    \item 系統上的 bind mount，也就是某個 inode 點可以同時出現在不同的目錄結
+      構裡面，使用 lxc.mount.entry 設定在 conf 裡面，讓 lxc-start 時，能自動幫
+      container mount 上。設定範例例如 mount dev/shm 用 tmpf
+      \begin{verbatim}
+lxc.mount.entry = none dev/shm tmpfs rw,nosuid,nodev,noexec,create=dir 0 0
+lxc.mount.auto = proc sys cgroup
+      \end{verbatim}
+    \item 由於裡面設定眾多，所以安裝 lxc package 時，已經有共同對 device 的設
+      定做好了，只要在自己的 \~{}/.config/lxc/default.conf 檔引用即可，不需要
+      其他繁瑣的設定。
+      \begin{verbatim}
+lxc.include = /usr/share/lxc/config/common.conf
+lxc.include = /usr/share/lxc/config/userns.conf
+lxc.arch = linux64
+      \end{verbatim}
+  \end{itemize}
+  當引用了common.conf userns.conf 後，再進去 rootfs 並且看 /dev 下的所需
+  device，則都已經 mount 起來了。
+  \\\\
+  網路重要的設定
+  \begin{verbatim}
+lxc.uts.name = lxc-debian
+lxc.net.0.type = veth
+lxc.net.0.flags = up
+lxc.net.0.link = br0
+lxc.net.0.hwaddr = 4a:49:43:xx:xx:xx
+lxc.net.0.ipv4 = 10.0.0.10/24
+lxc.net.0.ipv4.gateway = 10.0.0.1
+  \end{verbatim}
+  裡面就
+  \begin{itemize}
+    \item uts.name 就是 guest 的 hostname
+    \item net 中比較重要的就是 type, veth 表示使用 host 這邊的將會連上 host
+      一個假的 bridge 的 link。
+    \item hwaddr 可以只給 OUI 前 3 bytes，後面會自己變化
+    \item link 與 ipv4 會自動用 dsnmaq 工具，設定 NAT IP masquerade。
+  \end{itemize}
+  filesystem
+  \begin{verbatim}
+lxc.rootfs.path = dir:/var/lib/lxc/lxc-debian/rootfs
+lxc.mount.fstab = file:/var/lib/lxc/lxc-debian/rootfs/etc/fstab
+lxc.mount.entry = none dev/shm tmpfs rw,nosuid,nodev,noexec,create=dir 0 0
+  \end{verbatim}
+  cgroup2 
+  \begin{verbatim}
+lxc.cgroup2.devices.deny = a
+lxc.cgroup2.devices.allow = c *:* m
+  \end{verbatim}
+  apparmor
+  \begin{verbatim}
+lxc.apparmor.profile = unconfined
+lxc.apparmor.allow_nesting = 1
+  \end{verbatim}
+  autostart
+  \begin{verbatim}
+lxc.start.auto = 1
+  \end{verbatim}
+
+  \subsubsection{host volume 連結}
+  可以指定一個 host 上的目錄變成 container 內的某個目錄，跟 qemu 的 9p 一樣
+  ，用 lxc.mount.entry 來指定並寫入 config 檔。
+  \begin{verbatim}
+echo "lxc.mount.entry = /host/volume container/mount none bind,create=dir 0 0" >> \
+      ~/.local/share/lxc/mybb/config
+  \end{verbatim}
+  create=dir 會如果 container 內沒有那個目錄會自動建立 dir， 當然也可寫入
+  \~{}/.config/lxc/default.conf， 不過那就是所有 container 都會 mount 上。
+
+  \subsubsection{network 設定}
+  lxc 的網路內定設定比 runc, containerd 內定好的是已經直接設定 bridge 以及
+  一個內部 private network，並且直接幫忙設定 IP，等於起來一個 container
+  就跟真的 qemu 一樣使用，如果要設定不同網路就是 lxc.net.<n>.link ipv4,
+  gateway 設定就好。
+
+  \begin{itemize}
+    \item 有些 distro 會起來 firewall，或自己設 firewall，lxc/incus 現在會
+      iptables/nftables 兩者都支援。
+    \item 啟動時，會帶有 systemd 的 lxc-net service，這是啟動 dnsmasq 負責
+      dhcp/dns 的設定，設定在 /etc/default/lxc-net
+  \end{itemize}
+
+  \subsection{incus}
+  個人使用 lxc 就很不錯，啟動一個 template download linux ，裝上想要的開發工具
+  ，想要的應用工具，都是很有用的，不過 lxc 對於虛擬環境的中央集權管理比較弱點，
+  就像 qemu/libvirt/virsh 可以不錯的管理單機裡面的虛擬機器，可是要 openstack
+  才能同時管理跨多台 bare metal 的機器。
+  \\\\
+  原本 lxc 團隊，從 LXD project 出來後，自己另 fork 的 project，可能對整個
+  管理因為 kubernetes 的設計啟發有了新的想法。
+  \begin{itemize}
+    \item lxcfs 仍然有 lxcfs daemon，在 incus 設定時，會有對大型 zfs 的設定
+      ，所以對檔案系統與 storage 的使用有特別的設計。
+    \item incusd 服務 incus client 的 daemon
+    \item incus 管理 management client 命令。
+    \item dnsmasq 服務 dhcp, dynamic dns daemon
+    \item incus 會帶上 lxcfs, incusd, dnsmasq，當 start 一個 container，
+      會帶上一個 lxc monitor，當 incus shell 進入時，其實是 incusd 會 fork 
+      一個 process 在不同 ns 下執行。
+    \item incus-admin 有這個在 /etc/group，所以網路等需要 root 權限的工作，
+      其實是靠有權限的 group 完成。
+    \item incusbr0 會設定這個內定 bridge
+    \item 一般使用者的 rootfs 也在 /var/lib/incus 下面
+    \item 基本安裝 incus 後，這時 incus client 就能透過 unix domain socket
+      跟 incusd 下命令，lxc-cmd 是直接跟 lxcfs 溝通，可是 incus 是跟 incusd
+      溝通。
+  \end{itemize}
+
+  \subsubsection{unprivieged container/rootless user}
+  incus 一開始就是使用一般 user 操作，只是要加入到 incus-admin group，其實就還
+  是 unix 的權限管理，只是現在變成是 incus-admin group 身份操作。 必須讓 root
+  把能操作的一般使用者加入到 incus-admin
+  \begin{verbatim}
+# usermod -aG incus-admin <user-account>
+  \end{verbatim}
+  回到 user-account，使用 newgrp 進到 incus-admin group，並且做第一次的 init
+  \begin{verbatim}
+$ newgrp incus-admin
+$ incus admin init
+  \end{verbatim}
+  這個會問到一些 cluster 的建立與 zfs 的建制，這都可以先不理，是 distribution
+  系統會用到跨多台 node 的管理。此時會建立 .config/incus 與設定 yaml 檔，可以
+  看到他的遠端 remote 有個叫 images: 的倉庫，本地有個叫 local: 的倉庫，遠端地址
+  是 images.linuxcontainers.org
+  \begin{verbatim}
+$ incus remote list
+$ incus image list images:
+$ incus image list images:debian
+$ incus image list local:
+$ incus copy images:image local:custom_image_name
+  \end{verbatim}
+  可以加入 oci registry remote
+  \begin{verbatim}
+$ incus remote add docker https://docker.io --protocol=oci
+  \end{verbatim}
+  從此開始操作，這邊操作都是非常個人基本的
+
+  \subsubsection{基本 client 使用}
+  有 \href{https://linuxcontainers.org/incus/try-it/}{on-line 教學操作}
+  跟 lxc 不一樣的點是多了跟 containerd/docker 一樣的 image 管理與 container
+  instance 區別跟管理，但也沒有 pull download 這樣的命令。
+  \begin{itemize}
+    \item 遠端下載\\
+      \begin{verbatim}
+$ incus launch images:debian/14/amd64 debian-14
+$ incus launch docker:library/debian:latest debian-14
+$ incus image list
+      \end{verbatim}
+    \item 執行\\
+      launch 則已經 run 起來，如果 stop
+      \begin{verbatim}
+$ incus start debian-14
+      \end{verbatim}
+    \item 進入 shell\\ 
+      \begin{verbatim}
+$ incus exec debian-14 -- bash -l
+$ incus shell debian-14
+      \end{verbatim}
+    \item 檢視\\
+      \begin{verbatim}
+$ incus list
+$ incus info debian-14
+      \end{verbatim}
+    \item 停止\\
+      \begin{verbatim}
+$ incus stop debian-14
+      \end{verbatim}
+    \item 砍掉\\
+      \begin{verbatim}
+$ incus delete debian-14
+      \end{verbatim}
+  \end{itemize}
+  基本上一般使用命令就那些，跑一遍 help 就大概知道
+
+  \subsubsection{self built rootfs}
+  自建的 image 檔需先建立不同目錄， container image 有以下目錄結構
+  \begin{verbatim}
+imagedir
++--- metadata.yaml
++--- rootfs/
++--- templates/
+  \end{verbatim}
+  qemu vm 有以下目錄結構，rootfs.img 是 qcow2 format
+  \begin{verbatim}
+imagedir
++--- metadata.yaml
++--- rootfs.img
++--- templates/
+  \end{verbatim}
+  metadata.yaml
+  \begin{verbatim}
+architecture: x86_64
+creation_date: 1424284563
+properties:
+  description: Debian 12 Intel 64bit
+  os: Debian
+  release: bookworm 12
+templates:
+  \end{verbatim}
+  templates 部份是 optional， 當 container 變化時，裡面的檔案可以根據提供
+  的 template 檔 tpl 動態做改變，tpl 檔放在 templates 目錄下
+  \begin{verbatim}
+templates:
+  /etc/hosts:
+    when:
+      - create
+      - rename
+    template: hosts.tpl
+    properties:
+      foo: bar
+  /etc/hostname:
+    when:
+      - start
+    template: hostname.tpl
+  /etc/network/interfaces:
+    when:
+      - create
+    template: interfaces.tpl
+    create_only: true
+  /home/foo/setup.sh:
+    when:
+      - create
+    template: setup.sh.tpl
+    create_only: true
+    uid: 1000
+    gid: 1000
+    mode: 755
+  \end{verbatim}
+  when 值
+  \begin{itemize}
+    \item create - incus 從 image create conainter 時。
+    \item copy - incus 從另一個 image copy 時。
+    \item rename - incus rename image 時。
+    \item start - 每次 container start 時。
+  \end{itemize}
+  \verb=create_only= 表示不要 overwrite 存在的檔案。 最後用 tar 綑成 tar.gz
+  或 tar.xz 檔，這樣就是一個 incus image 檔。測試用
+  \begin{verbatim}
+$ cd imagedir && tar zcvf ../mybb.tar.gz .
+$ incus image import mybb.tar.gz --alias mybb 
+  \end{verbatim}
+  另外可以用 publish 把一個 container 做成 image，必須先 stop container
+  \begin{verbatim}
+$ incus stop my-container
+$ incus publish my-container  --alias my-debian
+  \end{verbatim}
+
+  \subsubsection{configuration}
+  incus 使用命令設定，可以設定 client ，也可以設定一個 incus server 所需。
+  \begin{itemize}
+    \item incus config 以前的基本 lxc 設定變成 CLI 設定。
+    \item incus profile 把一群常用的設定捆綁的設定為 profile。
+  \end{itemize}
+
+  \subsubsection{distrobuilder}
+  除了自己辛苦的製作 oci image，捆綁的 tar.gz 檔， lxc/incus 有 image 包裝發
+  布工具 distrobuilder，需要寫一個 yaml 檔定義，然後用工具包裹起來，這其實主要
+  是到各個 distro 去拿東西，幫助使用者快速從網路 distro 直接 build 一個 image
+  出來，不太是從 local rootfs 建造的 image， 有兩種 images, lxc image 與 incus
+  image，不過 incus 的 image 蠻不錯的但就會需要 mknod 所以需要 root 權限才能跑
+  distrobuilder。
+  \begin{itemize}
+    \item 先到 https://github.com/lxc/distrobuilder/tree/main/doc/examples，抓
+      \href{https://github.com/lxc/distrobuilder/tree/main/doc/examples/scheme.yaml}
+      {sample yaml} 檔，從此開始修改。
+      \\\\
+      官方 template download 像之前用的 -{}-download debian， image yaml 在
+      \begin{verbatim}
+https://github.com/lxc/lxc-ci/tree/main/images
+      \end{verbatim}
+      會看到當初在 images.linuxcontainers.org 下的 image 是如何用這些 yaml 檔
+      就直接 build 出一個那樣的 image，看 busybox.yaml 最簡單。
+    \item 根據
+      \href{https://linuxcontainers.org/distrobuilder/docs/latest/reference/}
+      {reference 文件}更改，主要注意的 section 有
+      \begin{itemize}
+        \item image\\
+          最基本的 image 描述部份，就是 name, description，architecture ...
+          等基本資訊。
+        \item
+          \href{https://linuxcontainers.org/distrobuilder/docs/latest/reference/source/}
+          {source}\\
+          表示 rootfs source 來源。
+        \item
+          \href{https://linuxcontainers.org/distrobuilder/docs/latest/reference/targets}
+          {targets}\\
+          有兩種 targets，一種是 lxc，一種是 incus image 的設定。
+        \item
+          files\\
+          表示在 rootfs 裡面要修改的檔案。
+        \item
+          \href{https://linuxcontainers.org/distrobuilder/docs/latest/reference/packages/}
+          {packages}\\
+          表示要安裝的 package，不同 distro 有不同設定。
+        \item actions\\
+          表示 build image 不同時期所想跑的 script。
+        \item mappings\\
+          表示 incus 跑 的 architecture 名與這個 distro 使用的 architecture 名
+          對應。
+      \end{itemize}
+      其中最重要的是 source 的 downloader，他是有各 distro 規定的保留字，如果是
+      rootfs-http 表示是從 local 拿 rootfs，url: 必須是 file:///
+      \begin{verbatim}
+url: file:///home/user/image.tar.gz
+      \end{verbatim}
+      如果是自建的 rootfs，則很多 section 東西都可以拿掉
+  \end{itemize}
+  使用 build-incus 建立 incus image，-{}-vm 建立 qemu VM 用的 image，例如
+  \begin{verbatim}
+$ distrobuilder build-incus def.yaml
+$ distrobuilder build-incus def.yaml --vm
+  \end{verbatim}
+  建立 incus image 會產生兩個檔案，這兩個就是 incus image
+  \begin{itemize}
+    \item incus.tar.xz
+    \item rootfs.squashfs
+  \end{itemize}
+  用 build-lxc 建立 lxc image
+  \begin{verbatim}
+$ distrobuilder build-lxc ubuntu.yaml
+  \end{verbatim}
+  建立 lxc image 會產生兩個檔案，這兩個就是 lxc image
+  \begin{itemize}
+    \item meta.tar.xz
+    \item rootfs.tar.gz
+  \end{itemize}
+  使用 incus 命令 image import 到 image store
+  \begin{scriptsize}
+  \begin{verbatim}
+$ incus image import incus/incus.tar.xz incus/rootfs.squashfs --alias mybb 
+Image imported with fingerprint: b393a3ec4f4675ea6327a90d4e7fccf575d47317a79f5027c6b4f4334754ac03
+$ incus image list
++-------+--------------+--------+-------------------------------------+--------------+-----------------+-----------+----------------------+
+| ALIAS | FINGERPRINT  | PUBLIC |             DESCRIPTION             | ARCHITECTURE |      TYPE       |   SIZE    |     UPLOAD DATE      |
++-------+--------------+--------+-------------------------------------+--------------+-----------------+-----------+----------------------+
+| mybb  | b393a3ec4f46 | no     | my-busybox                          | x86_64       | CONTAINER       | 1.23MiB   | 2025/09/08 21:08 PDT |
++-------+--------------+--------+-------------------------------------+--------------+-----------------+-----------+----------------------+
+|       | 1db0288fbb3b | no     | Debian forky amd64 (20250908_05:24) | x86_64       | CONTAINER       | 95.22MiB  | 2025/09/08 12:11 PDT |
++-------+--------------+--------+-------------------------------------+--------------+-----------------+-----------+----------------------+
+|       | dc386ebb27e3 | no     | Debian forky amd64 (20250908_05:24) | x86_64       | VIRTUAL-MACHINE | 351.34MiB | 2025/09/08 17:41 PDT |
++-------+--------------+--------+-------------------------------------+--------------+-----------------+-----------+----------------------+
+# incus image list
+  \end{verbatim}
+  \end{scriptsize}
+  distrobuilder 的其他命令
+  \begin{itemize}
+    \item 根據 def.yaml 定義去遠方抓所有要安裝的 package 放到 /path/to/rootfs
+    \begin{verbatim}
+# distrobuilder build-dir def.yaml /path/to/rootfs
+    \end{verbatim}
+    再利用剛剛的 /path/to/rootfs，build lxc image 用 pack-lxc
+    \begin{verbatim}
+# distrobuilder pack-lxc def.yaml /path/to/rootfs /path/to/output
+    \end{verbatim}
+    再利用剛剛的 /path/to/rootfs，build incus image 用 pack-incus
+    \begin{verbatim}
+# distrobuilder pack-incus def.yaml /path/to/rootfs /path/to/output
+    \end{verbatim}
+      /path/to/rootfs 表示 source 抓下來安裝放到 rootfs 目錄， /path/to/output
+      表示最後要產生兩個檔案 meta.tar.xz 與 rootfs.tar.xz 的目錄。
+  \end{itemize}
+  光 lxc 用在個人的開發環境上很好用，但 lxc/incus 的發布給別人使用做好的
+  ecosystem 沒有 docker/kubernetes 豐富，其實去看 incus 的文件，現在也做
+  得很複雜，包括了 incus server 建制， API 的提供，所以其實也很不錯用。
+
+  \subsubsection{不同 cpu/OS}
+  在 images.linuxcontainers.org 下看到有不同 os/cpu 的 image，而且 type
+  是 virtual machine，就是 qemu image。 基本上就是要裝 qemu 與註冊 binary
+  format 到 kernel 中，例如 arm
+  \begin{itemize}
+    \item 安裝 qemu-system-arm 或 qemu-system-riscv .... 等等不同 cpu。
+    \item 註冊 arm /proc/sys/fs/binfmt\verb=_=misc/register
+  \end{itemize}
+  即使 images 裡面有看到 desktop，也就是 gnome, kde 這些，也都需要 qemu
+  才跑得起來，而且需要是 incus 的 image 規格。
+  \begin{verbatim}
+incus launch images:debian/14 --vm debian-vm
+  \end{verbatim}
+  也就是 qemu image 也能管理啟動就是，就是 qemu 的動作被藏在 incus 命令中
+  了。
+
+  \subsection{docker}
+  docker 原本是架在 LXC 上，只是把 lxc 的 configuration 檔案設定藏起來，就
+  像 virsh, virt-manager 架在 libvirt 的 library 上，但後來他們自己寫了自己
+  的 library, libcontainer 以及改用 OCI (opencontainer) 的 runC 跟 containerd
+  ，只是 client 端的工具名一直都叫 docker，歷史上原因就是跟 dockerd 溝通，
+  就像 incus 與 incusd 的關係。
+  \begin{verbatim}
+docker <-> dockerd <-> containerd <-> runc <-> ns/cgroups/cap
+  \end{verbatim}
+  /var/run/docker 下面放進一些 uuid 的目錄檔名等等來維護 container，跟 libvirt
+  的 virsh 一樣可以給名字等參數。
+  \\\\
+  docker 定義了自己的 container image 定義，還有發布 distribution 管理，
+  遠端有個稱為 Docker Registry 的中央集權儲存發布管理 docker image 的中心系統
+  ，就當成像是一個 Apple / Android 手機軟體商店，或者 distro 套件集散中心，官
+  方 registry 在 hub.docker.com。
+  \\\\
+  registry 服務，定義了 repository，然後每個 repository 可以有很多 tag，經典
+  的例子就是
+  \begin{verbatim}
+registry : https://a.registry/
+repository : centos
+tag : 7.3
+  \end{verbatim}
+  所以之前用 lxc-create 時，可以直接抓下 docker image 在 local 建立 container
+  ，在 hub.docker.com 搜尋時，也能看到 registry 的分類。 這表示有一個 image 檔
+  是 centos:7.3 在一個 registry a.registry 下，公開的 registry 服務 docker hub
+  做這些 repository 下 image 檔的管理，可能包含儲存，版本，下載，收費 ... 等等
+  的管理。而一個 image 下載後就可以很快在 local 的機器上用 docker run 命令跑起
+  來。所以是很好做為軟體 appliance 的發行。
+  \\\\
+  docker 提供不同版本，免費部份為 CE (community edition)，所以 package 名為
+  docker-ce， 要錢的為 EE (enterprise edition，不過這個被一家叫 Mirantis 公
+  司買了)，安裝 client 部份可以用
+  \begin{itemize}
+    \item 自己本身 distro 應該有 package， 在 debain/ubuntu 上 package 名字是
+      docker.io (dockerd)，docker-cli (docker) 然後 docker 還需要 containerd
+      與 runc。
+    \item 用 docker 的 repository，他這 package 名會變成 docker-ce,
+      docker-ce-cli 與 containerd.io (含 containerd, runc)。
+      \\\\
+      debian 裝 curl 與 apt-transport-https, 用 curl 去把 docker 的 gpg key
+      抓回來給 apt 將來用，
+      \begin{verbatim}
+# apt install curl apt-transport-https
+# curl -fsSL https://download.docker.com/linux/debian/gpg | apt-key add -
+      \end{verbatim}
+      確定有這個key, 然後 source 加上 repository
+      \begin{verbatim}
+# apt-key fingerprint 0EBFCD88
+deb https://download.docker.com/linux/debian stretch stable
+apt update; apt install docker-ce
+      \end{verbatim}
+    \item 從 https://download.docker.com/linux/ 下載，有兩種，一種是直接下載
+      static binaries，一種是下載 docker 包裝好的各 distro package 檔。
+      如果直接下載 docker static 執行檔執行，沒有經過安裝，則會出現
+      tls: failed to verify certificate: x509: certificate signed by unknown
+      authority， docker 的 root-ca 是叫做 Zscaler，這在 debian 系統上是沒有的
+      ，必須去下載 Zscaler 的 root certificate 回來放到自身的 certificate store
+      ，所以還是用系統上 package 安裝比較沒有那麼多 hassle。
+    \item 也可目前 docker 一直在推的
+      \href{https://www.docker.com/products/docker-desktop/}{docker desktop}
+      GUI 就是，這也是給新手使用的，會自動安裝一堆，連 qemu 都會安裝，表示也是
+      container/vm 一起管理的工具， 這不知道會不會吃掉 vmware 的生意。
+  \end{itemize}
+
+  \subsubsection{unpriviledged container/rootless user}
+  docker 因為一開始設計時，containerd 與 dockerd 服務就是屬於需要 root 權限的
+  service，要做到 rootless user 使用 docker
+  \begin{itemize}
+    \item 一樣要先設定 /etc/subuid /etc/subgid，要有能使用 的 user 與能 map 的
+      uid/gid 範圍
+    \item 要安裝 uidmap 套件，會提供 newuidmap 與 newgidmap 兩隻工具。
+    \item 要安裝 rootlesskit 套件，這在 docker 裡面是在
+      docker-ce-rootless-extras，會提供 rootlessctl 工具，這應該也會安裝
+      slirp4netns 這個 user space slirp 網路套件。
+    \item 先把 global 的 dockerd 拔掉
+      \begin{verbatim}
+# systemctl disable --now docker.service docker.socket
+# rm /var/run/docker.sock
+      \end{verbatim}
+    \item 一般使用者要把有 dockerd-rootless-setuptool.sh 的位置加到 PATH 
+      ，然後執行
+      \begin{verbatim}
+$ export PATH=/usr/share/docker.io/contrib:$PATH
+$ /usr/share/docker.io/contrib/dockerd-rootless-setuptool.sh install
+      \end{verbatim}
+      應該要帶起 user 的 dockerd 服務，並且建立 unix domain socket 在
+      /run/user/<uid>/docker.sock
+    \item 一般使用者例如 uid 是 1000 則設定環境變數 \verb=DOCKER_HOST=
+      \begin{verbatim}
+$ export DOCKER_HOST=unix:///run/user/1000/docker.sock
+      \end{verbatim}
+      從此可用 docker 命令，試試看 docker info 與 docker ps -a。
+  \end{itemize}
+
+  \subsubsection{基本 client 使用}
+  docker 一樣有 terminal detach mode 問題，所以跟 runc 一樣，在 create, run
+  的時候要告訴 docker 是以什麼型態建立 container，如果錯誤會跟 runc 一樣起不
+  來，使用 -t 表示要有 terminal，  -it 表示 interactive terminal -dt 表示
+  detach terminal mode
+  \begin{itemize}
+    \item 遠端下載\\
+      \begin{verbatim}
+docker search debian
+docker pull debian
+      \end{verbatim}
+    \item 執行\\
+      run 一樣是從 image 建立一個 running 狀態的 container，但有 interactive
+      -i，detach mode -d，tty -t。不會光用 -i，-d，而是會伴隨 -t tty 使用，tty
+      會建立 /dev/pts/X，將來才有可能 interactive，除非確定只會用 exec 使用
+      container 內的程式，否則都應該用 -t。
+      \begin{itemize}
+        \item 光用 -i 的話，則沒有 /dev/pts/X 會進入像 runc 的 detach mode，
+          runtime 會補抓到 sh 的 stdin/stdout，沒有跟 runtime 的 stdio 連結
+          但會從 runtime 的 stdio 丟進丟出，所以是 not a tty，怪怪的輸出，
+          用 -i 的在 exit shell 後都會停止 container。
+        \item 光用 -t 的話，有 /dev/pts/X 但沒有把 shell 的 stdin/stdout 連
+          到 /dev/pts/X，也沒有補抓 shell 的 stdio，所以會進入什麼都沒有的
+          畫面，但後面如果 start, exec 用上 -i 就可以了。
+      \end{itemize}
+      \begin{verbatim}
+docker run -it --name mydebian debian
+docker run -dt --name mydebian debian
+      \end{verbatim}
+      -dt 等於 create -t 後再 start
+    \item 建立\\
+      create 一樣是從 image 建立一個 detach mode 的 container，所以這跟 runc
+      一樣要小心指定 terminal true 與 false 會有差別, -i 是 interactive 這不
+      會建立 /dev/pts/X, -t 是 tty 會建立 /dev/pts/X，沒有 -d，光 docker
+      create 建立是無法 start 他的
+      \begin{verbatim}
+docker create -t --name debian-t debian
+docker create -i --name debian-i debian
+docker create -it --name debian-it debian
+      \end{verbatim}
+    \item 開始\\
+      一但在 created mode，就只有 start -i 或-a
+      \begin{verbatim}
+docker start -i mydebian
+      \end{verbatim}
+    \item 進入 container shell\\
+      start 後才能 exec，有 -d, -i, -t，不過還是只有 -it 有用像 lxc-attach
+      \begin{verbatim}
+docker exec -it mydebian bash
+      \end{verbatim}
+    \item 檢視\\
+      \begin{verbatim}
+docker ps -a
+docker container ls -a
+docker image ls -a
+docker info
+docker inspect debian-t
+      \end{verbatim}
+    \item 停止\\
+      \begin{verbatim}
+docker stop mydebian
+      \end{verbatim}
+    \item 砍掉\\
+      \begin{verbatim}
+docker rm mydebian
+docker rmi debian:latest
+      \end{verbatim}
+    \item autostart\\
+      在 create 或 run 時，使用 -{}-restart=alwasy
+      \begin{verbatim}
+docker run --restart=always
+docker create --restart=always
+      \end{verbatim}
+  \end{itemize}
+  如果在操作 docker，發現怎麼都無法讓 container 進入 running，就是 terminal
+  設的不對，這時用 docker -{}-debug 會有一個錯誤如
+  \begin{verbatim}
+1 errors occurred detecting resource:\n\t* 
+conflicting Schema URL: https://opentelemetry.io/schemas/1.21.0 and
+https://opentelemetry.io/schemas/1.26.0
+  \end{verbatim}
+  有了 docker 之後就可以到處拿人家做好的系統回來玩，例如 Jenkins，不用再
+  辛辛苦苦看一堆文件，抓這抓那安裝，設 configuration，只要
+  \begin{verbatim}
+# docker pull jenkins/jenkins:lts
+# docker run -p 8080:8080 -p 50000:50000 jenkins/jenkins:lts
+  \end{verbatim}
+  就可以抓下 jenkins docker image，然後啟動一個 jenkins long term support
+  版本系統，讓 host上的 8080 跟 50000 這兩個 port 會 map 到 docker container
+  的8080, 50000，所以 http://host:8080 其實是到 container 裏面的 8080，
+  非常方便。
+  \\\\
+  用 docker inspect 可以看到目前 container 的狀態與設定，例如網路 ip 等等
+  ，在 host 時，也可以發現 ip addr 有新設的 bridge 與 veth。
+
+  \subsubsection{self built rootfs}
+  而自己要做個 docker image, 可以先把一個小系統的根目錄給 tar 起來，例如裝
+  一個 centos 7 然後在根目錄 / 下面
+  \begin{verbatim}
+# tar --numeric-owner --exclude=/proc --exclude=/sys \
+    --exclude=/ctos7-minimal.tar.gz --exclude=/usr/share/man \
+    --exclude=/usr/share/doc --exclude=/boot --exclude=/usr/lib/modules \
+    --exclude=/usr/lib/firmware --exclude=/usr/lib/grub \
+    -zcvf ctos7-minimal.tar.gz /
+  \end{verbatim}
+  把這個根目錄丟到有安裝 docker 的機器上，我們剛裝好的 docker kvm 裏面
+  \begin{verbatim}
+# cat ctos7-minimal.tar.gz | docker import - mycentos:7.4
+# docker image list
+# docker run -it mycentos:7.4 /bin/bash
+  \end{verbatim}
+  或者讓他回來一個 uuid
+  \begin{verbatim}
+# C_UUID=`docker run -it --privileged -d -v /auto_nfs:/auto_nfs mycentos:7.4 /sbin/docker_init`
+  \end{verbatim}
+  通常可以用 /bin/bash 為 docker 起來的命令，也可用像 \verb=docker_init=
+  通常是一個程式讓這 container 起來在那裡等著的，-it 是很常用的選項就是抓
+  一個 tty 然後 interactive 進去，-d 就是 detach 回來並回一個container id。
+  -v 也是很常用的選項用來 mapping host 的某目錄檔案到 docker image 的某目錄
+  檔案，跟 lxc 的 lxc.mount 一樣的功能。
+  \\\\
+  這會還回來一個container uuid
+  \begin{verbatim}
+# docker exec $C_UUID /bin/ls /
+# docker exec $C_UUID ifconfig eth0 10.0.1.1 netmask 255.255.255.0
+# docker container list -a
+# docker stop $C_UUID
+# docker container rm $C_UUID
+# docker image rm mycentos:7.4
+  \end{verbatim}
+
+  \subsubsection{configuration}
+  client 的設定檔 /etc/docker/daemon.json， 有幾個 sections
+  \begin{itemize}
+    \item Logging - Set log driver, options, redirects etc.
+    \item Security - TLS settings, authentication etc
+    \item Network - Configure proxies, IP addressing etc.
+    \item Storage - Set storage driver, options and disk usage
+    \item Performance - Threads, memory usage, exec modes
+    \item Environment - Environment variables for containers
+    \item Orchestration - Clustering with Docker Swarm
+  \end{itemize}
+
+  \subsubsection{host volume 連結}
+  同樣跟 lxc 一樣也能把 host 上某目錄連結 container 目錄，在命令 run 與 create
+  後面加 -v
+  \begin{verbatim}
+-v host-dir:container-dir
+  \end{verbatim}
+
+  \subsubsection{network 設定}
+  在命令 run 與 create 時，可以指定 mac 與 ip
+  \begin{verbatim}
+docker create -t --name my-container --ip 192.168.1.100 --mac-address 50:54:00:01:02:03 debian
+  \end{verbatim}
+  使用 docker network 命令創造網路與 dhcp ip range，假設 dhcp 是 192.168.1.100
+  到 192.168.1.103 四個而已。
+  \begin{verbatim}
+docker network create -d bridge \
+  --gateway=192.168.1.1 \
+  --subnet=192.168.1.0/24 \
+  --ip-range=192.168.1.100/30 \
+  my-net
+
+docker run --network=my-net -itd --name=my-container busybox
+  \end{verbatim}
+  內定都是用 bridge，跟 lxc 一樣，用看看 macvlan
+  \begin{verbatim}
+docker network create -d macvlan \
+  --subnet=10.0.2.0/24 \
+  --gateway=10.2.2.2 \
+  -o parent=eth0 my-macvlan
+
+docker run --network=my-macvlan itd --name my-macvlan debian
+ip addr
+  \end{verbatim}
+  macvlan 須是 container 內系統自行發出 dhcp 請求到真實網路上，container 不會
+  幫 container 去發 dhcp request。 已經建造的 container 用 docker network
+  connect 連結即可
+  \begin{verbatim}
+docker network connect my-net my-container
+  \end{verbatim}
+
+  \subsubsection{Dockerfile}
+  在自己做的 rootfs 這邊其實不應該砍掉 mycentos:7.4，而是應該以 mycentos:7.4
+  作為 base 產生新的 image。 docker build 命令可以跟著一個 Dockerfile 的檔案，
+  這檔案裏面有些命令，像 FROM, COPY, RUN ... 等等可以用這些命令從 base image
+  中做一個新 image
+  \\\\
+  Dockerfile 範例
+  \begin{verbatim}
+#
+# mycentos:7.4 is the minimum installation
+#
+
+FROM mycentos:7.4
+
+MAINTAINER alibuda@gyoza.net
+
+RUN rm -f /etc/yum.repos.d/*
+COPY ./files.centos7/yum-repos/*.repo /etc/yum.repos.d/
+COPY ./files.centos7/bin/* /bin/
+COPY ./files.centos7/profile.d/* /etc/profile.d/
+
+RUN ls /etc/yum.repos.d/ && yum repolist && yum -y update && \
+    yum install -y vim rpcbind ypbind nfs-utils autofs unzip
+
+COPY ./files.centos7/etc/* /etc/
+COPY ./files.centos7/sysconfig/* /etc/sysconfig
+
+WORKDIR /root
+RUN ls /etc/yum.repos.d/ && yum repolist && yum -y update && \
+    yum install -y wget sshpass && (cd /; tar -C /opt -zxvf firefox.tar.gz && tar -C /opt -xvf confd-6.4.4.tar)
+
+CMD [ "/bin/my.init" ]
+ENV PATH /opt/eif/web/common/bin:/bin/scripts:$PATH
+# docker build -t mycentos_with_firefox .
+# docker image list
+  \end{verbatim}
+  會在目前目錄下自動去找 Dockerfile 這個檔，
+  這邊要注意的是很奇怪，RUN 命令好像有時會重新啟動 container, 所以有時自己的
+  repo 檔沒有進去，yum install 又跑去找外面的 repo 來安裝。總之用很多 RUN
+  命令前，要確定檔案系統是不是所要的。
+  \\\\
+  docker image 會有一個 default CMD, 如果沒有設，像前面那個 mycentos:7.4 沒有
+  設的話，docker run 就一定要跟著一個命令，如果有給一個 CMD 這個命令在
+  Dockerfile 這檔裏面去建造 image 的話，那就可以只用 docker run image 就起來
+  一個 container instance，然後會自動執行 CMD 給的命令。
+  \\\\
+  docker 要起來 registry 服務就只要跑他的一個 registry image 就可以了
+  \begin{verbatim}
+# docker run -d -p 5000:5000 --restart=always --name registry registry:2
+  \end{verbatim}
+  docker 的 registry 與遠端存取 image，
+  (這個 password registry 要求必須是 encrypted 的不能是明碼)
+  \begin{verbatim}
+# docker login -u uid -p passwd my.docker.com
+# docker pull mylab/my_ubuntu:16.04
+# C_UUID=`docker run mylab/my_ubuntu:16.04`
+  \end{verbatim}
+  然後一樣又拿這 UUID 到處玩，
+  而要push一個image也是要先建一個有tag的image， 或者 docker tag
+  newtag myrepository/imagename:mytag
+  \begin{verbatim}
+# docker build -t newtag .
+# docker push myrepository/imagename:mytag
+# docker logout
+  \end{verbatim}
+
+  \subsubsection{docker compose}
+  docker compose 是 docker 提供設定多個 container 的工具，編寫一個 yaml 檔
+  ，裡面有各種預先做好的 container 服務所提供的參數還有設定值，這些參數跟
+  設定值是那個 container 認可的，會拿來快速啟動一個服務的，多個服務 conatiner
+  就可以拼裝一個想要的整體服務，就降子，所以 yaml 檔的內容都是 copy/paste 來
+  的
+  \begin{verbatim}
+version: '3'
+services:
+  app:
+    image: node:latest
+    container_name: app_main
+    restart: always
+    command: sh -c "yarn install && yarn start"
+    ports:
+      - 8000:8000
+    working_dir: /app
+    volumes:
+      - ./:/app
+    environment:
+      MYSQL_HOST: localhost
+      MYSQL_USER: root
+      MYSQL_PASSWORD: 
+      MYSQL_DB: test
+  mongo:
+    image: mongo
+    container_name: app_mongo
+    restart: always
+    ports:
+      - 27017:27017
+    volumes:
+      - ~/mongo:/data/db
+volumes:
+  mongodb:
+  \end{verbatim}
+  使用 docker compose up 啟動所有 container
+  \begin{verbatim}
+docker compose build
+dcoker compose -f my.yaml up
+  \end{verbatim}
+
+  \subsection{podman}
+  podman 有幾個特點
+  \begin{itemize}
+    \item 沒有像 dockerd，containerd 那樣的 root 服務 daemon，一開始就不需要
+      root 才能使用，podman 直接面對 CLI interface，unprivieged user 使用就
+      裝好 podman 套件就有，不需要再設定。
+    \item 命令格式跟 docker 一模一樣，因此迅速獲得使用。
+    \item 會安裝 passt, slirp4netns, netavark 類似 qemu user, vde2 switch 的
+      slirp 做 NAT IP masquerade，不需要 privileged 與 capabilities，在 user
+      space 簡單使用，但用 slirp 的壞處就是網路速度慢。
+    \item 使用 crun 而不是 runc 的 runtime。
+    \item podman 會帶上 catatonit(for init) 與 dbus，跑 -dt container 會有
+      conmon (container monitor), passt (dhcp 網路)，attach 不會跑出新 daemon。
+    \item 使用類似 kubernetes 架構設計，多了像 artifact, pods, machine 的管理。
+  \end{itemize}
+
+  \subsubsection{unprivileged container/rootless user}
+  雖然說 podman 最常跟 docker 比較就是 rootless 使用，但這些都沒有什麼魔術
+  ，跟前面一樣，需要在 /etc/subuid /etc/subgid 建立可以 mapping 的 id 範圍
+  ，不可能 podman 就特別神奇，lxc, incus, docker 都是笨蛋，只是他不需要透過
+  dockerd/containerd 往下要求 low-level runtime 執行，直接溝通 crun 這個
+  runtime。
+  \\\\
+  在公司內部，很多不同組別需要的編譯環境，程式庫等等都不一樣，不同部門可以
+  根據部門需要自行創建編譯 container，組員上來只要跑一個 container ，就可以在
+  虛擬環境中開發，佈署等工作，不需要另外架機器，也不需要 root 權限。
+
+  \subsubsection{基本 client 使用}
+  命令語法跟 docker 一樣，只是多加 docker.io
+  \begin{itemize}
+    \item 遠端搜尋\\
+      這會搜尋由 /etc/containers/registries.conf 下的設定到遠方尋找
+      \begin{verbatim}
+podman search docker.io/debian
+      \end{verbatim}
+    \item 遠端下載\\
+      \begin{verbatim}
+podman pull docker.io/library/busybox
+      \end{verbatim}
+    \item 執行\\
+      run, create, start 用法也跟 docker 一樣
+      \begin{verbatim}
+podman run -dt --name mybb docker.io/library/busybox
+podman stop mybb
+podman start mybb
+podman run -it docker.io/library/busybox /bin/ip addr
+podman create -it --name mybb docker.io/library/busybox
+      \end{verbatim}
+      跟 docker 一樣有 detach mode 與 interactive mode
+    \item 進入 container shell\\
+      \begin{verbatim}
+podman attach mybb
+podman exec -it mybb bash
+      \end{verbatim}
+    \item 檢視\\
+      \begin{verbatim}
+podman ps -a
+podman container ls -a
+podman image ls -a
+podman info
+podman inspect mybb
+      \end{verbatim}
+    \item 停止\\
+      \begin{verbatim}
+podman stop mybb
+      \end{verbatim}
+    \item 砍掉\\
+      \begin{verbatim}
+podman rm mybb
+podman rmi docker.io/library/busybox
+      \end{verbatim}
+  \end{itemize}
+  podman 跟 docker 在命令列上是通用的，所以 docker build, podman config 都一樣
+  還可以直接使用 Dockerfile。
+
+  %TODO : kubernetes
+  \subsection{kubernetes}
+  基本上美國大公司的軟體最後差不多就是那個樣子，大家只是在編故事，換名詞，
+  從 IBM, Microsoft, Cisco ... 到 google，還是什麼 AI, BI, CI ...。
+  \\\\
+  總之整個大架構就是
+  \begin{itemize}
+    \item 一個能中央集權看到所有管理的 dashboard， management center，
+      orchestrator， 這個管理中心能收集資訊，發布，命令，顯示等等。
+    \item 這個中央集權總管一定有 API 提出 plugin, engine, ... 讓下面小單位能
+      收集個別單位資訊，發布命令與上面大總管溝通。
+    \item 下面做事的管理工具一樣有 CLI, TUI, GUI, Web UI ... 什麼亂七八糟的都
+      可以， 用上述所說 API 寫管理工具跟上面回報。
+    \item 總之就像聯合國是老大一樣，國家是單位，國家下面有省，有城市，有縣，一
+      層一層分類而已。
+    \item kubernetes 也是一樣，只是把 container 系統的管理畫到更大上千上百台
+      與能管理世界多個 data center site 的管理辦法提出，除了提出分層名詞，都
+      會提供分層溝通的 protocol 與 API 標準。
+    \item 光提出單一應用系統只是小咖的軟體想法，能提出 API 讓一堆人一個個嵌在
+      大系統， 並且整個買單才是高明， 一樣編故事，做定義，想出一些很 fancy 但
+      卻是一樣分層結構的名詞 (其實所有故事都有結構，像 docker，造船業界的人有
+      他們業界的分層行話， opensource 的人用大自然的海洋動物，植物等分類
+      學裡面名詞也很多，但說穿了就界門綱目科屬種，台灣如果要來玩，可以用我們的
+      原住民文化裡面的分層分類)。
+  \end{itemize}
+  kubernetes 的分類學跟架構圖
+  \begin{center}
+    \includegraphics[width=0.8\textwidth]{images/kubernetes-arch.png}
+  \end{center}
+  之前的 podman 的 pod 就是 kubernetes 裡面的 pod，一個 node 可以是 qemu，也可
+  是 bare metal 機器，裡面有很多 pod，pod 是很多 container 享有同一個 netns，
+  總之可以被 scheduler 管理的最小單位是 pod，很多 pod 的集合為 node。
+  \\\\
+  裡面有些網路的人熟悉的 control plane, proxy 名詞，就是原本的類似定義，網管
+  的控制資料，命令等 traffic 的為 control plane 與網路代理服務，只是這個網路
+  代理不是很狹隘的 http proxy 服務而已。
+  \\\\
+  其他的對於大型儲存設備的管理等也都在裡面有規劃
+  \begin{itemize}
+    \item 下載安裝 client 用 curl，kubectl
+      \begin{scriptsize}
+      \begin{verbatim}
+curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+      \end{verbatim}
+      \end{scriptsize}
+    \item 需要 kubeconfig 檔 \~{}/.kube/config，可用
+  \end{itemize}
+
+  \subsubsection{基本終端使用}
+  \begin{itemize}
+    \item 遠端下載\\
+      \begin{verbatim}
+      \end{verbatim}
+    \item 執行\\
+      \begin{verbatim}
+      \end{verbatim}
+    \item 檢視\\
+      \begin{verbatim}
+      \end{verbatim}
+    \item 進入 container shell\\
+      \begin{verbatim}
+      \end{verbatim}
+    \item 停止\\
+      \begin{verbatim}
+      \end{verbatim}
+    \item 砍掉\\
+      \begin{verbatim}
+      \end{verbatim}
+  \end{itemize}

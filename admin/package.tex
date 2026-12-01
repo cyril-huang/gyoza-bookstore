@@ -1,0 +1,1051 @@
+\adminchapter{
+  昔者莊周夢為胡蝶，栩栩然胡蝶也，自喻適志與！不知周也。俄然覺，則蘧蘧然周也
+  。不知周之夢為胡蝶與，胡蝶之夢為周與？周與胡蝶，則必有分矣。此之謂物化
+  }{images/butterfly.pdf}
+\chapter{軟體套件維護}
+電腦說穿了就是 OS Kernel 加上一堆 library 加上一堆應用程式， 在早期自己裝這
+個裝那個的收集了很多應用程式，這些收集每隔一段時間的發行版本，就是
+distribution, distro。而 Linux上 的 distro 有很多，不同的 distribution
+就有不同的想法跟收集，收集軟體的管理會\emph{中央極權化}，每一個軟體與相關
+資訊包在一起就成為一個套件檔。各家包套件的格式不同例如有 deb, rpm 形式，
+各家系統上的資訊目錄不同例如在/var/lib/deb, /var/lib/rpm，處理管理這些資訊
+的工具程式，也就各個不同。
+\\\\
+所謂工具就是這些檔案是有格式的，工具程式能讀懂格式，知道要怎麼解開，把裡面
+藏的資訊利用來安裝程式到系統。 套件資訊有幾個地方
+\begin{itemize}
+  \item 套件本身 - 套件檔案本身的資訊像是版本，檔案列表，相依性。
+  \item 系統上 - 系統上的套件訊息，安裝與否，相依性，在 /var 下面。
+  \item 套件 repository - 一堆套件集合地，不在目前的系統上，而是可能在一片
+    CD，一個遠端 http server，資訊像是url, 套件列表，安全檢查。
+\end{itemize}
+升級與移除注意事項
+\begin{itemize}
+  \item 升級移除也是有分步驟的，download, install, configure，remove ...
+    因此也是不同步驟就處於不同 state.
+  \item 相依性 dependency 是由套件維護者定義，不同 distro 會有不一樣的定義，
+    有的人認為有相依有的人認為沒有，沒有相依性不會自動安裝，要特別指名安裝
+    移除，即使兩個不同 distro 有相同套件名，也要注意是否要的功能需要的程式
+    庫有安裝進來。因此套件相依也有分類，有的套件相依別的是一定要裝的，可能
+    用 important， mandatory, 等字眼分類，有的是 optional 可裝可不裝。
+  \item 套件組合 group 為多種套件組合特定目的的名稱，例如桌面環境是非常龐大
+    的一個應用概念，這有的會稱為 group，有的會叫 task，就只是分類學的大分
+    類名稱。
+  \item 本地套件資料庫與遠端資料庫資料一致性要時時 update。
+  \item 套件本地 /etc 組態設定 configuration 檔移除時是否一併清除。
+  \item download 後，其實套件檔會存在本地 cache，多在 /var/cache 下面。
+  \item 軟體能包出 source code 套件跟 binary 執行套件。
+\end{itemize}
+套件裡面其實有藏著安裝移除 script 的，所以有些選項是針對 script 的，或者有些
+命令是開發者用的。
+\\\\
+套件安裝完，其實後面是有一個軟體組態檔設定的動作的，這個設定，以前也沒有標
+準，套件設計會裡面帶有 pre-install, post-install, pre-uninstall,
+post-uninstall 四個 shell script，各 distro 都是用安裝完後的 shell script，
+只是這 shell script 的 UI 呈現沒有標準，各 distro 對於設定參數怎樣呈現有自己
+的做法，因為像參數可能性很多，例如只是簡單的 key = value, 還是像多種選項，能
+給使用者簡單明瞭的界面。
+
+\section{系統套件}
+主要現在就
+\begin{itemize}
+  \item deb debian 與 ubuntu, mint ... 等 distro 使用。
+  \item rpm redhat 與基於他們工具的 distro 像 centos, almalinux
+  \item zst archlinux 與基於 archlinux 的 distro 使用。
+\end{itemize}
+其實這些檔案就只是另一種捆包檔案給了特別副檔名而已。deb 是 ar， zst/xz 就只
+是我們常見的壓縮檔。
+
+  \subsection{deb}
+  apt 是 deb 用來處理 repository 的工具命令，以前還有什麼 apt-get, apt-cache，
+  現在新的統一一個 apt， 蠻好懂的，簡單明瞭。
+  \begin{itemize}
+    \item apt install 安裝
+    \item apt remove 移除
+    \item apt autoremove 順便會移除不再使用的相依 package
+    \item apt purge 連 configuration 檔也會移除
+    \item apt search 搜尋
+    \item apt list -a 列出所有版本資訊
+    \item apt show 資訊
+    \item apt clean 清掉 /var/cache/apt 下載的所有套件。下載的套件其實不會清掉
+      ，理由是可能會重裝，downgrade 等情況。
+    \item apt update update 本地端資料庫與遠端一致
+    \item apt upgrade 升級所有已安裝套件
+    \item apt full-upgrade 會連移除動作都做，upgrade 並不會移除。
+    \item apt download 下載 deb 檔
+    \item apt source 下載 source code
+  \end{itemize}
+  dpkg 也是統一以前的 dpkg-deb 與 dpkg-query 可用於系統資訊或處理單一套件檔，
+  用於系統資訊跟 apt 命令有些重疊功能
+  \begin{itemize}
+    \item dpkg -{}-list | grep pkg 光 -{}- list表示系統上有的
+    \item dpkg -{}-remove pkg
+    \item dpkg -{}-purge pkg
+    \item dpkg -{}-listfiles pkg
+    \item dpkg -{}-status pkg
+    \item dpkg -{}-search /usr/bin/ls 搜尋哪個套件擁有這個檔
+  \end{itemize}
+  用於套件檔
+  \begin{itemize}
+    \item dpkg -{}-install pkg.deb
+    \item dpkg -{}-contents pkg.deb
+    \item dpkg -{}-info pkg.deb
+    \item dpkg -{}-extract pkg.deb dir
+  \end{itemize}
+  套件檔就是 ar 捆包，所以用 ar 也能解開
+  \begin{verbatim}
+$ ar vx pkg.deb
+  \end{verbatim}
+  最後有 curses text 文字模式的 aptitude。
+  \begin{center}
+  \includegraphics[width=\textwidth,height=0.6\textwidth]{images/aptitude.png}
+  \end{center}
+  aptitude 使用就 按鍵
+  \begin{itemize}
+    \item / 搜尋
+    \item + 增加安裝套件
+    \item g 執行
+    \item - 移除
+    \item \_ 連根移除組態檔
+    \item u update 與遠方資料庫
+    \item U upgrade
+    \item q quit 離開
+  \end{itemize}
+  當用 apt info, dpkg -{}-status, dpkg -{}-info 時
+  \begin{verbatim}
+$ apt info at
+Package: at
+Version: 3.2.5-2.1
+Priority: optional
+Section: admin
+....
+  \end{verbatim}
+  會有兩個分類，只是分門別類的一種選擇，每個 distro 都有類似分類，或說
+  group，或說 repository 等等分類說法名詞。
+  \begin{itemize}
+    \item Priority required, standard, optional ... 之前安裝如果是 standard
+      system utilities，就是所有 Priority standard 的都要裝，這個在相依性上
+      也有點重要，required 的系統必裝。
+    \item Section 應用程式屬於哪種應用，admin, web ... 等等。
+  \end{itemize}
+  遠端資料庫設定在 /etc/apt/sources.list，其中包含 debian 對 repository 的
+  分類想法
+  \begin{itemize}
+    \item deb-src 用來下載安裝 source package 的。
+    \item stable testing unstable 每一個下面再分 main contrib non-free 這是
+      官方的分類而已，自己的分類可以不要這樣分，其實這都只是遠端 ftp/http
+      site 下的一個目錄而已。
+    \item 其中stable testing unstable 意義很簡單，通常很多人都用 testing，
+      穩定點而且版本較新。其中 unstable 永遠也叫做 sid 版本，stable 是
+      symlink 目前版本代號，testing 是 symlink下個版本代號。
+    \item main 是說這 package 完全符合 open-source 精神的，contrib 是說這
+      個package本身是open-source的但用到非 open-source 的 library 之類的，
+      non-free non-free-firmware 是說這個 package 的版權不是 open-source 的。
+      有的只有 binary，沒有 source code 的。
+    \item 如果你不是很在意這些，就把所有東西都拉進來。另外還有一個 non-us
+      是因為美國之前對於其加密的 library 是不准輸出到國外的，所以有些替代的
+      library。
+    \item 現在由於有很多程式安全問題或重大bug問題，library 有時在已發
+      行的版本中，又重新 update， debian 除了原本的 stable, testing,
+      unstable外又多加一種叫backports的分類，這下面的 packages 表示這些
+      package 內的程式是重新編譯的。通常以xxx-backports 表示。xxx
+      表示版本代號，可以在 debian 的網站下目錄看得到。
+  \end{itemize}
+  例子為
+  \begin{verbatim}
+deb http://deb.debian.org/debian/ testing main non-free-firmware
+deb-src http://deb.debian.org/debian/ testing main non-free-firmware
+
+deb http://security.debian.org/debian-security bookworm-security main non-free-firmware
+deb-src http://security.debian.org/debian-security bookworm-security main non-free-firmware
+
+# bookworm-updates, to get updates before a point release is made;
+# see https://www.debian.org/doc/manuals/debian-reference/ch02.en.html#_updates_and_backports
+deb http://deb.debian.org/debian/ testing-updates main non-free-firmware
+deb-src http://deb.debian.org/debian/ testing-updates main non-free-firmware
+  \end{verbatim}
+  deb deb-src 所指的遠端目錄下要看到一個 dists 目錄與對應的版本目錄，版本目
+  錄下要有 source 跟 binary-\$arch，例如
+  \begin{verbatim}
+  http://deb.debian.org/debian/dists/testing/main/source
+  http://deb.debian.org/debian/dists/testing/main/binary-amd64
+  \end{verbatim}
+  source 下有 Release 跟 Sources.gz，binary-amd64 下有 Release 跟 Packages.gz，
+  Release 檔必須自己撰寫， Sources.gz 由dpkg-scansources
+  Packages.gz 由 dpkg-scanpackages 掃出當初放所有 deb 檔的目錄下的資訊，debian
+  一般放在 pool/main 下。
+
+  \subsubsection{configuration 設定}
+  debconf 是一個用來處理 deb package 的 configuration database 與 UI 系統，
+  原本deb套件本身已經有 preinst, postinst, prerm, postrm 這樣的 script 來供
+  套件包裝者使用，但這樣的套件 script 對於 user interface 是沒有統一的(通常
+  只是簡單的shell script read 或者乾脆只有安裝/etc/下的configuration sample
+  檔，然後自己要在安裝完後去改)，debconf對外提供一致的front-end，來得到user
+  的 input，以得到 user 想要的設定，也就是安裝過程中，configuration 檔也完
+  成了，所以不見得 package 要支援 debconf，只有支援 debconf 的 package 安裝
+  時才會彈出問答式UI。
+  \\\\
+  front-end binding 有dialog, readline, gnome, python 等等。其中 dialog
+  就是我們使用 text 安裝時，看到的那個安裝畫面 widget API。gnome 就是有 GUI
+  的。
+  \\\\
+  由於 debconf 不是每個 package 都支援的，debconf 的資料庫也獨立於 dpkg 的
+  ，所以當每次要使用debconf的功能時，要先preconfigure這個deb檔。
+  平常 apt 安裝工具會自動執行這個 dpkg-preconfigure，所以一般人沒有感覺。
+  如果之前的問答式的 value 不重裝想要用他的 UI 重新改變，可以重新執行
+  \begin{verbatim}
+# dpkg-preconfigure nis_3.17-32_amd64.deb
+# dpkg-reconfigure nis
+  \end{verbatim}
+
+  \subsection{rpm}
+  rpm 用在 redhat 系列的 distro，最早都是沒有處理遠端 repository 的能力，不過
+  後來 debian 的 apt 得到很大的迴響，Duke 大學做了一個類似的 yum，用了多年後，
+  Redhat 受不了，根據以往套件管理經驗做了 dnf 改進很多缺點，在解相依性的演算法
+  還有速度都提昇很多。
+  \\\\
+  使用上也能對遠端或本地端作用
+  \begin{itemize}
+    \item dnf install
+    \item dnf erease
+    \item dnf search
+    \item dnf info
+    \item dnf -{}-showduplicate list 會把所有版本都印出，等於 apt list -a
+    \item dnf update pkg
+    \item dnf check-update 等於 apt update
+    \item dnf upgrade 等於 apt upgrade
+    \item dnf distro-sync 等於 apt full-upgrade
+    \item dnf autoremove 等於 apt autoremove
+    \item dnf download
+  \end{itemize}
+  他也有跟 debian dpkg 類似的 rpm 工具，用於系統
+  \begin{itemize}
+    \item rpm -ivh pkg-name 安裝
+    \item rpm -qi pkg-name info
+    \item rpm -qa | grep pkg qa 表示所有系統上有的
+    \item rpm -ql pkg-name  列出套件內所有檔案
+    \item rpm -qf /usr/bin/ls
+  \end{itemize}
+  用於套件檔，主要就是選項多個 p 就是
+  \begin{itemize}
+    \item rpm -pqi pkg.rpm
+    \item rpm -pql pkg.rpm
+    \item rpm -pq --requires pkg.rpm 查這個套件的相依性
+  \end{itemize}
+  套件檔必須轉成 cpio 捆包，用 cpio 解開，有的會有壓縮
+  \begin{verbatim}
+$ rpm2cpio pkg.rpm | cpio -idv
+$ rpm2cpio pkg.rpm | xz -d | cpio -idv
+$ rpm2cpio pkg.rpm | zstd -d | cpio -idv
+  \end{verbatim}
+  遠端資料庫設定在 /etc/dnf/dnf.conf 或 .repo 檔在 /etc/yum.repos.d/
+  例子為
+  \begin{verbatim}
+# vi /etc/yum.repos.d/myrepo.repo
+[myrepo]
+name="my personal repo"
+baseurl=http://my.com/myrepo
+enabled=1
+
+[centos]
+name="CentOS additional packages"
+baseurl=ftp://mirror.stanford.edu/pub/mirrors/centos/5.4/os/x86_64/
+enabled=1
+  \end{verbatim}
+  其中 baseurl 要能指到一個叫 repodata 目錄的上一層，這樣他才能找到 repodata
+  與下面的 xml 檔案。這些 xml 檔案跟 debian 的 Release 檔案就是紀錄著所有套件
+  的列表。
+  \begin{itemize}
+    \item repomd.xml : 這個記載了所有 repodata 下的檔案與 sha checksum 的資訊
+    \item xxx-comps-xxxx.xml : 這個記載了group名稱與group下的 packages 的資訊。
+      在安裝時我們可以用 group 來表示一群 package 要安裝，例如安裝 Development
+      這個 group，就自動會安裝 gcc, make 等 packages，而目前 group 的定義
+      都在repodata/comps.xml 這個檔案，
+  \end{itemize}
+  xml 檔是用工具程式 createrepo 產生的。
+  \\\\
+  rpm 沒有像 dpkg debconf 最後的互動式設定系統。
+
+  \subsection{zst}
+  Archlinux 的官方 URL 在 https://archlinux.org/packages/ ，下面的分類有
+  \begin{itemize}
+    \item core 所有重要基本 packages，包含 booting, connecting internet,
+      build packages, filesystem (fsck...), system setup (openssh) 才放進來。
+    \item extra 其他非 core 的，像 X, audio, ... 之類的一般使用者的上層應用。
+    \item multilib 32 位元的程式庫。
+  \end{itemize}
+  管理工具有標準的 pacman， 他的 package 檔就只是個 tar zst 壓縮的檔案而已，
+  他有個 group name，表示某一群 相關 package 屬於這 group ，像 deb 的 task。
+  \\\\
+  archlinux 的發行版本是所謂 rolling 的，也就是時時刻刻在變動的，每月都會出，
+  每次發行的版本只有兩個，official 跟 testing 的，所有其他舊版本在 Arch Linux
+  Archive (ALA) https://archive.archlinux.org，想要 downgrade 必須到這地方找。
+  \\\\
+  Archlinux User Repository (AUR) 是一個 community driven 的 repository，
+  有 arch build system (ABS) 的基本工具 makepkg (根據 PKGBUILD 檔 build
+  package的工具) 讓大家能自己 build package 上傳，
+  \begin{itemize}
+    \item pacman -Sy 跟遠端 repository 資料庫同步更新，S 都是遠方。
+    \item pacman -Ss regex1 regex2 ... 搜尋套件名。
+    \item pacman -Si 遠方套件 information。
+    \item pacman -Qs regex1 regex2 ... 搜尋已經安裝套件名，Q 都是 local 方。
+    \item pacman -Ql pkg 列出 pkg 所有安裝的檔案。
+    \item pacman -Qo /usr/bin/bash  搜尋哪個套件有這檔名。
+    \item pacman -F regex 搜尋遠端檔案名，本地端就是個 zst 檔，F 都是檔案。
+    \item pacman -S 安裝套件。
+    \item pacman -Rs 移除套件並且把不用到的相依套件也清掉，R 都是移除。
+    \item pacman -R 連同 configuration 檔都清掉。
+    \item pacman -Syu 把系統所有套件都 update。
+    \item pactree regex 看套件所有相依樹。
+    \item pacman -U http://www.example.com/repo/example.pkg.tar.zst 直接下載裝
+      zst 套件
+    \item pacman -Scc 清掉所有的本地 cache (在 /var/cache/pacman)，
+      跟 debian 一樣會空出硬碟空間。
+    \item pkgfile -l 可以列出遠方 package 的檔案列表。
+  \end{itemize}
+  他的zst 或 xz 檔就很大方的就是這只是壓縮捆包檔，用 tar, zstd, xz 等一般
+  工具就可以解開，查看遠端資訊檔的設定在 /etc/pacman.conf 會指向
+  /etc/pacman.d/mirrorlist， 例如
+  \begin{verbatim}
+Server = https://xxx.myarch.com/$repo/os/$arch
+  \end{verbatim}
+  其中
+  \begin{itemize}
+    \item repo 是變數， pacman 裡面有內定的 core, extra, multilib
+    \item arch 是 cpu architecture, x86\_64
+    \item 目錄下就是所有套件檔，還有 \$repo.db \$repo.files 紀錄套件列表
+  \end{itemize}
+  AUR 有其他的管理工具， 有新的 yay 是個改進 dependency 還有其他功能用 go 寫
+  的安裝工具， archlinux 也沒有像 dpkg debconf 的互動式參數設定系統。
+
+\section{跨 distro 套件}
+Linux 給新手詬病很大部份就是這麼多的觀念分類，連套件名稱都不同 distro 就不同，
+另外軟體的 library 相容性在編譯 C 程式時，很重要，如果系統上的版本比較舊，則
+可能新編譯所需的新 API 無法兼容，就跑不起來，以前 microsoft 的軟體安裝，很多
+都是暴力把自己使用的程式庫又 copy 裝到硬碟上，所以整個系統常常裝個應用軟體就
+又多裝相同程式庫，方便簡單粗俗暴力也越來越肥大，只是現在很多 Linux 的作法為了
+所謂給初學者方便安裝，也很多開始這種簡單粗俗暴力做法。所以基本做法還是要先有一
+個新獨立安裝系統，這個系統能跑在所有不同的 distro，有統一的軟體名，統一的相依
+性，統一的執行環境，統一的安裝界面，這通常使用 GUI 工具，對新手比較簡單，不會
+因為換了 distro 就要重新學新的套件安裝管理，使用操作也有點像手機上的應用程式
+apple store 或 android play store 的管理。
+
+  \subsection{flatpak 與 snap}
+  目前有兩個主要的
+  \begin{itemize}
+    \item flatpak 使用 Linux namespace/cgroup container 則軟體有自己獨立小空
+      間，有自己網路， namespace 等等，然後有事先推好的 \emph{runtime}，在獨
+      立空間跑起來，例如程式需要 gnome 的程式庫，則 flatpak 有事先的 runtime
+      定義叫 org.gnome.Platform，程式在 build 時，要 against 這個 runtime，
+      所以可以不理會系統 library 的限制。
+    \item snap 是 ubuntu 的發行公司 Canonical 的工具，也一樣需跑在 ns/cgroup
+      container，一樣要用他的工具 snapcraft 來 build 應用程式，但不一樣的是
+      不用 runtime 概念，而是他自己有自己的 core, base 的 library 等級分別，
+      snapcraft 會自己根據 dependency 來包裝，將來環境中，core, base 等
+      library group 也不會重複。
+  \end{itemize}
+  總之等於在各 Linux 下，有自己的應用程式 SDK 與工具程式，所有應用程式必須用
+  自有工具生成，將來跑在 container 自己定義的 runtime 環境中而已，就是國中有國
+  ，外面系統只是提供最簡單的工具程式與 GUI 環境。安裝時，flatpak 會裝在
+  /var/lib/flatpak，如果是個人安裝，例如使用 -{}-user 則裝在
+  \~{}/.local/share/flatpak
+  \\\\
+  這都要在系統上裝他們的工具建造一個 runtime 的環境，雖然也有 CLI 像 flatpak
+  update/search/install/uninstall ... 這些命令，既然當初是為了所謂新手的跨
+  distro 統一安裝界面方便，就用 GUI 工具做套件該做的事就好， GNOME software
+  或 KDE discover 這兩個圖形界面軟體都有搜尋 flatpak 軟體庫， 這有點類似手機的
+  application software store。
+
+  \subsection{自己下載軟體}
+  現今 toolchain 編譯的差異變得很小，編譯時，盡量編成 static 的，則不需要指定特
+  定程式庫相依才能跑，或者動態連結編譯時，只盡量使用最基本的標準函式庫， 或有
+  的 GUI 很多其實是 Javascript/TypeScript 寫的，上面帶著對應不同 Windows 系統
+  的 Javascript/TypeScript GUI 程式庫，像 ElectronJS，TAURI， 所以甚至能跨平台
+  在 OSX, MS Windows, Android 上跑，因此也能夠在所有新 distro 上跑。
+    \subsubsection{使用額外 repository}
+    有些比較大的公司，或者大型 opensource project 會提供自己的 repository，則
+    可以自己加到 /etc/apt 或 /etc/yum 下， 像 google chrome, firefox 等軟體可
+    以自己下載，運氣好通常都能一般使用者解開來就能使用，像 Microsoft edge 都
+    有得下載，例如
+    \begin{itemize}
+      \item Microsoft 的軟體， 各 distro 可以設定一個遠方 repository 在
+        packages.microsoft.com 下的目錄， 他實質的 deb 檔在
+        \begin{verbatim}
+        https://packages.microsoft.com/repos
+        \end{verbatim}
+        rpm 檔在
+        \begin{verbatim}
+        https://packages.microsoft.com/yumrepos
+        \end{verbatim}
+        如果有 root 權限，可以在 /etc/apt/sources.list 或 /etc/yum.repos.d/ 設
+        定後直接使用，沒有的話就用一般使用者的下載。
+    \end{itemize}
+
+    \subsubsection{直接下載壓縮檔}
+    就是只要這軟體安裝沒有複雜相依性，安裝檔內自帶自己程式庫，可以只下載 deb
+    rpm 或 tar.gz 檔就好，這就是解開來，裡面有執行檔，執行他就可以了，沒有
+    root 權限也不需要真的裝他到系統， 而是用 dpkg 或 ar 解 deb 檔，rpm2cpio
+    解 rpm 檔
+    \begin{verbatim}
+$ dpkg --extract pkg.deb mypkgdir
+$ ar vx pkg.deb
+
+$ rpm2cpio pkg.rpm | cpio -idv
+    \end{verbatim}
+    或直接 tar.gz 壓縮檔解開， 通常會遵守以前 solaris opt 目錄規則，解開到自己
+    \~{}/opt/<company>/<software> 下面。如果有些微的相依性可以用 ldd 抓出並自
+    行安裝缺少部份即可
+    \begin{verbatim}
+$ ldd ~/opt/mozilla/firefox/firefox-bin
+	linux-vdso.so.1 (0x00007feaf304b000)
+	libdl.so.2 => /lib/x86_64-linux-gnu/libdl.so.2 (0x00007feaf2f6e000)
+	libstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6 (0x00007feaf2c00000)
+	libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007feaf2e7e000)
+	libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1 (0x00007feaf2bd3000)
+	libpthread.so.0 => /lib/x86_64-linux-gnu/libpthread.so.0 (0x00007feaf2e79000)
+	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007feaf29dd000)
+	/lib64/ld-linux-x86-64.so.2 (0x00007feaf304d000)
+    \end{verbatim}
+    如果系統少了某部份，可以用上面 package 的 download 命令下載 binary，用解開方
+    法解到某目錄，設定環境變數 \verb=LD_LIBRARY_PATH=，讓軟體找到該有的相依程式
+    庫，例如
+    \begin{verbatim}
+$ apt download dep-lib
+$ dpkg --extract dep-lib.deb ~/usr/lib
+
+$ export LD_LIBRARY_PATH=~/usr/lib:$LD_LIBRARY_PATH
+    \end{verbatim}
+    telegram signal brave opera vivaldi firefox chrome vscode... 都有 Linux
+    版本可直接下載。
+    \\\\
+    總之就是想辦法找到所有需要的程式庫，裝到自己可以存取的目錄，用環境變數指向
+    這些程式庫就可以了，但這種方法就是如果應用程式的相依性太複雜，例如扯到加密
+    解密，複雜 GUI 程式庫等等的就會繁瑣跟困難點。
+
+    \subsubsection{AppImage}
+    而 AppImage 檔，試圖提供像 Windows 使用經驗的安裝，就是下載 AppImage 後，
+    chmod x 後，直接執行那個~ .AppImage 檔就好。建造 AppImage 檔需要用他提供
+    的工具，會去找出相依的 binary，程式庫綁進一個目錄下，捆綁成 AppImage 檔，
+    就像 tar 檔一樣，只是裡面有所有需要執行的 binary 而已，沒有什麼神奇處，主
+    要在建造者的 build 工具環境要全部做好，很多用 TypeScript/ElectronJS 的
+    程式都用這種方法也簡便。
+    \\\\
+    AppImage 跟 flatpak, snap 差異在於他並不是國中之國，更像是以前 Windows
+    執行一樣把所有需要用到的 library 全塞進 AppImage 檔，所有執行條件跨平台
+    都是一樣原理，需要所有相對應的程式庫而已，執行 AppImage 時只是會把一堆
+    東西偷偷解開塞在\ .config 或 \ .local 一些 \$HOME 隱藏目錄下。
+    AppImage 也有一個類似 flathub/snap store 的
+    \href{https://appimage.github.io}{軟體集散地}，不過這只是 community
+    driven 的 github 有的 AppImage 收集分類而已。
+
+\section{其他獨立系統}
+除了基本系統 C library 外，一些 script 語言的程式庫也越來越龐大，所以後來
+的程式語言開發都會自帶一個 library 的套件管理工具。這有很多好處
+\begin{itemize}
+  \item 乾淨獨立於系統，管理上備份，檔案系統，救援都可以更好規劃。有一個案例
+    是朋友公司的實驗室，基於公司資安理由，裡面的機器是完全斷網的，但工程師
+    卻要求 IT 支援要安裝最新的特殊 python 程式庫，這時可以先在外面用獨立安裝法
+    ，全部裝在一個目錄下再帶進實驗室。
+  \item 如果沒有 root 使用權，可以自裝一個獨立 library 系統在自家 HOME 下。
+  \item 系統套件有時沒有辦法包裝最新的版本或程式庫。
+\end{itemize}
+
+  \subsection{TeX}
+  \LaTeX 系統是排版好工具，但其實他是個語言，有很多 library
+  如果沒有 root 權限，或不想裝 Linux 系統 package ，那就自己從 CTAN 抓 texlive
+  來，只是這我裝起來也要1G，也蠻大的，不過這是由於內定會連文件一起裝，文件說明
+  檔很佔空間就是，不想要可以在安裝目錄下找 pdf 檔砍掉。
+  \begin{enumerate}
+    \item \href {http://mirror.ctan.org/systems/texlive/tlnet/install-tl-unx.tar.gz}{CTAN 下載}
+    \item 需要 wget
+    \item 執行 ./install-tl
+    \item 調整選項，按 S 選 c ，small scheme, 這個會裝 xetex 引擎。
+    \item 繼續調整其他，按 D 像是 TEXDIR TEXMFHOME 目錄。
+    \item I 安裝
+    \item 裝完後，要多增加 PATH, MANPATH, INFOPATH，就可以用了。
+  \end{enumerate}
+
+  \begin{center}
+  \includegraphics[width=\textwidth,height=0.6\textwidth]{images/texlive.png}
+  \end{center}
+
+  試看看最基本的命令
+\begin{verbatim}
+$ tex '\empty Hello world!\bye'
+$ pdftex '\empty Hello world!\bye'
+\end{verbatim}
+  用 tlmgr 命令管理 package
+  \\\\
+  看看裝了什麼 texlive 套件，這邊要小心的這是 texlive distro 套件，不是
+  \LaTeX{} package，不是 sty 檔，一個 texlive 套件含多個 \verb=\usepackage=
+  要用的 sty 檔。
+\begin{verbatim}
+$ tlmgr list
+\end{verbatim}
+  安裝移除。我們是要裝 xecjk 的，所以 remove 只是命令展示，不要真的執行。
+\begin{verbatim}
+$ tlmgr install xecjk
+$ tlmgr remove xecjk
+\end{verbatim}
+  package 的資訊
+\begin{verbatim}
+$ tlmgr info xecjk
+$ tlmgr info --list xecjk
+\end{verbatim}
+  尋找
+\begin{verbatim}
+$ tlmgr search --global --file cfr-lm.sty 尋找真正 \usepackage 需要的 sty 檔
+$ tlmgr info pgffor 使用 info 會自動找有關字串
+$ tlmgr list | grep ducks 用 list 是找不到 sty 檔的，用 search info 比較好
+\end{verbatim}
+  升級，更新同步遠端與本地端資訊
+\begin{verbatim}
+$ tlmgr update --self
+$ tlmgr update --list
+$ tlmgr update --all
+\end{verbatim}
+  當 tlmgr update 失敗時，會請求下載
+  \href{https://mirrors.ctan.org/systems/texlive/tlnet/update-tlmgr-latest.sh}
+  {update-tlmgr-latest.sh} 執行一次 update。
+  \\\\
+  設定原本的內定值，例如換掉遠端 repository 的位址
+\begin{verbatim}
+$ tlmgr option repsoitory https://mirror.ctan.org/systems/texlive/tlnet
+$ tlmgr paper letter
+\end{verbatim}
+  不爽玩了，整個毀掉
+\begin{verbatim}
+$ tlmgr uninstall
+\end{verbatim}
+  不過舊的 texlive 的 tlmgr 目前無法跨年使用，只要一跨年，他就會建議重裝整個
+  系統，有點煩人，新的可以下載 update-tlmgr-latest.sh 來 update。
+
+  \subsection{python}
+  python 程式庫工具現在為 pip，其實也是用 python 寫的一個 python module，
+  遠端 repository 是 pypi.org，python 的獨立程式庫稱為 virtual environment，
+  必須裝 python3-venv 套件先。
+\begin{verbatim}
+$ python3 -m venv .myvenv
+\end{verbatim}
+  這時會建立 .myvenv 目錄並且有 shell script 在裡面，source 他會進到 venv
+  ，deactivate 就會回來，進到 venv 就有 pip 可以用，其實都在他裡面的 bin
+  目錄而已，將來所裝的程式庫都在 .myvenv 下面。
+\begin{verbatim}
+$ source .myvenv/bin/activate
+(.myvenv) $ pip install pkg
+(.myvenv) $ deactivate
+$
+\end{verbatim}
+  pip 基本命令
+  \begin{itemize}
+    \item pip install
+    \item pip uninstall
+    \item pip install -{}-upgrade 升級
+    \item pip list 目前 venv 裝的模組
+    \item pip show 資訊
+    \item pip search 現在要求直接去 https://pypi.org/search 搜尋
+    \item pip download 下載就好
+    \item pip freeze 產生一個列表，可以存成 requirement 檔，將來在別的 venv
+      直接按表安裝即可複製一個 venv。
+  \end{itemize}
+  如果用系統 package 工具像 apt, dnf 等裝了 pip 模組在系統中，那這 pip 程式
+  所裝的 library 就是相對於系統的，沒有 root 權限就不行玩，也可以用環境變數
+  指定目錄使用 -{}-user 安裝
+  \begin{verbatim}
+$ export PYTHONUSERBASE=$HOME/myappenv
+$ pip install --user network
+  \end{verbatim}
+  如果要用 -{}-user ，一定要是系統上的 pip ，不能是 virtual environment 所建立
+  的 pip，而且這個 package 在系統上如果已經裝了，就不會被安裝。
+
+  \subsection{npm}
+  以往Javascript 都只能在 broswer 上處理人機界面輸入錯誤處理，圖形處理等，
+  不像 perl, python 很早就有跟 System call 溝通的能力，例如 perl, python
+  都有提供 fork, exec, open, read/write 等等處理本機事物的library call。因
+  此 Javascript 就有大神幫他寫了 Node.js 這個 library ，提供了相對應的系統
+  能力，也因此用 Javascript 可以寫跨平台的 server / desktop GUI 程式了
+  \\\\
+  Node.js 使用 v8 這個 javascript 解讀引擎，並且多加上一些自己定義的環境處理，
+  然後有個 npm 套件管理工具在 node.js 裡面，不僅是 package 管理，也包括
+  project 管理，發行 distribution 管理等等。他的遠方 repository 在
+  https://www.npmjs.com/
+  \\\\
+  首先要 \href{https://nodejs.org/en/download}{下載 node.js}，下載 tar.xz
+  檔，解開裡面就有 bin 目錄，多加在 PATH 就能用
+  \begin{verbatim}
+$ mkdir myproj
+$ cd myproj
+$ npm init
+  \end{verbatim}
+  就會建立一個 package.json 檔案，這個檔案是 node.js 最重要的檔，相當多
+  的設定，文件有四個 Modules 開頭文件。由此開始，在 init 時，有一個 entry
+  point ，他像是C 裡面的 header .h 檔案，任何project module 要 export
+  的變數，api 都在這裡，在 web application 的 framework 中，就是 app.js
+  。 當別人引用這個 library 時，會用 require() ，這個填入的就是 entry
+  point 名字，然後有個相對應的 JS 檔，內定是 index.js，所以自己要新建
+  這個 JS 檔。
+  \begin{verbatim}
+$ npm install <package-name>@<version>
+$ npm test
+$ npm run, npm run xxx
+  \end{verbatim}
+  npm install 會產生一個 node\_modules 的目錄， Javascript 在 ECMAScript
+  ES5版後引進 import 跟 python 類似的語法，原本 require() 的函數引進模組
+  像 shell script 的 source 整檔讀進來跑一遍。
+  node.js 比 JS 語法引擎會多做處理， node.js 裡面使用 require 會自動搜尋相對
+  node\_modules 下的程式庫，這是一般 JS 引擎不會做的，也就是像 PYTHONPATH
+  會自動有 node\_modules，所以這邊真的要小心單純 JS 跟 node.js 環境是不一樣
+  的。 在 node.js 中 package.json 跟 node\_modules 就是最根本的兩個起始。
+  \\\\
+  npm test command，主要是 package.json 裡面的 scripts 定義名字， 這個定
+  義用 npm test, start, run, run-script 跑自己寫的 js 檔都是一樣的。
+  必須自己往 package.json 裡面加上自己想要的命令，通常 unit-test 是要自己
+  這邊加進去，內定就是 shell echo 字串離開而已。
+  \begin{itemize}
+    \item npm install
+    \item npm uninstall
+    \item npm update
+    \item npm search
+    \item npm ls
+    \item npm query
+    \item npm publish
+  \end{itemize}
+
+  \subsection{perl}
+  perl 的比較麻煩，他需要 C compiler 編譯，遠端 repository 是 cpan.org，
+  cpan (Comprehensive Perl Archive Network)。perl 本身就會帶有一個 cpan
+  工具命令，新的模組 App::cpanminus 會帶有 cpanm 命令。
+  \\\\
+  裝個 local::lib App::cpanminus 先。
+  \begin{verbatim}
+$ export PERL_MM_OPT=INSTALL_BASE=~/myroot
+$ cpan local::lib
+$ cpan App::cpanminus
+  \end{verbatim}
+  如果不是環境變數的話，內定是直接裝到 \~{}/perl5，這樣
+  會裝 bin lib 到 \~{}/myroot 去，這時把一些環境變數設定好放到 \~{}/.bashrc
+  \begin{verbatim}
+$ export PATH=~/myroot/bin:$PATH
+$ export PERL5LIB=~/myroot/lib/perl5/
+$ export PERL_MB_OPT="--install_base '~/myroot'"
+$ export PERL_MM_OPT=INSTALL_BASE=~/myroot
+$ export PERL_LOCAL_LIB_ROOT=~/myroot
+  \end{verbatim}
+  使用 cpan 命令安裝
+  \begin{itemize}
+    \item cpan Network::IPv4Addr
+  \end{itemize}
+  cpanm 命令如果還想改變別的目錄，有一個 -L 選項。
+  \begin{itemize}
+    \item cpanm -L ~/changeroot Farly::IPv4::Network
+  \end{itemize}
+
+\section{系統自動安裝}
+自動安裝沒什麼就是要把原本問答式的參數寫成一個檔案然後讓 installer 找到而已
+，通常 debian 系列的這個檔案叫 preseed.cfg，redhat 系列的叫 ks.cfg 放在某個
+目錄下讓 installer 找得到或 initrd 的根目錄下。
+
+  \subsection{deb preseed}
+  deb 的稱為 preseed 檔，檔案格式其實是 debconf database， 用
+  debconf-get-selections (需要安裝 debconf-utils) 所 dump 出來的格式。每一行
+  有以下規則
+  \begin{verbatim}
+<owner> <question name> <question type> <value>
+  \end{verbatim}
+  \begin{itemize}
+    \item owner, 一般就是 package 名字，一個代表 id，debconf-show --listowners
+      可以列出目前系統所有 owner，d-i 表示 debian-installer。自動安裝的 owner
+      是 d-i。這個 owner 表示是這個 id 用 debconf 的命令來跟 debconf 溝通，
+      debconf 對內控制一個相對於 owner 的程式，對外使用某個一致的 front-end UI
+      ，使用某個 question name 來得到 user input 的 value，然後這個 owner 從
+      debconf 拿回這個值後，由 package 的 script 來做 configuration 檔。一般
+      package 不見得要有 debconf 的支援，除非他想要有一個漂亮的 UI 來得到 user
+      input。
+    \item question name, 一個 question 的代表 id, 這個是 owner 自己定義的，在
+      d-i 下沒辦法一下知道全部，只能慢慢來。下面 example 是 debain 網站上所給
+      的。可以用 debconf-show d-i 看目前 d-i 的 question name 跟 value。
+    \item question type, 這個 question 的 data type，string 的話那 value 就是
+      字串。
+    \item value, 這個 question 的答案。也是我們要填的值。例如 netcfg/hostname
+      要填入這台機器名字。所以程式會來操作 question name 跟 value。
+  \end{itemize}
+  以 netboot install 來說，下載 stable 下的兩個檔案 linux initrd.gz 後，有 dhcp
+  在網路上，最基本的英文安裝，使用 http://http.us.debian.org 來安裝，只用一個
+  partition，只裝 base 與 openssh-server 這個 package 就好的 preseed.cfg sample
+  檔。這個 preseed 等於是手動安裝時經過的每一步驟，其他安裝程式所需的資訊也是
+  大同小異很接近
+  \begin{verbatim}
+# locale and region
+d-i debian-installer/locale string en_US
+d-i keyboard-configuration/xkb-keymap select us
+
+# repository
+#d-i mirror/protocol string ftp
+d-i mirror/country string manual
+d-i mirror/http/hostname string http.us.debian.org
+d-i mirror/http/directory string /debian
+d-i mirror/http/proxy string
+
+# apt and packages
+tasksel tasksel/first multiselect
+d-i pkgsel/include string openssh-server
+
+# network
+
+# storage
+d-i partman-auto/method string regular
+d-i partman-auto/choose_recipe select atomic
+d-i partman-partitioning/confirm_write_new_label boolean true
+d-i partman/choose_partition select finish
+d-i partman/confirm boolean true
+d-i partman/confirm_nooverwrite boolean true
+
+# time timezone, set CMOS to UTC
+d-i clock-setup/utc boolean true
+d-i time/zone string US/Pacific
+
+# root/user
+#d-i passwd/root-password-crypted password [MD5 hash]
+d-i passwd/root-password password gyoza123
+d-i passwd/root-password-again password gyoza123
+d-i passwd/user-fullname string Gyoza King
+d-i passwd/username string gyoza
+d-i passwd/user-password password gyoza123
+d-i passwd/user-password-again password gyoza123
+
+# no participating the survey
+popularity-contest  popularity-contest/participate  boolean false
+
+# grub
+d-i grub-installer/only_debian boolean true
+# finished cleanup
+d-i finish-install/reboot_in_progress note
+  \end{verbatim}
+  在 kernel 的 append 要多加
+  \begin{verbatim}
+auto=true preseed/url=http://host/path/to/preseed.cfg
+  \end{verbatim}
+  可以額外多加
+  \begin{verbatim}
+hostname=myhost domain=mydomain.com interface=eth1
+  \end{verbatim}
+  來告訴 installer 從哪個網卡找到 preseed.cfg 或者 cdrom/usb 用
+  preseed/url=file:/// 來取得 preseed.cfg 檔案。
+  \\\\
+  可以用
+  \begin{verbatim}
+debconf-get-selections --installer > preseed.cfg
+  \end{verbatim}
+  得到目前系統安裝時的 cfg 檔，再慢慢去改。改好後用
+  \begin{verbatim}
+debconf-set-selections -c preseed.cfg
+  \end{verbatim}
+  檢查有沒有錯。不過這要 root 權限，用 debconf-get-selections 只是看一下目
+  前 preseed.cfg 長什麼樣子，真正能符合心中 work 的 preseed.cfg 還是要一番
+  手腳。用 d-i 上的 
+  \href{https://www.debian.org/releases/stable/example-preseed.txt}
+  {example preseed.cfg} 或找到目前版本的 preseed.cfg sample 來修改。
+
+  \subsection{rpm kickstart}
+  rpm 的稱為 kickstart 檔， ks.cfg，可以先用
+  redhat-config-kickstart 或者 system-config-kickstart 產生，再慢慢自己去改。
+  有三大組成
+  \begin{itemize}
+    \item ks.cfg 本身的命令。就是我們希望 system-config-kickstart 幫我們產生
+      的命令
+    \item packages 安裝 List。通常幫我們產生的是一整套的大分類。
+    \item 安裝前安裝後的script。這就要自己寫了。
+  \end{itemize}
+  \begin{verbatim}
+#Generated by Kickstart Configurator
+#System  language
+lang en_US
+#Language modules to install
+langsupport --default=en_US
+#System keyboard
+keyboard us
+#System mouse
+mouse --emulthree generic3ps/2
+#Sytem timezone
+timezone --utc America/Los_Angeles
+#Root password
+rootpw --iscrypted $1$mm2SeVc5$gwnIjaS15r9kM9Lbng6pE/
+#Reboot after installation
+reboot
+#Use text mode install
+text
+#Install Red Hat Linux instead of upgrade
+install
+#Use Web installation
+url --url http://10.18.10.11/home/distros/rhel5
+#System bootloader configuration
+bootloader --location=mbr
+#Clear the Master Boot Record
+zerombr yes
+#Partition clearing information
+clearpart --all --initlabel
+#partition
+part swap --size 512
+part / --fstype ext3 --size 1 --grow
+#System authorization infomation
+auth  --useshadow  --enablemd5
+#Network information
+network --bootproto=dhcp --device=eth0
+#Firewall configuration
+firewall --disabled
+#Do not configure XWindows
+skipx
+key --skip
+selinux --disabled
+
+#Package install information
+%packages --resolvedeps
+@ Editors
+@ Network Servers
+@ Administration Tools
+@ System Tools
+dhcp
+
+# script在這邊自己寫 pre是安裝前 post是安裝後要做的事
+%pre
+%post
+# hostname xxxx
+# start service:
+  \end{verbatim}
+  如果是 static 網路
+  \begin{scriptsize}
+  \begin{verbatim}
+network --bootproto=static --ip=10.18.20.11 --netmask=255.255.255.255 --gateway=10.18.20.1 --nameserver=192.188.1.3 --device=eth1
+  \end{verbatim}
+  \end{scriptsize}
+
+  上面的package部分由於都是大分類選項，如果有自己想要的單獨 package，就要自
+  己寫像 dhcp5 這樣。這個 group 跟 package 名稱都在 repodata 下面的
+  xxx-comps.xml 裏面定義。group 可以用 group name 或 id 起始用 at 符號加空
+  格 "@ "。
+  \\\\
+  使用與注意要項
+  \begin{itemize}
+    \item kernel append 多加 ks=http://xxx.xxx.xx/ks.cfg ksdevice=eth0 來告訴
+      initrd 裡面的安裝程式如何獲得 ks.cfg 以及如果有兩個以上的 ethernet port
+      要從哪一個去安裝。
+    \item 如果是 enterprise 系列的加 key -{}-skip 或者 key xxxx-xxxx-xxxx-xxx
+    \item 如果不想 enable selinux 加 selinux -{}-disabled
+  \end{itemize}
+
+\section{C source 編譯}
+既然號稱 opensource，那就是能得到 source code，並且編譯自己想要的執行檔， 得到
+source code 的方式，現在都用 git 版本控制系統，很多的 source 都在 github,
+bitbucket, gitlab 等 git server 上。
+\begin{verbatim}
+$ git clone git@bitbucket.org:cyril-huang/admin.git
+\end{verbatim}
+也有傳統 tar ball 的，用 tar 解開比較常見的幾種壓縮格式
+\begin{itemize}
+  \item gz => tar zxvf
+  \item bz2 => tar jxvf
+  \item xz => tar Jxvf
+  \item zstd => tar -{}-zstd xvf
+  \item lzma => tar -{}-lzma xvf
+\end{itemize}
+user space 的套件編譯仰賴一些 build system，這些 build system 能做標頭
+檔檢查，必要程式庫搜尋，跨平台編譯所需選項等等，C, Java, perl, python 等
+不同語言都有多種 build system ，不過傳統系統工具 C 語言仰賴
+\begin{itemize}
+  \item Makefile\\
+    編譯的最基本檔案，使用 make [target] 驅動想要 build 的 target 動作，
+    傳統會有的
+    \begin{itemize}
+      \item make 內定 build target，通常也等於 make all
+      \item make clean 清除所有產生的 .o 檔
+      \item make mrproper 清除 .o , 組態檔 configuration, 備份檔。
+      \item make distclean 完全清除乾淨，回到最原始 source。
+      \item make install 安裝到某地方去，包括 doc, man page 等等。
+      \item make uninstall 解除安裝
+      \item make clobber 等於 distclean + uninstall
+      \item make docs 只產生文件
+    \end{itemize}
+    現在有的也多會有 make help 這個 target，說明如何使用這個 Makefile。
+  \item autoconf/automake\\
+    傳統跨平台工具，會有 configure script 來做檢查與設定製作符合目前 OS 環境的
+    Makefile。 舊的套件編譯本來都用 autoconf/automake，使用
+    ./configure -{}-help，可以發現很多選項，使用 -{}-prefix 可以設定將來要
+    安裝的地方。
+    \begin{verbatim}
+./configure --prefix=../fakeroot/usr
+make
+make install
+    \end{verbatim}
+    在裡面多可以看到一些目錄設定
+    \begin{itemize}
+      \item prefix 是與 architecture 無關的安裝目錄，通常是 /usr，prefix 會影響
+        pkg-config 裡面的值，如果是 library 套件需要給別的套件參照編譯的，需要
+        小心這個值。
+      \item exec-prefix 是與 architecture 有關的安裝目錄，通常習慣也設成 prefix
+        ，prefix 跟 eprefix 都會下面帶著 lib, share, doc 等等不同目錄值。
+      \item DESTDIR 最後安裝的根目錄環境變數，通常是沒有值，這不會在 help 中
+        看到，通常是 Makefile 裡面特別寫的，DESTDIR 不會影響 pkg-config 的值。
+    \end{itemize}
+  \item pkgconf/pkg-config\\
+    在 /usr/lib/ /usr/share
+    或者 \verb=/usr/lib/x86_64-linux-gnu= 下的 pkgconfig 目錄藏有編譯所需
+    pc 檔資訊。例如要編譯 against dbus 的程式庫
+    \begin{verbatim}
+$ pkg-config --libs --cflags dbus-1
+-I/usr/include/dbus-1.0 -I/usr/lib/x86_64-linux-gnu/dbus-1.0/include -ldbus-1
+    \end{verbatim}
+  \item meson/ninja\\
+    使用 meson ninja build 跟安裝， 會先進到 source 上，建立一個目錄 build/，
+    然後所有的改變都在那 build 目錄裡面，外面 source 都不會改變，使用 ninja
+    命令來 build target，meson install 來安裝 DESTDIR 必須是絕對路徑。
+    \begin{verbatim}
+meson setup build/ && ninja -C build/
+DESTDIR=/home/fakeroot meson install -C build/
+或者
+meson --destdir /home/fakeroot install -C build/
+    \end{verbatim}
+    meson 系統跟 autoconf, kernel build 類似可以有很多使用者參數根據規則寫入
+    meson.build，可以使用
+    \begin{verbatim}
+meson configure
+meson configure -D arg=value build/
+meson setup -D arg=value build/
+    \end{verbatim}
+    設定參數值，其中小心的 configuration 是 -{}-buildtype，很多內定是 debug，
+    這要設成 release 才會拿掉不必要的 debug section，檔案才比較小。
+\end{itemize}
+build 系統檢查需求不足時，再慢慢加進來需要的相依開發套件即可。
+
+  \subsection{重要套件}
+  整個系統要建造其實是需要 toolchains 的，也就是一個一個從最基底套件開始，最
+  重要就是 gcc, glibc...，然後一個個堆疊上去，所以這是有順序的，不過目前只要
+  大概知道哪些重要的一般開發基本所需套件安裝即可
+  \begin{itemize}
+    \item gcc 這只是一個 c 編譯的 driver，因為 c 編譯需要多道步驟，從
+      預先處理 macro, 編譯，link 等等步驟，所以 gcc 是把所有步驟整合的 driver
+      ，除了 gcc，還有 \href{https://clang.llvm.org/}{clang} 這個 c 編譯 front
+      end driver 為目前兩大使用。
+    \item binutils 裡面才是真正處理編譯與處理產生 object 檔的工具, as, ld,
+      objdump 等等。clang 搭配的編譯工具為 llvm，lld。
+    \item glibc 標準基本 gnu c 程式庫，這目前很大宗還是 gnu c library，除了
+      之前小型 klibc，很多 distro 也用 \href{https://musl.libc.org/}{musl c}。
+    \item bison, flex, bc 語法分析與數值計算工具。
+    \item make 基本 build system。
+    \item autoconf/automake 傳統跨平台 build system。
+    \item meson 新跨平台 build system。
+  \end{itemize}
+  系統上的重要工具在 kernel.org/pub 下有很多工具，包括 iwd, util-linux 套件
+  等等，不過在
+  \begin{verbatim}
+https://www.kernel.org/pub/linux/utils/kernel/
+  \end{verbatim}
+  有很多 kernel 用工具， 將來要從頭做很多應用都會需要熟悉這裡面工具。
+  \begin{itemize}
+    \item kmod，就是 modprobe, insmod, rmmod ...，但主要是要讓 udev 編譯時
+      ，他自身帶的 rule 會使用 built-in kmod 需要 kmod source 的標頭檔編譯。
+      busybox 的工具有時候怪怪的，不是很穩定，像 modprobe 最好用 kmod 的
+    \item udev 工具，這很久以前在 kernel.org/pub/linux/utils/kernel/hotplug 下
+      現在都用 systemd ，所以必須下載 systemd。
+    \item systemd 就是現代 Linux init 工具。
+    \item util-linux linux 系統使用基本工具，即使 busybox, klibc, util-linux
+      都有 mount，用 util-linux 的 mount 是比較好的。
+    \item iproute2 現在 Linux 網路設定的工具程式。
+  \end{itemize}
+  正常來說應該要從頭建造 toolchain，一個一個工具編譯放到假 root 去，但用
+  initramfs 時，就偷吃步不編譯 c, binutils, glibc ...與相關程式庫，盡量用
+  static 編譯與使用 make install 時的安裝目錄設定，像 prefix, DESTDIR,
+  \verb=INSTALL_XXX_PATH= 等等，需要看不同套件的 readme，真的需要 dynamic
+  so loader 時，就從系統 copy 過去。
+  \\\\
+  以下用 kmod 與 systemd 的 udev 示範大概的編譯相依處理。
+
+  \subsection{編譯 kmod}
+  編譯 kmod，需要還有新的壓縮 zstd 的 header 檔，安裝 libzstd-dev。
+  \begin{verbatim}
+mkdir build && cd build
+meson setup .. -D manpages=false --buildtype=release --prefix=/home/fakeroot/usr
+ninja
+meson install --destdir /home/fakeroot
+  \end{verbatim}
+
+  \subsection{編譯 systemd-udevd}
+  由於要 load driver，使用 udev 會比較方便，現代 udev 已經在 systemd-udevd，
+  下載 systemd 編譯，debian 除了之前的程式庫，需多安裝
+  \begin{itemize}
+    \item gperf (產生完美的 hash function)
+    \item libcap-dev (在 kernel.org/pub/linux/libs/security/linux-privs/)
+    \item libmount-dev (這其實是在 util-linux 裡面，mount 工具)
+  \end{itemize}
+  不想編譯全部 systemd，可以只根據 Linux from scratch 的設定，下載 systemd 後
+  ，設定 \verb=PKG_CONFIG_PATH= 讓他抓到之前編譯的 kmod，然後只想要 udevadm,
+  systemd-hwdb, src/udev 下的工具程式, libudev.so，hwdb 與 udev rules 檔，安裝
+  到一個 fakeroot
+  \begin{small}
+  \begin{verbatim}
+mkdir build && cd build
+
+PKG_CONFIG_PATH=/home/fakeroot/usr/lib/x86_64-linux-gnu/pkgconfig \
+meson setup .. \
+      --buildtype=release       \
+      -D kmod=enabled           \
+      -D mode=release           \
+      -D link-udev-shared=false \
+      -D logind=false           \
+      -D vconsole=false
+
+udev_helper=`grep "'name' :" ../src/udev/meson.build | awk '{print $3}' | tr -d ",'" | grep -v udevadm`
+
+ninja udevadm $udev_helper
+ninja systemd-hwdb 
+ninja `realpath libudev.so --relative-to .`
+ninja `ninja -n | grep -Eo '(src/(lib)?udev|rules.d|hwdb.d)/[^ ]*'`
+
+install -vm755 -d /home/fakeroot{/usr/lib,/etc}/udev/{hwdb.d,rules.d,network}
+install -vm755 udevadm /home/fakeroot/usr/bin/
+install -vm755 systemd-hwdb /home/fakeroot/usr/bin/udev-hwdb
+ln -svfn ../bin/udevadm /home/fakeroot/usr/sbin/udevd
+cp -av libudev.so{,*[0-9]} /home/fakeroot/usr/lib/
+install -vm644 ../src/udev/udev.conf /home/fakeroot/etc/udev/
+install -vm644 $(find ../rules.d/*.rules -not -name '*power-switch*') /home/fakeroot/usr/lib/udev/rules.d/
+install -vm644 hwdb.d/*  ../hwdb.d/{*.hwdb,README} /home/fakeroot/usr/lib/udev/hwdb.d/
+install -vm755 $udev_helper /home/fakeroot/usr/lib/udev
+install -vm644 ../network/99-default.link /home/fakeroot/usr/lib/udev/network
+  \end{verbatim}
+  \end{small}
+  最後要 ldd udevadm udev-hwdb 看看有什麼需要從系統抓的 library copy 到
+  fakeroot
+  \begin{verbatim}
+cp -av /lib64/ld-linux-x86-64.so.2 /home/fakeroot/lib64
+
+for file in `ldd usr/bin/kmod usr/bin/udevadm usr/bin/udev-hwdb | awk '{print $3}' | sort -u`; do \
+  mkdir -p `dirname $file`; \
+  eval cp -av ${file%.*}\* /home/fakeroot/`dirname $file`; \
+done
+  \end{verbatim}
+  當要執行程式時，系統 dynamic library loader 通常是
+  \begin{verbatim}
+/lib64/ld-linux-x86-64.so.2
+  \end{verbatim}
+  執行他
+  \begin{verbatim}
+$ /lib64/ld-linux-x86-64.so.2
+....
+Shared library search path:
+  . (LD_LIBRARY_PATH)
+  (libraries located via /etc/ld.so.cache)
+  /lib/x86_64-linux-gnu (system search path)
+  /usr/lib/x86_64-linux-gnu (system search path)
+  /lib (system search path)
+  /usr/lib (system search path)
+....
+  \end{verbatim}
+  會發現他搜尋其他 so 的順序為何。
+\section{作業}
+  \begin{itemize}
+    \item 找出其他慣用的程式語言的獨立程式庫遠端維護工具，例如 java,
+      tcl/expect, go, php, ruby, r, lua ...
+    \item \href{https://www.linuxfromscratch.org/lfs/view/stable/}
+      {Linux From Scratch} 是個從頭編譯的小 Linux 系統，嘗試著根據說明，
+      重要觀念是編譯 toolchain，也就是如何從已有系統建造一個乾淨全新編譯工
+      具環境，編譯大約 70 \~{} 80 個套件，做出可以開機跑的 LFS system。
+  \end{itemize}

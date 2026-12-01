@@ -68,7 +68,8 @@ font:
 	@echo $(font)
 
 %.xdv: %.tex
-	xelatex $<
+	sed 's|.*setCJKmainfont.*|\\setCJKmainfont{$(font)}|' $< > m$<
+	xelatex m$<
 
 clean:
 	rm -f *.aux *.toc *.log *.out *.vrb *.nav *.snm *.ilg *.ind *.idx \

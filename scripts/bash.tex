@@ -129,14 +129,16 @@
     \subsection{引號quote}
     鍵盤上的double quote, single quote, backquote要弄清楚。
     \begin{itemize}
-    \item backquote `command` 這個是命令取代，跟 \$(command)很像。
-          所以常常看到var=`command或者var=\$(command)，
-          就是把command執行結果設給var。backquote會作反斜線的escape但
-	  是\$(command)不會，所以如果有double scan變數時要小心。
-    \item single quote 在' '內的文字通通保持原樣不做代換，有些保留符號在單引號
-          內不再保留特殊意義。
-    \item double quote 在" "內的文字\$ ` "三種意義會代換，其它的保持原樣
-    \item escape char  在\verb=\=  後的單一字元也可以保持原樣
+    \item backquote \verb=`command`= 這個是命令取代，跟 \verb=$(command)=很像。
+          所以常常看到var=\verb=`command`= 或者 var=\verb=$(command)=，
+          就是把 command 執行結果設給var，backquote會作反斜線的 escape 但
+	  是\verb=$(command)= 不會，所以如果有 double scan 變數時要小心。
+    \item single quote 在 ' ' 內的文字通通保持原樣不做代換，有些保留符號在單
+          引號內不再保留特殊意義。
+    \item double quote 在" "內的文字\verb=$ ` "= 三種意義會代換，其它的保持
+          原樣，這在輸出時非常重要，跟 IFS 這個內定變數對換行字元的解釋會保
+          持，所以 echo \verb=`ls -l`= 跟 echo \verb="`ls -l`"= 會不一樣。
+    \item escape char  在 \verb=\=  後的單一字元也可以保持原樣
     \item 但是要escape ' "，就無法用反斜線，而是需要交互使用"跟'，主要是shell
           的字串跟C一樣，是可以自動連結的，"string1"'string2' 就會變成
           string1string2，所以必須使用交互使用的"'"'"'來escape掉' 與 "，
@@ -218,16 +220,19 @@
     \item \$? 前一個命令執行完的status，
       0表示沒問題，在程式設計裡，0表示FALSE也表示No ERROR，所以程式的exit
       與return要處理好
-    \item \$\# 表示傳給shell的arguments數量,這常跟\verb=set --=合用。
-    \item \$0 這個shell命令名字
-    \item \$1 \$2 \$3 ... function傳進來的參數arguments，
+    \item \$\# 表示傳給shell的arguments數量,這常跟set -{}-合用。
+    \item \$0 這個 shell 命令名字
+    \item \$1 \$2 \$3 ... function 傳進來的參數 arguments，
     \item \$@ 表示function 傳進來的所有arguments，如果加上double quote會等於
       "\$1" "\$2" "\$3"
     \item \$* 表示function 傳進來的所有arguments，如果加上double quote會等於
-      "\$1 \$2 \$3"。 如果IFS有設值的話，例如 : ，那會是"\$1:\$2:\$3"，所以使用
-      for p in \$*; do echo \$p; done 跟 for p in "\$*"; do echo \$p; done
+      "\$1 \$2 \$3"。 如果 IFS 有設值的話，例如 : ，那會是"\$1:\$2:\$3"，所以
+      使用 for p in \$*; do echo \$p; done 跟 for p in "\$*"; do echo \$p; done
       的結果是不一樣的。
     \item \$\$ 表示目前的process ID
+    \item IFS 這是 internal field separator，是用來在變數展開後的字串分割，
+      也就是欄位分隔字元，內定是空白，tab 與換行字元，read 讀進一行後，也會
+      用 IFS 切割欄位。 在 ' ' 或 " " 的展開中，" " 不會解釋 IFS。
     \end{itemize}
     這邊\$@ \$*是不一樣的要小心double quote的不一樣，用*是會變成單一值的。
     \$?用在測試條件的判定是最常用的。
@@ -279,7 +284,8 @@ func arg1 arg2 ...
       \item : 假指令，甚麼都不作，等於CPU內的NOP指令。
       \item eval 大部分用來作兩次變數替換
       \item exec 執行某種命令並且替換掉目前shell(原本的執行不會替換掉shell)
-      \item read 得到使用者從standard in(鍵盤)輸入
+      \item read 得到使用者從standard in(鍵盤)或檔案輸入一行，如果在 while
+        loop 中，會繼續一行一行直到 EOF。
       \item set shell的精細設定，例如debug shell scripts
       \item test shell scripts的控制語法內的測試條件
       \item trap 接到某種訊號的處理
@@ -320,7 +326,7 @@ BLOCK_COMMENT
     count可以一直變化1. 2. 3 ....要產生一個新變數var1 var2 var3....然後再對
     var1 var2取值。其中因為第一個var不想被運算，所以先用escape字元\verb=\=，
     然後第二次運算時才被解釋。
-    那如果要三次以上變數代換在一行內解決呢? 想想看吧。要注意的是backguote跟
+    那如果要三次以上變數代換在一行內解決呢? 想想看吧。要注意的是backquote跟
     \$(command)在double scan的不同，只有backquote會作反斜線\verb=\=的代換。
     \\\\
     eval主要還用來evaluate執行一個shell script檔，可以像C一樣寫成很多的
@@ -799,9 +805,15 @@ else
     cat - << file
     cat my.tar.gz | tar zxvf - myfile
     \end{verbatim}
-    而
+    而當 while ; do ...; done 作為前面的 process 時，一樣可以接 < file ，
+    <<TEXT 與 <(process) 的方法。例如 read 用來讀一行，可以用這樣方法來
+    處理欄位
     \begin{verbatim}
-    while read -r line; do echo $line done< <(process)
+    while read f1 f2 f3 f4; do process_line $line; done << file.csv
+    \end{verbatim}
+    所以
+    \begin{verbatim}
+    while read -r line; do echo $line; done< <(process)
     \end{verbatim}
     這個重要意義就是後面 process 的 stdout 與前面 while do done 的 shell
     process stdin 的連結，用 () 執行程式在以前說過是在另外個 shell 呼叫這個
@@ -809,7 +821,7 @@ else
     一行讀進來，這在字串中避開含有空白做為分隔 dlimiter (IFS) 是很有用的技巧。
     如果是
     \begin{verbatim}
-    while read -r line; do echo $line done 10< <(cat file | grep 'we want')
+    while read -r line; do echo $line; done 10< <(cat file | grep 'we want')
     \end{verbatim}
     就是讀進 while; done 的 fd 10，但當我們故意用
     \begin{verbatim}

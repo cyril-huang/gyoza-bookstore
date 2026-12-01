@@ -1,0 +1,588 @@
+#!/usr/bin/bash
+
+log_exit() {
+    echo "$1" >&2
+    exit 1
+}
+
+log_info() {
+    printf "INFO: $1\n" >&2
+}
+
+log_debug() {
+    [ "$DEBUG" ] && printf "DEBUG: $1\n" >&2
+}
+
+search_array() {
+    str=$1
+    array=" `echo $2` "
+
+    case $array in
+        *" $str "*)
+            return 0
+            ;;
+        *)
+            return 1
+    esac
+}
+
+validate_ipv4() {
+    count=0
+
+    ipv4=`echo $@ | awk -F / '{print $1}'`
+    ipmask=`echo $@ | awk -F / '{print $2}'`
+
+    [ ! "$ipv4" -o ! "$ipmask" ] && return 1
+
+    for n in `echo $ipv4 | tr "." " "`; do
+        if [ "`echo $n | grep '[0-9]\+'`" ]; then
+            [ $n -le 255 -a $n -gt 0 ] || return 1
+        else
+            return 1
+        fi
+        count=`expr $count + 1`
+    done
+
+    echo $ipmask | grep -E '[0-9]+' > /dev/null 2>&1 || return 1
+    [ $ipmask -lt 32 ] && return 1
+    [ $count -eq 4 ] || return 1
+    return 0
+}
+
+parse_options() {
+    TEMP=$(getopt -a -o c:i:k:m:s:v:n:uh \
+    --l mem:,smp:,cdrom:,initrd:,kernel:,vnic:,novnc-dir:,disks-dir:,no-virtio,uefi,help \
+    -- "$@")
+    [ $? = 0 ] || log_exit "Terminating..."
+    eval set -- "$TEMP"
+
+    while true; do
+        case "$1" in
+            -h | --help ) do_help ;;
+            -c | --cdrom )  cdrom=$2; shift 2 ;;
+            -i | --initrd ) initrd=$2; shift 2 ;;
+            -k | --kernel ) kernel=$2; shift 2 ;;
+            -m | --mem ) mem=$2; shift 2 ;;
+            -s | --smp ) smp=$2; shift 2 ;;
+            -v | --vnic ) vnics="$vnics $2"; shift 2 ;;
+            -n | --novnc-dir ) novnc_dir=$2; shift 2 ;;
+            -d | --disks-dir ) disks_dir=$2; shift 2 ;;
+                 --no-virtio ) no_virtio=1; shift 1 ;;
+            -u | --uefi ) uefi=1; shift 1 ;;
+            -- ) shift; break ;;
+            *) break ;;
+        esac
+    done
+
+    user_disks=$@
+    [ "$disks_dir" ] || disks_dir=$HOME/.${pgr}
+
+    # check parameters from options
+    # the problem of image location is there is backing option in qemu-img and
+    # this is not absolute path so we have to use a directory for all images
+    # as root directory and the disk image file name can be id of VM as well.
+
+    [ "$user_disks" ] || log_exit "Abort: No VM disk provided"
+    # re-construct disks
+    for disk in $user_disks; do
+        if [ -f $disk ]; then
+            disk=`realpath $disk`
+            disks="$disks $disk"
+        else
+            if [ -f $disks_dir/$disk ]; then
+                disk=`realpath $disks_dir/$disk`
+                disks="$disks $disk"
+            else
+                log_exit "Abort: No $disk or $disks_dir/$disk found"
+            fi
+        fi
+    done
+
+    if [ "$novnc_dir" ]; then
+        [ -f $novnc_dir/utils/novnc_proxy ] || \
+            log_exit "Abort: $novnc_dir is not a directory of noVNC"
+        novnc=$novnc_dir/utils/novnc_proxy
+    fi
+    if [ "$mem" ]; then
+        echo $mem | grep '[1-9][mgMG]' > /dev/null || \
+            log_exit "Abort: mem $mem should be format with regex [1-9]+[mgMG]"
+    fi
+    if [ "$smp" ]; then
+        echo $smp | grep '[1-9]\+' > /dev/null || \
+            log_exit "Abort: smp $smp should be integer"
+    fi
+    if [ "$vnics" ]; then
+        [ "$admin" ] || \
+            log_exit "Abort: root privilege required for macvtap or bridge network"
+        system_pnics="`ls -l /sys/class/net | grep pci | awk '{print $9}'`"
+        for vnic in $vnics; do
+            IFS=: read ntype pnic gw< <(echo $vnic)
+            case $ntype in
+            macvtap)
+                [ "$pnic" ] || log_exit "Abort: must assign a pnic for macvtap"
+                search_array "$pnic" "$system_pnics" || \
+                    log_exit "Abort: No $pnic existed in the system"
+                _pnic_default_gw_intf $pnic && \
+                    log_exit "Abort: $pnic is the interface for default gateway"
+                ;;
+            ${pgr}br[[:digit:]]|${pgr}br[0-9][0-9])
+                if [ "$pnic" ]; then
+                    search_array "$pnic" "$system_pnics" || \
+                        log_exit "Abort: No $pnic existed in the system"
+                    _pnic_default_gw_intf $pnic && \
+                        log_exit "Abort: $pnic is the interface for default gateway"
+                fi
+                if [ "$gw" ]; then
+                    validate_ipv4 "$gw" || \
+                        log_exit "Abort: $gw is not a valid IPv4/mask format"
+                fi
+                ;;
+            *)
+                log_exit "Abort: network type should be macvtap or ${pgr}br#"
+                ;;
+            esac
+        done
+    fi
+
+    if [ "$no_virtio" ]; then
+        netpci=$netpci_e1000
+        scsipci=$scsi_lsi
+    else
+        netpci=$netpci_virtio
+        scsipci=$scsi_virtio
+    fi
+
+    # determine 13 parameters
+    # mem,smp,cdrom,kernel,initrd,netpci,scsipci,disks_dir,novnc,novnc_dir,vnics,disks,uefi
+}
+
+setup_utils() {
+    [ `id -u` = '0' ] && admin=1
+    vnc_base=5900
+    novnc_base=6800
+    ssh_base=22200
+    max_vm=10
+    mem=2g
+    smp=2
+
+    qemu=qemu-system-`uname -m`
+    iptables=`which iptables`
+    nft=`which nft`
+    socat=`which socat`
+    ncat=`which ncat`
+
+    # for OS with virtio driver
+    scsi_virtio=virtio-scsi
+    netpci_virtio=virtio-net-pci
+    # for OS without virtio driver
+    scsi_lsi=lsi53c810
+    netpci_e1000=e1000
+}
+
+print_vm() {
+    vm="$*"
+    name=$(echo $vm | sed -n 's/.* -name \([^ ]\+\) .*/\1/p')
+    mac=$(echo $vm | sed -n 's/.*netdev.*mac=\([:0-9a-f]\+\).*/\1/p')
+    if [ "$mac" ]; then
+        intf=USER
+        for dir in `ls /sys/class/net`; do
+            if [ "$mac" = "`cat /sys/class/net/$dir/address`" ]; then
+                intf=$dir
+                break
+            fi
+        done
+    else
+        intf=UNKNOWN
+    fi
+    vm_id=$(echo $vm | sed -n 's/.*vnc :\([0-9]\+\).*/\1/p')
+    if [ "$vm_id" ]; then
+        vnc_port=`expr $vnc_base + $vm_id`
+        novnc_port=`expr $novnc_base + $vm_id`
+        ps -C bash -o args= | grep novnc_proxy |\
+            grep localhost:$novnc_port > /dev/null 2>&1 ||\
+            novnc_port=
+    fi
+    ssh_port=$(echo $vm | sed -n 's/.*hostfwd=tcp:127.0.0.1:\([0-9]\+\).*/\1/p')
+    monitor=$(echo $vm | sed -n 's/.*-monitor unix:\([^,]\+\).*/\1/p')
+    read weekday mon day time year rest< <(echo $vm)
+    IFS=: read hour min sec < <(echo $time)
+    start="$mon$day $hour:$min $year"
+    printf "$list_format0\n" "$name"
+    printf "$list_format1\n" "$intf:$mac" "$vnc_port/$novnc_port/$ssh_port" "$monitor" "$start"
+    printf "_____________________________________________________________________________\n"
+}
+
+# show vm-disk, intf:mac, start-time vnc-port/novnc-port/ssh-fwd-port
+do_list() {
+    list_format0="%-78s"
+    list_format1="%-28s%-17s%-18s%-14s"
+
+    printf "$list_format0\n" "VM"
+    printf "$list_format1\n" "intf:mac" "vnc/novnc/ssh" "monitor" "start-time"
+    printf "=============================================================================\n"
+    while read line; do
+        print_vm $line;
+    done< <(ps -C $qemu -o lstart=,args=|grep 'vendor=Gyoza')
+}
+
+_get_random_mac() {
+    rhex='printf "%02x" `expr $RANDOM % 256`'
+    echo 52:54:00:$(eval $rhex):$(eval $rhex):$(eval $rhex)
+}
+
+_get_vm_id() {
+    start=22
+
+    all_ids=
+    while read vm; do
+        vm_id=$(echo $vm | sed 's/.*vnc :\([0-9]\+\).*/\1/')
+        all_ids="$all_ids $vm_id"
+    done< <(ps -C $qemu -o args=)
+    for i in `seq 0 $max_vm`; do
+        available=`expr $i + $start`
+        search_array "$available" "$all_ids" || { echo $available; return 0; }
+    done
+    return 1
+}
+
+do_stop() {
+    vm=$1
+
+    [ "$vm" ] || log_exit "STOP: no vm specified" 
+    qemu_pid=`ps -C $qemu -o pid=,args= | grep "name $vm" | awk '{print $1}'`
+    [ "$qemu_pid" ] || log_exit "Abort: No such VM '$vm' found"
+
+    euid=`ps -p $qemu_pid -o euid=`
+    if [ "`id -u`" != "0" ]; then
+        [ $euid = "`id -u`" ] || log_exit "Abort: Not the owner of this VM"
+    fi
+
+    # need to reset the network configuration after tearing down qemu
+    intf=`ps -p $qemu_pid -o args= | sed 's/.*netdev tap,id=\([^,]\+\).*/\1/'`
+    vm_id=`ps -p $qemu_pid -o args= | sed 's/.*vnc :\([0-9]\+\).*/\1/'`
+    vnc_port=`expr $vnc_base + $vm_id`
+    # check if socat or ncat available
+    msock=`ps -p $qemu_pid -o args= | sed 's/.*monitor unix:\([^,]\+\).*/\1/'`
+
+    if [ "$msock" -a "$socat" ]; then
+        echo system_powerdown | $socat - UNIX-CONNECT:$msock
+    elif [ "$msock" -a "$ncat" ]; then
+        echo system_powerdown | $ncat -U $msock
+    else
+        echo "WARNING: forcibly kill $vm"
+        kill $qemu_pid
+    fi
+    # check again to make sure
+    printf "Wait for VM to shutdown...\n"
+    sleep 5
+    if ps -q $qemu_pid; then
+        printf "Wait for more 5 seconds...\n"
+        sleep 5
+        ps -q $qemu_pid && kill -9 $qemu_pid > /dev/null 2>&1
+        sleep 1
+        ps -q $qemu_pid > /dev/null 2>&1 && log_exit \
+            "Abort: VM $vm, $qemu_pid, is still existed in the system"
+    fi
+
+    # reset network
+    if [ "$admin" ]; then
+        [ "$intf" ] && ip link delete dev $intf
+        bridge="`bridge link show $intf | sed 's/.*master \([^ ]\+\).*/\1/'`"
+        [ "`bridge link show master $bridge`" ] || ip link delete dev $bridge
+    fi
+
+    # remove novnc instance
+    novnc_pids="`ps -C bash -o pid=,args= | grep 'novnc.*'$vnc_port | awk '{print $1}'`"
+    if [ "$novnc_pids" ]; then
+        for novnc_pid in $novnc_pids; do
+            kill $novnc_pid > /dev/null 2>&1
+            ps -q $novnc_pid > /dev/null 2>&1 && log_exit \
+                "Abort: VM noVNC, $novnc_pid, still existed in the system"
+        done
+    else
+        echo "No corresponding noVNC instance running"
+    fi
+}
+
+do_help() {
+    cat -<<HELP
+Gyoza $pgr version 0.0.1(1)-alpha
+===========================================================================
+    $pgr <command> <start-options> <vm-disk.img0> <vm-disk.img1> ...
+
+    <command>:
+        list  : list all qemu vm in the sytem
+        start : start a vm with vm-disk.img
+        stop  : stop a vm with first disk name, <vm-disk.img0>
+
+    <start-options>:
+        -h | --help       help page
+        -m | --mem        memory size with regex [0-9]+[mgMG] format
+        -s | --smp        cpu smp size with integer number 
+        -d | --disks-dir  directory for storing all disk images
+        -n | --novnc-dir  noVNC top directory from extraction of noVNC.tar.gz
+        -v | --vnic       netdev tap, default is netdev user network.
+        -u | --uefi       use uefi bios if applicable
+        -c | --cdrom      cdrom iso file provided
+        -k | --kernel     kernel image provided
+        -i | --initrd     initrd image provided
+
+    vnic format:
+    macvtap:<pnic>      : macvtap connecting to LAN through <pnic>
+    <${pgr}br#>             : put tap in bridge interface
+    <${pgr}br#>:<pnic>      : put tap and <pnic> both in bridge interface
+    <${pgr}br#>:<pnic>:<gw> : tap in bridge with masquerade through <pnic>
+
+    where <pnic> is the physical network interface, enoX, enpXsY or wifi intf.
+    With <pnic> provided, the VM connected to outside LAN directly while
+    <gw> with the format a.b.c.d/mask means the ip of the bridge as gateway
+    for the whole NAT IP Masquerade network through <pnic>.
+HELP
+    exit 0
+}
+
+_pnic_default_gw_intf() {
+    pnic=$1
+
+    default_gw_intf=`ip route | awk '/^default/{print $5}'`
+    system_pnics="`ls -l /sys/class/net | grep pci | awk '{print $9}'`"
+
+    for spnic in $system_pnics; do
+        if [ "$pnic" = "$spnic" ]; then
+            if [ "$spnic" = "$default_gw_intf" ]; then
+                return 0
+            else
+                pnic_ip=`ip -br addr show dev $spnic | awk '{print $3}'`
+                pnic_net=`ip route|awk '/.* dev '$pnic' proto.*/{print $1}'`
+                if [ "$pnic_net" ]; then
+                    echo "WARNING: $pnic is with $pnic_ip and gw of $pnic_net"
+                fi
+                return 1
+            fi
+        fi
+    done
+}
+
+_get_unused_sysintf() {
+    intf_type=$1
+    pnic=$2
+    sysintfs=$3
+
+    if [ "$sysintfs" ]; then
+        for sysintf in $sysintfs; do
+            ps -C $qemu -o args= | grep $sysintf > /dev/null 2>&1 || \
+                { echo $sysintf; return 0; }
+        done
+    fi
+
+    for i in `seq 0 $max_vm`; do
+        search_array "${intf_type}${i}" "$sysintfs" || \
+            { found_intf=${intf_type}${i}; break; }
+    done
+
+    if [ "$found_intf" ]; then
+        if ! ip -br link show $found_intf > /dev/null 2>&1; then
+            if [ $intf_type = 'macvtap' ]; then
+                ip link add link $pnic name $found_intf type macvtap mode bridge
+            else
+                ip tuntap add dev $found_intf mode tap
+            fi
+        fi
+
+        log_info "setting up $found_intf"
+        ip link set dev $found_intf up
+        echo $found_intf
+        return 0
+    else
+        log_exit "Abort: $max_vm $intf_type interface available only"
+    fi
+
+    return 1
+}
+
+_construct_port() {
+    vm_id=$1
+
+    novnc_port=`expr $novnc_base + $vm_id`
+    vnc_port=`expr $vnc_base + $vm_id`
+    ssh_port=`expr $ssh_base + $vm_id`
+
+    vnc_conf="-vnc :${vm_id}"
+    novnc_conf="--vnc localhost:${vnc_port} --listen localhost:${novnc_port}" 
+    # vnc_conf and novnc_conf populated
+}
+
+_construct_network() {
+    if [ ! "$vnics" ]; then
+        ntype=user;
+        rmac=`_get_random_mac`
+
+        netdev_conf="$netdev_conf "\
+"-netdev user,id=n-$ssh_port,ipv6=off,hostfwd=tcp:127.0.0.1:${ssh_port}-:22 "\
+"-device e1000,netdev=n-$ssh_port,mac=$rmac";
+        return 0;
+    fi
+
+    count=4
+    for vnic in $vnics; do
+        count=`expr $count + 1`
+        IFS=: read ntype pnic gw< <(echo $vnic)
+
+        case $ntype in
+        macvtap)
+            # check if there is macvlan0 created through pnic
+            macv_intfs=`ip link | sed -n 's/.* \(.*\)@'$pnic':.*/\1/p'`
+            search_array "macvlan0" "$macv_intfs" || \
+                ip link add link $pnic name macvlan0 type macvlan mode bridge
+            macvtap_intfs=`echo $macv_intfs | sed 's/macvlan0//g'`
+            intf=`_get_unused_sysintf "macvtap" "$pnic" "$macvtap_intfs"`
+
+            log_debug "get_unused_sysintf $intf"
+            # construct the netdev_conf used by qemu command later
+            sysfs=/sys/class/net/$intf
+            [ -d $sysfs ] || log_exit "No $sysfs existed"
+            exec {fd}<>/dev/tap$(cat $sysfs/ifindex)
+            netdev_conf="$netdev_conf "\
+"-netdev tap,id=$intf,fd=${fd} "\
+"-device $netpci,netdev=$intf,mac=$(cat $sysfs/address),bus=pcie.0,addr=0x${count}"
+            ;;
+
+        ${pgr}br*)
+            # <br0>             nothing but bridge with vms
+            # <br0>:<pnic>      bridge with vms and pnic
+            # <br0>:<pnic>:<gw> bridge with vms and nat through pnic
+            bridge=$ntype
+            vmtaps=`ip tuntap list | awk -F : '{print $1}' | grep ${pgr}tap`
+            intf=`_get_unused_sysintf "${pgr}tap" "$pnic" "$vmtaps"`
+            ip -br link show type bridge | grep $bridge > /dev/null 2>&1 || \
+                { ip link add dev $bridge type bridge; ip link set dev $bridge up; }
+
+            if [ "$pnic" ]; then
+                if [ "$gw" ]; then
+                    echo 1 > /proc/sys/net/ipv4/ip_forward
+                    if [ "$iptables" ]; then
+                        $iptables --table nat --append POSTROUTING --out-interface $pnic --jump MASQUERADE
+                    elif [ "$nft" ]; then
+                        $nft add table nat
+                        $nft add chain nat masq "'{ type nat hook postrouting priority srcnat; }'"
+                        $nft add rule nat masq oif $pnic masquerade
+                    else
+                        echo "WARNING: no iptables or nft, firewall rule for masquerade not set"
+                    fi
+                    ip_br=`ip -br addr show dev $bridge | awk '{print $3}'`
+                    if [ ! "$ip_br" ]; then
+                        ip addr add $gw dev $bridge
+                    elif [ $ip_br != "$gw" ]; then
+                        echo "WARNING: $bridge with ip $ip_br not $gw"
+                    fi
+                else
+                    echo "INFO: plug $intf into bridge $bridge"
+                    ip link set dev $intf master $bridge
+                    ip link set dev $pnic master $bridge
+                fi
+            else
+                echo "INFO: plug $intf into bridge $bridge"
+                ip link set dev $intf master $bridge
+            fi
+
+            rmac=`_get_random_mac`
+            netdev_conf="$netdev_conf "\
+"-netdev tap,id=$intf,ifname=$intf,script=no,downscript=no "\
+"-device $netpci,netdev=$intf,mac=$rmac,bus=pcie.0,addr=0x$count"
+            ;;
+        *)
+            log_exit "Abort: No network type $ntype supported"
+            ;;
+        esac
+    done
+    # netdev_conf populated
+}
+
+_construct_disks() {
+    vm_id=$1
+    disks_conf=
+    count=0
+    for diskf in $disks; do
+        diskid=d-${vm_id}-${count}
+        disks_conf="$disks_conf -drive file=$diskf,if=none,id=$diskid "\
+"-device $scsipci,id=scsi${count} -device scsi-hd,bus=scsi${count}.0,drive=$diskid"
+        count=`expr $count + 1`
+    done
+    # disks_conf populated
+}
+
+do_start() {
+    _vm_id=`_get_vm_id`
+    [ "$_vm_id" ] || log_exit "Abort: No available VM, max VM is $max_vm"
+
+    # disks_conf
+    _construct_disks $_vm_id 
+    vm_name=`echo $disks | awk '{print $1}'`
+    for disk in $disks; do
+        ps -C $qemu -o args= | grep "drive file=$disk" > /dev/null 2>&1 && \
+            log_exit "Abort: disk $disk is in use"
+    done
+
+    # vnc_conf, novnc_conf, vnc_port, novnc_port, ssh_port
+    _construct_port $_vm_id
+
+    # netdev_conf
+    _construct_network
+
+    # get a monitor sock path
+    msock_dir=/tmp/${pgr}
+    [ -d $msock_dir ] || mkdir -p $msock_dir
+    while true; do
+        msock=$msock_dir/m$(printf "%02x" `expr $RANDOM % 256`).sock
+        [ -f $msock ] || break;
+    done
+
+    common_conf="$qemu -enable-kvm -cpu host -machine q35,accel=kvm"
+    [ "$cdrom" ] && extra_conf="-cdrom $cdrom"
+    [ "$kernel" ] && extra_conf="$extra_conf -kernel $kernel"
+    [ "$initrd" ] && extra_conf="$extra_conf -initrd $initrd"
+    smbios_conf="-smbios type=0,vendor=Gyoza"
+    core_conf="-name $vm_name -m $mem -smp $smp $extra_conf $smbios_conf"
+    ballon_conf="-device virtio-balloon,free-page-reporting=on"
+    monitor_conf="-monitor unix:$msock,server=on,nowait"
+    audio_conf="-audiodev pa,id=mysnd,server=/run/user/`id -u`/pulse/native "\
+"-device ich9-intel-hda -device hda-micro,audiodev=mysnd -device hda-output,audiodev=mysnd"
+
+    cmd="$common_conf $core_conf $ballon_conf $monitor_conf $disks_conf $netdev_conf $vnc_conf"
+
+    log_debug "cmd: $cmd"
+
+    $cmd -daemonize && \
+        [ "$novnc" -a ! "`ps -C bash -o args= | grep 'noVNC.*'$vnc_port`" ] && \
+            $novnc $novnc_conf &
+}
+
+main() {
+    pgr=`basename $0`
+    cmd=$1
+    shift
+    setup_utils $@
+
+    case "$cmd" in
+        list)
+            do_list
+            ;;
+        start)
+            # determine 12 parameters
+            # mem,smp,cdrom,kernel,initrd,
+            # netpci,scsipci,disks_dir,novnc_dir,
+            # vnics,disks,uefi
+            parse_options $@
+            do_start
+            ;;
+        stop)
+            [ "$1" ] || log_exit "Abort: VM disk name required"
+            do_stop $@
+            ;;
+        *)
+            do_help
+            ;;
+    esac
+}
+
+main $@

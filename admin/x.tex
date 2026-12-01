@@ -1,0 +1,1438 @@
+\adminchapter{
+  庖丁為文惠君解牛，手之所觸，肩之所倚，足之所履，膝之所踦，砉然響然，奏刀
+  騞然，莫不中音，合於桑林之舞，乃中經首之會。
+  }{images/moo.pdf}
+\chapter{X/Wayland}
+X 是一般人接觸 unix like 的視窗環境，但他其實是一種 client/server 網路協定，
+本身並沒有制定有關窗窗的任何標準，本來 X 的想法就是一個 X server 常駐在一台
+機器上，然後不同的 X client 像是 firefox, office 軟體在別的機器上跑，可以輸
+出到網路任何一台有 X server 的機器上去，由 X server 負責把資料傳給其他軟體
+的工作，跟任何作業系統無關。
+\\\\
+X 的 GUI 元素有
+\begin{itemize}
+  \item X server/client 如前所說 X client 是利用 X server 的應用程式，X
+    server 只有提供網路呼叫基本畫點線面功能，並沒有提供函數呼叫，畫出一個
+    叉叉之類的圖案，或者按了滑鼠右鍵或左鍵會跑出什麼東西來的呼叫， PC X
+    系統經過多年歷史變革整合，xfree86 與 X org 的風雨，目前為 X org 下維護
+    統一發布，跟顯示硬體關係密切的是 X server 下的 2D driver。
+    \\\\
+    X 是 MIT 設計並有真的實做的，其中第一支啟動 X client 跟系統 init 一樣，
+    是 xinit 程式，他的作用是用來啟動第一支 X client 與 X server。
+    \\\\
+    xinit 內定動作為
+    \begin{itemize}
+      \item 如果沒有指定第一支 X client 則執行 \~{}/.xinitrc script，
+        如果沒有這 script 存在則執行
+        "xterm  -geometry  +1+1  -n  login  -display  :0"
+      \item 如果沒有指定第一支 X server 則呼叫 \~{}/.xserverrc script,
+        如果沒有這 script 存在則執行
+        "X :0"
+      \item 當第一支 X client 死掉，xinit 也會 kill 掉 X server process。
+    \end{itemize}
+    目前一般 X server 的設定目錄在 /etc/X11 /usr/share/X11 下面
+  \item Window Manager\\
+    窗窗管理員是指一般視窗的操作方式，視窗程式例如 xterm 就只是很單純的在
+    X server 上畫出一個矩形區域做事情，這矩形區域就固定在畫面某地方，所以
+    他是不能移動，消滅，更改大小的，這對於已經習慣操作視窗的人會很好笑，但
+    最早分層上就是這樣的，對於所有矩形區域移動消滅更改大小的相同操作，都是
+    由 Window Manager 來控制。
+    \\\\
+    同樣的，視窗操作方式也是大家都可以亂想，就像車窗有電動的有手搖的，開關
+    窗戶可以由上往下，由左到右等等。這種開放的規格定義，就一堆不同的窗子控制
+    實做。最早 X 是帶有一個叫 twm 的程式，後來幾十年來太多種了，選都選不完。
+    \\\\
+    X 的 Window manager 有一些分類哲學，stacking, composite, tile, virtual
+    四種分類，主要是對窗子管理哲學的想法不同。stacking 就類似傳統 Windows 系統
+    的窗窗可以一個蓋過一個的層層窗窗，tile 則須大量仰賴熱鍵，每個窗窗都像磁磚
+    一樣只能一塊塊佔滿螢幕，新的很炫 3D 旋轉窗子屬於 composite 的分類。
+  \item Session Manager\\
+    前面 xinit 作用是第一支 X client，然後沒有帶上 WM 的話，很難操作，所以
+    基本上要稍微好的作業環境通常要帶上很多 X client 的，所以就有 X session
+    這帶多支 X client 觀念，原本的 X 給 startx 這個命令，這是個 shell script
+    他會先去找 /etc/X11/xinitrc /etc/X11/xserverrc 然後跟 xinit 一樣 user
+    下的 \~{}/.xinitrc \~{}/.xserverrc，這些 shell script 內藏啟動多個
+    X client 的 script。
+    \\\\
+    session 指的是某段時間內，系統內所有成員的狀態控管， 包含了所有成員
+    狀態的保存與回復。因此 X session manager 是指在一段時間內起始到結束對
+    所有執行的 X client 的狀態控管，保存與回復。X session 彼此多 X client
+    溝通的 protocol 為 X Session Management Protocol, XSMP。 後來就有專門的
+    session manager 程式負責所有 X client 在這 Session 下的控管。
+    \\\\
+    啟動 session manager 前通常會做一些所有 X client 會用到的參數，例如
+    環境變數等等的，所以其實會執行所謂 session wrapper script，裡面最後才會
+    執行真的 session manager, startx 雖然也是執行一堆 X client 的 script
+    但沒有執行 session manager 的話就不算 session wrapper script, session
+    manager 算是比較後來的 concept。
+  \item Desktop Environment\\
+    一般使用者看到的已經是所謂的 desktop environment 了，這裡面的功能包括了
+    很多內定工具程式，不是之前簡單的 xterm, WM, session manager 而已，而是
+    有檔案管理員，有類似 control panel 控制面板，drag\&drop 的功能，按左
+    鍵右鍵功能不一樣，可以設定wallpaper，桌面有垃圾桶等等高階一般模擬人類
+    的日常使用工具。這也是隨便人們去定義的，有人認為桌上要有杯子，要有全家
+    福照片，有的不要等等。Linux 上有名的桌面環境如 GNOME，KDE，
+    xfce, 過去 Solaris 也有他們自己的 CDE，蘋果也有他們自己的 OSX 環境。
+    \\\\
+    所以 desktop environment 也是跑一堆 X client ，因此實做 desktop
+    environment 就是會實做一個 session manager，通常最後叫出就是那個
+    session manager。
+    \\\\
+    當初MIT實做出X，而不是空談理論，自動也附上很多小程式，例如 xterm, xeye,
+    等等，這些都一直跟著 X 的小程式也變成好像有X，就一定有的小應用，就像MS
+    windows 有小畫家，notepad 一樣，其他的 desktop 後來也都帶上自己的小程式，
+    例如 gnome-terminal，不再用 xterm 等等。不過在安裝時，這些小程式有時不屬
+    於一定 distro 會安裝的相依，要特別指名安裝才會裝。
+    \\\\
+    另外 desktop environment 有些跟 X server 功能一樣但有不同做法的情況，例如
+    copy/paste 這種事，在 X 其實已經有一個 clipboard，他是滑鼠左鍵框起來 copy
+    中鍵就能 paste，但很多人的習慣是 MS Windows 的 Ctrl-c/Ctrl-v ，因此
+    desktop environment, session manager 有的實做 copy/paste 的 buffer 是不
+    一樣的，有兩個 copy buffer，兩者沒有互通的。
+  \item Display Manager\\
+    最早還是必須先 login 到文字模式下 console，shell 下執行 xinit 或 startx
+    啟動 X， 1988 的 X release 3 支援螢幕管理程式， 螢幕一打開來不是 text，
+    而是有圖形的介面， 這程式要負責使用者的 login, 載入初始化等工作，最後叫
+    出 session manager，因此開機後從 init/systemd 跳進來第一個服務是
+    display manager。 原本 MIT 帶著的是 XDM，現在有 LightDM, GDM, SDDM 等等。
+  \item Greeter\\
+    後來的一些 DM 很厲害細分多一個 greeter session，歡迎畫面程式， 能有圖形
+    化使用者，也有多國語言選項等等。現在有 lightdm-gtk-greeter, slick-greeter
+    ... 等不同風格歡迎畫面。
+    \\\\
+    由於 greeter 也是需要畫面的，所以他需要一個 display server 也就是 X server
+    ，因此這時 DM 是會先叫一個 X Server 起來的，等到 login 成功了，才會接下來
+    啟動這個 login Session manager，這個呼叫是根據 DM 自己的設定嘗試的。
+    \\\\
+    因此正常 X GUI 環境啟動是
+    \begin{verbatim}
+    init/systemd -> DM -> X display server -> greeter -> login successfully
+    DM -> session wrapper -> X display server -> SM (desktop environment)
+    \end{verbatim}
+    DM 可以做一些設定的，同時 DM 也會實做 session wrapper script，而像 debian
+    還有他們自己系統上很 general 的 session wrapper script /etc/X11/Xsession
+    ，他會去自動猜誰是真的 desktop environment 的 session manager wrapper
+    script，archlinux 的話就是各 /etc/xxxdm/Xsession，結果是很好笑的一堆
+    session wrapper script，也就是 session wrapper script 有三種人會去寫
+    \begin{itemize}
+      \item Session manager
+      \item distro
+      \item Display manager
+    \end{itemize}
+    因為要進入 SM 之前可能有很多設定先完成，通常 script 會去找一些如
+    \verb=~/.xprofile= \verb=~/.xinitrc= 等等，跑完這些才去跑真正的 desktop
+    environment，但這些小 script 是各家特有的， 除了之前說的 xinitrc,
+    xserverrc 外， 會用哪些檔案，要去看各家 session wrapper script 才比較準確。
+  \item 圖形程式庫 Widget\\
+    要作一個軟體，都要先做一堆程式庫，程式庫就是一些操作的哲學中，把常用的
+    抽象出來做的一堆呼叫 function，最早 X 於麻省理工開發出時，就帶有一套
+    簡單的程式庫也是 X 上開發的 toolkit，就是 xt。有很多像眼睛跟著老鼠跑的
+    小程式都是呼叫 xt 的，程式庫越堆越高，對於基於某種圖形介面"長相"的程式
+    庫就是 widget set。例如 menu，拉 bar 長相，ok/cacel 按鍵，等等，就像
+    Windows 上有 Borland(OWL), Microsoft(MFC,.Net), Java (Swing) 一樣，用不
+    同程式庫寫的軟體，一看就知道長不一樣。後來各家名牌自己出自己的 widget
+    set，早期都是各商用公司如 IBM, HP, Sun...自己定義跟實做，如 CDE 的 motif
+    等等， motif 的定義是公開的，就像 C 裡面 printf 一樣，所以 opensource 的
+    人就做了一套相容的叫 lesstif， 不過我覺得 motif 的軟體不是很好看。後來有
+    名的如 GNOME 用的 gtk，KDE 用的 Qt，OSX 的 Cocoa，還有也跨底層 Windows
+    系統的 wxWidgets, GLFW, SDL 等等。
+    \\\\
+    如果有用 google chrome 瀏覽器，可以去比較瀏覽器的右上角的最大最小化跟關
+    閉長相，也跟其他的 X 程式不太一樣，或者內容過長時，那個 scroller 也是不
+    同，這就是不同 widget set 寫出的軟體，google 不知是也會出自己的
+    widget set library。
+    \\\\
+    其實 X 上的這些不同功能的軟體，都是獨立完整可以分開的，也就是可以選擇自己
+    想要的桌面環境軟體，窗窗管理，螢幕管理軟體等等。 對於軟體來說，他只是去呼
+    叫下層的程式庫而已，只要有裝程式庫，就可以使用，所以即使是 KDE 的桌面環境
+    只要有裝 gtk 的相關程式庫，就一樣可以用 gtk 寫的軟體，其實即使在其他系統也
+    一樣，只要裝了 gtk 在 Windows 下的程式庫，那一樣可以跑用 gtk 寫的軟體。
+\end{itemize}
+在安裝章節有大致敘述了這些設定檔，這些會隨選擇不同而有不同，還是要去看各
+軟體文件詳述。
+
+\section{一般使用}
+正常裝完 DM, greeter, desktop environment, window manager 就可以用，但還有些
+一般軟體調整長相的組態檔要注意。
+  \subsection{xdg/freedesktop.org}
+  %\href{https://www.freedesktop.org/wiki/Specifications/}
+  過去由於 X 的開放性，軟體的設定檔就沒有一致性，一個叫 X desktop group 的想要
+  整合每個軟體對於 desktop 環境的設定提出一個可以遵循的
+  \href{https://specifications.freedesktop.org/}{規範}，XDG 後來變成
+  freedesktop.org，但這規範也不是一定的標準， 畢竟沒有特別的軟體限制 X 怎麼開
+  發軟體。 只是希望大家來遵守，不要終端使用者換了 desktop 環境，換了 window
+  manager 就要從頭設定。
+  \\\\
+  其中一些名詞定義
+  \begin{itemize}
+    \item \href{https://standards.freedesktop.org/basedir-spec/basedir-spec-latest.html}
+      {目錄基本規格}。
+    \item \href{https://standards.freedesktop.org/desktop-entry-spec/desktop-entry-spec-latest.html}
+      {desktop entry 規格}，桌面環境元件的程式執行設定語法， 在
+      \begin{verbatim}
+      /usr/share/applications/ 與 ~/.local/share/applications/
+      \end{verbatim}
+      還有 session 的設定檔
+      \begin{verbatim}
+      /usr/share/xsessions/ 與 ~/usr/share/wayland-sessions/
+      \end{verbatim}
+      的\ .desktop 檔裡面，這裡面最重要的就是執行程式的 Exec 設定。
+    \item \href{https://specifications.freedesktop.org/menu-spec/menu-spec-latest.html}
+      {menu 規格}，在 desktop entry 裡面有很多 entry ，其中一個就是 menu。
+      這下面有 Categories=欄位，是進一步的分類，有的 desktop 環境會有 menu
+      把相同分類的程式放在一起，目前大分類有 AudioVideo, Audio, Video,
+      Development, Education, Game, Graphics, Network, Office, Science,
+      Settings, System。
+      \\\\
+      例如如果是 Network 分類，那 xfce 會在 menu 的 Internet 選項 menu 中把
+      他們顯示出來。所有分類可以在
+      \href{https://specifications.freedesktop.org/menu-spec/latest/category-registry.html}
+      {category 規格}
+      找到。
+  \end{itemize}
+  最基本的 Desktop Base Directory
+  \begin{itemize}
+    \item \verb=XDG_DATA_HOME=\\
+      一般使用者目錄在 \$HOME/.local/share
+    \item \verb=XDG_CONFIG_HOME=\\
+      一般軟體設定檔在 \$HOME/.config
+    \item \verb=XDG_STATE_HOME=\\
+      使用者 session 資料包括 logs, 還有被 session manager 要求的資料像是
+      (window layout, views, opened files, undo history, etc.)
+      在 \$HOME/.local/state
+    \item \verb=XDG_CACHE_HOME=\\
+    使用者 cache 放在 \$HOME/.cache
+  \item \verb=XDG_RUNTIME_DIR=
+    特殊 runtime 需要檔案，像是 unix domain sockets，lock 等等。
+  \end{itemize}
+  系統目錄則是用 DIRS 做結尾例如
+  \begin{itemize}
+    \item \verb=XDG_DATA_DIRS=\\
+      在 /usr/local/share/:/usr/share/，
+      下面有很多軟體設定目錄，例如 /usr/share/xsessions, /usr/share/xgreeters,
+      /usr/share/applications, /usr/share/icons, /usr/share/fonts 等等
+    \item \verb=XDG_CONFIG_DIRS=\\
+    系統 config 檔在 /etc/xdg/
+  \end{itemize}
+  Autostart 是 desktop 啟動後自動也跑的程式設定
+  \begin{itemize}
+    \item 系統在 \verb=XDG_CONFIG_DIRS=/autostart /etc/xdg/autostart
+    \item 個人在 \verb=$XDG_CONFIG_HOME=/autostart \~{}/.config/autostart
+    \item 附檔名為 .desktop，語法為
+      \href{https://specifications.freedesktop.org/desktop-entry-spec/latest/}
+      {desktop entry}
+  \end{itemize}
+  menu 就是那個下拉式表單
+  \begin{itemize}
+    \item \verb=$XDG_CONFIG_DIRS/menus=
+    \item \verb=$XDG_DATA_DIRS/applications/=
+    \item \verb=$XDG_DATA_DIRS/desktop-directories/=
+  \end{itemize}
+  icon 搜尋順序為 \verb=$HOME/.icon=, \verb=$HOME/$XDG_DATA_HOME/icons=,
+  \verb=$XDG_DATA_DIRS/icons=, /usr/share/pixmaps， font 搜尋順序為
+  \verb=$HOME/.fonts=, \verb=$XDG_DATA_HOME/fonts=。
+  基本上就是在 /etc/xdg 下，\$HOME/.local 與 \$HOME/.config 還有 /usr/share
+  下，XDG 組織也發行了 xdg-utils 工具包，裡面處理這些定義，例如 xdg-settings
+  可以安裝。
+  \\\\
+  一些像 gtk 的設定，沒有 xdg 的設定，除了 GUI 設定，還有自己的工具 ，有個
+  gsettings，這是會存取特有的 GVariant Database 檔資料庫 dconf，他的資料庫結
+  構分類名詞是
+  \begin{verbatim}
+  schema -> key = value
+  \end{verbatim}
+  命令例如 list-schemas, list-keys, get, set 來做存取
+  \begin{verbatim}
+$ gsettings list-schemas | grep wm
+org.gnome.desktop.wm.keybindings
+org.gnome.desktop.wm.preferences
+$ gsettings list-keys org.gnome.desktop.wm.preferences
+...
+theme
+...
+$ gsettings get org.gnome.desktop.wm.preferences theme
+'Adwaita'
+
+$ gsettings set org.gnome.desktop.interface font-name 'JetBrains Mono 10'
+  \end{verbatim}
+
+  或者另個命令檢視
+
+  \begin{verbatim}
+$ dconf dump /org/gnome/desktop/interface/ > interface-backup.conf
+  \end{verbatim}
+
+  這個資料庫檔藏在 \verb=$XDG_CONFIG_HOME=/dconf 目錄下，個人的話是個 user
+  二元檔，用 set 之後就會完全更改，Qt/KDE 沒有這種資料庫與工具設定。
+
+  \subsection{輸入法與字型}
+  對非英語系來說，多了一個輸入法的問題，在 X 中後來設計 XIM (x input method)
+  protocol，X client 使用 XIM 將使用者輸入的多個鍵盤 events 請求 XIM server
+  來統整成某單一個輸入，但這樣每個 X client 都要去實做這個底下 XIM protocol
+  的程式邏輯是很笨的做法，gtk 與 Qt 程式庫提供一層他們的抽象呼叫 API，直接呼
+  叫 XIM 後來不太用，而是 appcliation 呼叫 gtk 或者 Qt 提供的 IM module，輸入
+  輸出包含鍵盤的多個輸入，與輸出字碼例如 unicode 的可能轉換等等。 他們
+  都是用 IMF(input method framework) 跟 IMC (client) 的程式庫規劃，
+  總之就是有個通用型中心控管(IMF)，跟相對這控管不同的使用實做(IMC)。
+  \\\\
+  例如使用 fcitx5 的 IMF，跟相對應的 IMC， 注音 fcitx5-chewing 跟日文
+  fcitx5-anthy，IMF 設定有點多，例如按 Ctrl-Space 就能切換不同 IMC 等等，
+  可以在 \~{}/.config/fictx5/profile 找到設定
+  \begin{verbatim}
+[Groups/0]
+Name=Default
+Default Layout=us
+DefaultIM=chewing
+
+[GroupOrder]
+0=Default
+
+[Groups/0/Items/0]
+Name=keyboard-us
+Layout=
+
+[Groups/0/Items/1]
+Name=chewing
+Layout=
+  \end{verbatim}
+  但也可以不需要這麼麻煩， 就用 fcitx5-configtool 設定。其他例如 ibus
+  等還有很多其他的 IMF 實做。
+  \\\\
+  使用 IMF 程式庫的應用程式，必須在啟動前，設定環境變數
+  \begin{verbatim}
+GTK_IM_MODULE=fcitx
+QT_IM_MODULE=fcitx
+XMODIFIERS=@im=fcitx
+GLFW_IM_MODULE=fcitx
+SDL_IM_MODULE=fcitx
+  \end{verbatim}
+  XMODIFIERS 是給傳統還在直接呼叫 XIM 底層 API 的 x client 使用的，如果有
+  使用其他 toolkit 像 GLFW 或 SDL 那就要多設定其他的環境變數。
+  因此在 X session，desktop environment 起來前，先設好這些變數。一般要去看
+  session wrapper script 是呼叫了哪些 script，這在不同 distro 會不一樣。
+
+  \subsubsection{字型}
+  字型跟設定有關的 attribute，這些資訊也是抽象化的資料型態。
+
+  \begin{description}
+    \item [encode] 就是這字型編碼，最早由於電腦資源寶貴，很多標準都是考慮英
+      文字母而已，以前可能就是 ASCII，現在多是 unicode。
+    \item [typeface] 某種特定藝術形式的字形。
+    \item [family] 傳統一個 typeface 有很多字體組成， 包含不同 style, series,
+      size 所有字體的組合叫同一 family，所以一個 family 字型由很多 ttf 檔組成
+      ，regular，bold，thin 等等。
+    \item [style] 傳統字體在歐美排版用途上會有 3 style 種類， 分別為 roman,
+      sans serif, teletype (typewriter)。
+    \item [series] medium 中體 , bold 粗體
+    \item [shape] italic 義大利斜體，slant 斜體, small caps (sc)
+    \item [size] 大小，要注意的應該是大小所用單位。
+  \end{description}
+
+  字型 typeface 有成千上萬例如 Times, Courier, Helvetica ...，但會落在三大分類
+  (或叫 style, meta family)， Serif, Sans serif 跟 Monospaced ， 排版聖經
+  {\TeX} 用 roman (rm), sans serif (sf), 還有 teletype (tt) 來分別表示。看到
+  serif 就是羅馬字， 源自古羅馬的石刻上面，字型會有一些裝飾線條
+
+  \begin{center}
+    \includegraphics[scale=0.5]{images/serif.eps}
+  \end{center}
+
+  羅馬字規定在很多排版中都是內定字， 或者電腦圖形界面的內定使用字型，網頁版
+  面內定字型等等， sans serif 特點是筆畫厚度均勻， 而 tt 就是字與字間隔固定的
+  字型，用在以往打字機與現代 terminal。
+  \\\\
+  中文的宋體、黑體、仿宋體和楷體為漢字印刷的主要四種字體，歷史上宋體是中國
+  明代木版印刷中出現的字體，原形為宋代模仿楷書基本筆劃，但由於木板很硬，結
+  果變成不是楷書的直劃新字體。傳進日本稱為明朝體，由日本傳回台灣叫明體，中
+  國大陸一直叫宋體，台灣則兩者都有人稱呼。
+  \\\\
+  傳統中文排版並沒有細分什麼羅馬字，間隔固定字，也就是 rm, sf, tt 這種分類
+  ，不過一般明體為正統排版內文使用，為 roman (serif)，Google 與 Adobe 合作
+  製作免費字型，只是發行名字不同，google 叫 No Tofu (Noto) 字型，Adobe 叫思
+  源字型，有宋體在 rm/serif，黑體在 sf/sans-serif/sans。
+  \\\\
+  在視窗環境，Ｘ 最早帶出的是 X logical font description 這個標準，與其相關的
+  程式庫，是對於系統字型設定，字型描繪的點陣字，還有描述字型相關的語法的規定。
+  \\\\
+  如果有看過很早期的字型設定如這樣
+  \begin{verbatim}
+  -bitstream-charter-medium-r-normal--12-120-75-75-p-68-iso8859-1[65 70 80_90]
+  \end{verbatim}
+  使用
+  \begin{verbatim}
+$ xlsfonts
+  \end{verbatim}
+  就是 XLFD 設定， 如果應用程式使用古老程式庫 XLFD，那要
+  \begin{verbatim}
+$ cd myfontdir
+$ mkfontscale
+$ mkfontdir
+$ xset +fp
+$ xset fp rehash                # Forces a new rescan
+  \end{verbatim}
+  建立字型索引給 XLFD 系統。字型應該在 /etc/X11/fonts，由於這是很早 X server
+  的設計，Xorg 也有實做，設定檔是傳統 xorg 設定， 在 /etc/X11 /usr/lib/X11
+  /usr/share/X11 下面有關 xorg.conf 或 xorg.conf.d 下面。
+  \\\\
+  不管怎樣 X 的字型原本就是跟 OS, X server 無關的，因為底層的 X 就沒有跟這些有
+  關，都只是某種字型程式庫對於不同字型標準的解讀，後來的 ttf/type1 字型處理程
+  式庫 FreeType，就用 fontconfig 程式庫，也就是上面看到的 /usr/share/fonts
+  /usr/local/share/font \verb=$HOME/.fonts=, \verb=$XDG_DATA_HOME/fonts= 這些
+  內定目錄搜尋，這些其實是 fontconfig 程式庫在 /etc/fonts/fonts.conf 設定的，
+  如果使用 fontconfig 程式庫的 X client，現在有很多免費的 ttf ttc otf 字型，
+  把字型檔 copy 到這些目錄就能用了，不需要 XLFD 那些 mkfontscale xset 的設定
+  ，總之呼叫什麼程式庫就能用什麼功能就是。
+  \\\\
+  因此要使用這些目錄的程式必須是有使用 fontconfig library 的，不然就沒用，例如
+  \LaTeX{} 解讀引擎 xelatex 有用，那就可以直接拿 ttf,ttc,otf 字型來用，但另一個
+  古早的 pdflatex 引擎就不行，像輸入法也是，如果拿很古老的 X client 來跑，他沒
+  有用 XIM/IMF 的程式庫，那 fcitx5 輸入法就沒用。列出 fontconfig 下的字型用
+  \begin{verbatim}
+$ fc-list
+$ fc-list :lang=zh-tw
+$ fc-list :familylang=zh-tw
+$ fc-list :mono
+$ fc-scan ~/.fonts/TW-Sung/TW-Sung-98_1.ttf 
+Pattern has 28 elts (size 32)
+	family: "TW-Sung"(s) "全字庫正宋體"(s)
+	familylang: "en"(s) "zh-tw"(s)
+	style: "Regular"(s)
+	stylelang: "en"(s)
+	fullname: "TW-Sung"(s) "全字庫正宋體"(s)
+	fullnamelang: "en"(s) "zh-tw"(s)
+	slant: 0(i)(s)
+	weight: 80(f)(s)
+	width: 100(f)(s)
+	foundry: "CMEX"(s)
+        ...
+  \end{verbatim}
+
+  fontconfig 會自己創造一些新的 family 名字，當成一個分類 group 名字含有一堆
+  已有的字型 family 名稱，例如有些稀奇古怪的字體，我們可以給他一個叫 strange
+  的分類 family 名稱，裡面包含一些正式字體 family 名，則應用程式要用稀奇古怪
+  字體時，可以在這個 strange group 裡面找尋就好。 這些設定在
+
+  \begin{verbatim}
+/etc/fonts/fonts.conf
+/etc/fonts/conf.d
+$XDG_CONFIG_HOME/fontconfig/fonts.conf
+$XDG_CONFIG_HOME/fontconfig/conf.d
+~/.fonts.conf
+~/.fonts.conf.d
+  \end{verbatim}
+
+  總之就只是新分類方法，而 serif, sans-serif, monospace ... 這些傳統分類是已
+  經在那些 conf 檔定義裡面了， 像 terminal 程式會去找 monospace (tt) 字型，
+  可能這個分類有多個字體，那 terminal 程式可以選一個來用，其中有個叫 system-ui
+  的分類 family 名字，是很多應用程式會來搜尋使用的字體 group 分類。而這些分類名
+  又可以整個 group 在某個分類名下，等於樹狀結構分類。
+  \\\\ 
+  但應用程式去搜尋選用 family 名稱時， 如果有太多字型在某一分類，內定搜尋還
+  回順序會決定用哪個字型，想要改變的話， 個人使用可以在
+  \~{}/.config/fontconfig/fonts.conf，舊的 \~{}/.fonts.conf 在新版已經失效，
+  或相對應的 conf.d 的目錄下更改，可以看 /usr/share/fontconfig/conf.d 或
+  /etc/fonts/conf.d 下的例子。主要是 match 一個 string 或 pattern 後去做
+  edit 的動作。
+  \\\\
+  例如系統有裝楷書，通常結果搜尋 monospace 會改用楷書，想 terminal 用的
+  monospace 強制用 Noto Sans Mono， Noto Sans TC 兩個在前面，然後
+  system-ui 增加 sans-serif 分類， 有兩種方法，一種是強制用 prefer，一種
+  用 prepend 方式改變順序。
+  \\\\
+  prefer 強制方法例子
+  \begin{verbatim}
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <alias>
+    <family>sans-serif</family>
+    <prefer>
+      <family>Noto Sans TC</family>
+    </prefer>
+  </alias>
+
+  <!-- Set preferred monospace font order -->
+  <alias>
+    <family>monospace</family>
+    <prefer>
+      <family>Noto Sans Mono</family>
+      <family>Noto Sans TC</family>
+    </prefer>
+  </alias>
+</fontconfigt>
+  \end{verbatim}
+  prepend 增加在序列前面
+  \begin{verbatim}
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+
+<!-- 設定 system-ui 增加整個 sans-serif 群在前面 -->
+<match target="pattern">
+  <test name="family">
+    <string>system-ui</string>
+  </test>
+  <edit name="family" mode="prepend" binding="strong">
+    <string>sans-serif</string>
+  </edit>
+</match>
+
+<!-- 預設 monospace 字型 -->
+<match target="pattern">
+  <test name="family">
+    <string>monospace</string>
+  </test>
+  <edit name="family" mode="prepend" binding="strong">
+    <string>Noto Sans Mono</string>
+    <string>Noto Sans CJK TC</string>
+  </edit>
+</match>
+</fontconfig>
+  \end{verbatim}
+
+  binding 是 strong 表示字型檔裡面 family name 的 match 比 lang 的 match 有
+  優先權，反過來則是用 weak，這是因為有的即使是中文字型
+  ，他的 lang 還是只有 en，而有的應用會特別指名 lang 是 zh-tw 等問題。
+  \\\\
+  有些 gtk 應用程式根據 gtk3 的 dconf 資料庫來的
+
+  \begin{verbatim}
+$ for s in `gsettings list-schemas`; do [ "`gsettings list-keys $s | grep font`" ] && echo $s; done
+org.gnome.desktop.interface
+org.gnome.desktop.wm.preferences
+
+$ gsettings list-keys org.gnome.desktop.interface | grep font
+document-font-name
+font-antialiasing
+font-hinting
+font-name
+font-rendering
+font-rgba-order
+monospace-font-name
+
+$ gsettings get org.gnome.desktop.interface font-name
+'Sans 10'
+  \end{verbatim}
+
+  所以以這個例子看，可以去改 fonts.conf 裡面的 sans-serif 分類，也可以直接
+  去改變這個值為某字型的 family name，例如 Serif 10, JetBrains Mono 10，才
+  會被有的應用程式使用。
+  \\\\
+  中文字型，現在主要用 google Adobe 合作的 opensource 思源字體，Noto 字體，
+  不過用系統裝的跟下載的名字因為製作時給的名字不同，用 debian 系統 package 裝
+  的是 Noto Sans CJK TC， 但自己下載官方 github 製作的變成 Noto Sans TC，所以
+  這個 family 名字要自己根據 fc-scan 看到得來。
+  \\\\
+  台灣官方的全字庫或許蒐集字是齊全的，有些冷門字，或許他們才有，有些版權有
+  疑慮的也一併附上連結
+  \begin{enumerate}
+    \item \href{https://data.gov.tw/dataset/5961}
+      {數位發展部的全字庫宋體與楷書}
+    \item \href{https://language.moe.gov.tw/result.aspx?classify_sn=23&subclassify_sn=436}
+      {教育部國字標準字體-宋楷隸}
+    \item \href{https://source.typekit.com/source-han-serif}
+      {Adobe 開源 opentype 思源宋體黑體}
+    \item \href{https://fonts.google.com/}
+      {Google Noto 字體下載}
+    \item \href{https://zi-hi.com/}
+      {字嗨網站 - 改造思源的源X系列，注音體，改日本 fontworks klee 的芫荽字體}
+    \item \href{https://github.com/fontworks-fonts}
+      {日本 Fontworks Inc 的七款日文字體}
+    \item \href{https://github.com/googlefonts/kosugi-maru}
+      {日本 - 日文小杉丸體}
+    \item \href{https://github.com/max32002?tab=repositories}
+      {Max Yao 獅尾花園系列}
+    \item \href{https://github.com/jasonhandwriting/JasonHandwriting}
+      {清松手寫體系列}
+    \item \href{https://sites.google.com/view/jtfoundry/zh-tw}
+      {台北黑體 - 翰字鑄造公司改造思源適合印刷字型}
+    \item \href{https://github.com/justfont/open-huninn-font}
+      {Justfont 粉圓體 - 新增改造小杉丸}
+    \item \href{https://github.com/ichitenfont/I.Ming}
+      {一點明體 - 修改日本 IPA 的明體}
+    \item \href{https://github.com/IBM/plex/releases}
+      {IBM plex 字體}
+    \item \href{https://github.com/l10n-tw/cwtex-q-fonts}
+      {cwTeX truetype}
+    \item \href{https://code.google.com/archive/p/wangfonts/}
+      {王漢宗老師48套字型}
+  \end{enumerate}
+
+  \subsection{Audio 聲音}
+  X 並沒有聲音的標準，目前 Linux audio 的部份，依靠以下成員
+  \begin{itemize}
+    \item Advanced Linux Sound Architecture (ALSA) 是 kernel sound driver (使用
+      /dev/snd) 與 library (libasound API) 取代原本的 OSS (open sound system, 使
+      用 /dev/dsp)，如果真有古早軟體用 OSS API 的，要裝兩者轉換的程式庫。這定義了
+      包括音源(麥克風...)， 聲音的混音(mixer)，與喇叭的輸出等各標準的定義與參數
+      設計(例如 PCM pulse code modulation - 一種用數位 0101010.... 代表 analog
+      的標準表示方法，所以用在聲音取樣等地方)。ALSA project 不只提供 driver API
+      , driver, user space API, 也有 user space 應用程式 alsactl, amixer,
+      arecord/aplay 跟 alsamixer(ncurse based UI)。
+    \item pulseaudio 是 sound server，應用程式可以直接用 libasound 寫作，但
+      pulseaudio 把所有可能的 ALSA 音效晶片統整，例如原本晶片組有音效，但現在
+      video 卡也有 HDMI, Display port 的音效，音源也可能來自麥克風，來自攝影機
+      等等，所以 pluseaudio 把這些統整起來，pulseaudio 是個 server 最棒的是提供
+      streaming 能力，並且能把聲音送到遠方的 pulseaudio server。
+      \\\\
+      ALSA 的 libasound 提供 plugin 設定，讓使用 ALSA 的應用程式能把音流導來導去
+      ，所以 pulseaudio 會有設定 ALSA 的 profile 檔。
+      \\\\
+      另一個 JACK 跟 pulseaudio 一樣是個 sound server，但架構上想解決 real time
+      5 milisecond 以下的聲音延遲，這在 broadcast, high end 的應用上很重要，新
+      的 sound server PipeWire 同時包括了 video 與 sound server 與 JACK 想解決
+      的問題， 在 2023 年後慢慢取代 pulseaudio。
+    \item pavucontrol 基於 pulseaudio 的圖形控制界面軟體，讓使用者好控制聲音大
+      小，選擇音源，輸出設備等等。基於 pulseaudio API 寫的應用軟體也是有混音器
+      ，Equalizer，
+    \item 桌面環境的 plugin 是桌面環境邊邊的小圖示圖形界面能夠控制聲音。
+      \begin{center}
+        \includegraphics[width=0.3\textwidth]{images/xfce4-plugin.png}
+      \end{center}
+    \item Gstreamer 是用來處理 video audio streaming 應用的 framework，
+      pulseaudio 只管聲音輸出輸入，但輸入的音源格式有很多種， mp3, mp4 ... 等
+      等，pulseaudio 是不管這些的，他只要 PCM 數位聲音來，但有的聲音
+      是從影像檔來的，必須先從這些地方分解出來，再來餵給 pulseaudio，所以
+      gstreamer 包括了各種影像格式的 encode/decode 工作的分類，這些工作以
+      pipeline 方式分類，就像工廠流水線做事一樣，每段他可以根據不同呼叫不
+      同模組來做事，例如碰到 mp4 時，就叫用 mp4 模組來做事，然後可能利用硬體的
+      呼叫來解碼，輸出可以輸出到不同目的，例如本來用 pulseaudio 為目的，後來
+      新的 pipewire 比較好，就換上 pipewire 模組。
+      \begin{center}
+        \includegraphics[width=0.8\textwidth]{images/gstreamer.png}
+      \end{center}
+  \end{itemize}
+  檢查硬體
+  \begin{verbatim}
+$ lspci -k -nn -d ::0403
+$ cat /proc/asound/cards
+  \end{verbatim}
+  sound server 是 daemon，但他是 user 在 console 前才有用，所以不是 system
+  service 而是 user service，在 /lib/systemd/user 下面有 socket 與 service
+  ，這是有需要時，才會自動 load 上來的。
+
+
+\section{X11}
+除了之前 X server 的啟動，X 早期字型 XLSD，X server 還有些其他重要的參數由
+兩隻工具程式設定
+\begin{itemize}
+  \item xrdb, X resource database 設定, 有相對應的 appres, listres 工具列出
+    resource 設定。這是個別 X client 的參數設定。
+  \item xset, xset q 列出輸出輸入設備, screen saver 螢幕與 XLSD 字型等系統設定。
+\end{itemize}
+xrdb 通常會用來讀一個 \~{}/.Xresource 檔，裡面如下例子
+\begin{verbatim}
+#define WINDOWGEOMETRY 90x20
+! xterm
+xterm*dynamiccolors:      true
+xterm*utf8:               2
+xterm*geometry:           WINDOWGEOMETRY
+xterm*background:         lightblack
+xterm*foreground:         lightblue
+...
+\end{verbatim}
+其中
+\begin{itemize}
+  \item ! 表示註解 comment
+  \item 用 \#define 表示定義變數
+  \item 一堆 X client 的螢幕設定，這些設定都要去看個別 X client man page
+    下的 resource 設定，表示啟動該 X client 時的長相。
+\end{itemize}
+
+  \subsection{硬體顯示概說}
+  基本上最簡單的顯示原理就是
+  \begin{itemize}
+    \item frame buffer 就是某塊特定記憶體區域，裡面有螢幕上每個點顏色的資料。
+    \item 顯示晶片懂得外部規格 vga, dvi, hdmi, display port 等不同訊號
+      analog 要求的晶片, 不斷掃描 frame buffer 的資料，轉換並送出到螢幕。
+    \item GPU 不只是顯示晶片，而是包含更多有關 rendering 渲染所需統計數學運
+      算晶片，新型 GPU 還包括了音效晶片，3D rendering, 串流影音解碼解壓縮等。
+    \item GPU firmware 能提供 driver 設定硬體能力的界面，由於硬體是很獨特的
+      ，目前並沒有統一的抽象層表達可能的 GPU 硬體使用，哪個 bit 設成 1 或 0，
+      會造成晶片怎樣效果，不同晶片有不同地方設定，例如車子油箱蓋子，有的車子
+      在右邊，有的車子在左邊，開油箱的按鈕也每家不會在同一個地方，但由於硬體
+      廠家不願意透漏這些資訊給外面知道以保護他們的硬體實做架構想法，因此現代
+      GPU 的設定與使用仰賴作業系統開始時，把 firmware 先 load 進去顯示卡記憶
+      體中，然後 Linux driver 會透過 PCI bus 上的 register 傳送命令資料到遠
+      端顯示卡上 ，請求 GPU 呼叫 firmware 做事，這對於 firmware 升級，修 bug
+      改版也有動態的好處。這樣的 firmware 稱為 loadable firmware，很多像
+      wifi, 神奇 keyboard 功能都可以這樣做跟傳統 firmware 藏在 ROM/flash 中
+      不一樣。
+  \end{itemize}
+  但 frame buffer 的資料如何而來？必須是透過某個軟體放進的，整個軟體分層架構
+  目前在 Linux 上為
+  \begin{itemize}
+    \item linux kernel mode setting (KMS), direct rendering module (DRM)
+      既然是硬體存取，所以應當要透過 kernel，以前是軟體在 user space 上利用
+      system call 存取記憶體，現在新 Linux 多了兩個模組，KMS 的功能是
+      在 kernel 做 mode setting，所謂 mode setting 是指顯示晶片透過 VESA
+      或 UEFI extension BIOS 直接設定螢幕的能力，要設定長寬，解析度，顏色數量
+      掃描速度等。 DRM 的功能則是 kernel 提供 API 讓 user space 的應用程式直
+      接呼叫現代新 GPU 命令做 GPU 的運算跟影像解碼，DRM 會跟各家 GPU 有關，
+      所以設定上是很特殊的各家有各家做法，也需要各家的特殊 firmware 設定。
+      目前 AMD 的 ATI Radeon 或 AMDGPU 系列都必須要有相對應的 GPU firmware，
+      kernel 要求放在 /lib/firmware/amdgpu 中，目錄檔名都要一致 (搜尋kernel
+      source 的 request\_firmware)，不然就無法設定螢幕模式。
+    \item windowing 系統是指在上畫出矩形區域的程式庫。X11 就是一個使用一點一點
+      畫圖方式的 windowing 系統，包含。
+      \begin{itemize}
+        \item display server (X server) 負責接受應用軟體要求在 frame buffer
+          上放進像素資料，X server 的好處是他一開始設計就是跨網路的接受遠端
+          應用軟體的要求，但這也成為應用程式到 server 端跨太多層級，使得執行
+          效率低於不能跨網路的 display server。X11 早期是個在 user space 的
+          server，轉換應用程式要求到記憶體區塊的 driver 是 user space driver。
+          driver 裡面還有分層，例如
+          \begin{itemize}
+            \item Device Independent X (DIX)
+            \item Device Dependent X (DDX)
+          \end{itemize}
+          跟硬體有關的加速，上色 rendering　driver 都在 DDX 這層實做，目前 AMD
+          的 Radeon GPU 系列需要 firmware，DDX driver 才能順利使用。Display
+          server 也要統整溝通很多的 X client 的資源，分享，合作等等。
+        \item application (X client) 負責特定功能的應用軟體，應用軟體必須根據
+          各種功能邏輯，然後呼叫可能的圖形程式庫，最簡單 X 帶來的是 x tool kit
+          , xt 程式庫。
+        \item 除了最基本的畫出矩形窗子，後續的各種控制上層的圖形程式庫稱為
+          widget kit， 例如，button, menu 下拉列表，scroller bar 等等。
+      \end{itemize}
+    \item rendering 渲染，這個詞即使翻譯了，還是不知所云，這在美術作圖中，通
+      常前面只有素描，經由基本線條構圖而已，最後定案的圖像才會將光線，陰影，
+      顏色，材質 texture 呈現，這最後步驟稱為 rendering。
+      \\\\
+      而不同角度的光線，顏色漸層等等不同會產生不同結果，調整這些都必須經由計算
+      的，除了電腦可以快速不同 rendering 計算外，最後還需要將結果填進 frame
+      buffer 的記憶體中。 frame buffer 裡面的記憶體填上該有的資料，例如某一點
+      是藍色，在螢幕座標 (x,y) 的哪一點記憶體上就要改成藍色的數值，如果是圓形
+      填色，那就要負責在那個區域內所有記憶體都填上數值。
+      \\\\
+      所以 rendering 在電腦中，是很底層的工作，不光是美術作圖中的簡單最後工作。
+    \item rendering 系統跟最後 analog 生出的系統間是有一個斷層的，例如 3D
+      rendering 如果要交由 3D 印表機印出一個真實物件，也是必須把 rendering
+      產出的結果轉成各種機器有辦法解釋的輸入。一般現在標準是用 STP 檔案格式，
+      所以一些畫 3D 軟體裡面是直接把 rendering 結果能輸出成各種檔案格式的。
+      這就像是 \TeX 排版以前本來只能直接輸出成特定 Xerox 排字機，但後來抽象
+      化後，會有個中間輸出格式，dvi (device independent) 或 xdvi，再由此轉成
+      pdf, html, rtf 等格式，再交由能讀 pdf 的軟體呈現。
+    \item rendering 與 windowing 系統問題在於這裡沒有一個檔案格式而是直接
+      要輸出到 windowing 系統，然後這沒有標準，也就是說以往 X client 是自己
+      呼叫那些 X tool kit, widget kit，可是如果應用軟體呼叫 rendering 後，這些
+      結果必須自己轉換，主要是 rendering 系統的座標系 (0,0,0) 是自己心中虛擬
+      的，但是畫到 X 上的 Window，必須轉換一次畫布座標系，又長寬高是 5x5x5，
+      那單位是什麼，如果是公分，那在
+      螢幕上要顯示多大？在一個窗窗矩形裡面，又要顯示多大，如果使用者放大縮小
+      圖像，要怎麼顯示？如果使用者用 window manager 移來移去 window，那這圖像
+      又怎麼跑來跑去？兩者間必須要有一個轉換程式庫，把 rendering 的結果轉成
+      widget kit 或者 X server 要的直接輸入。
+  \end{itemize}
+
+  \subsection{硬體 driver}
+  早期硬體的設定是很煩人而且很危險，一個設定不對就螢幕燒毀機器報銷，現在已經
+  沒有這些了，幾乎裝完就自己溝通設定完成，而如果發現吃掉很多 CPU 資源，
+  那就是系統沒有用上硬體的 2D/3D 加速，而是用 CPU 與 VESA/VMWARE 的 xorg driver
+  ，不過現在最新的 Linux kernel 都有那些 GPU 的 driver 自動偵測使用。
+  之前 /etc/X11/xorg.conf 有硬體設定，類似
+  \begin{verbatim}
+Section "Monitor"
+          Identifier   "monitor0"
+          Option       "PreferredMode" "1280x1024_60.00"
+EndSection
+
+Section "Monitor"
+          Identifier   "monitor1"
+          Option       "PreferredMode" "1920x1080_60.00"
+          Option       "RightOf" "monitor0"
+EndSection
+
+Section "Device"
+    Identifier         "device0"
+    VendorName         "nVidia Corporation"
+    BoardName          "GeForce GT 220"
+    Driver             "nouveau"
+    Option             "Monitor-DVI-I-1" "monitor0"
+    Option             "Monitor-HDMI-1" "monitor1"
+EndSection
+
+Section "Screen"
+    Identifier "screen0"
+    DefaultDepth 24
+      SubSection "Display"
+        Depth      24
+        Virtual 3200 1080
+      EndSubSection
+    Device "device0"
+EndSection
+
+Section "ServerLayout"
+    Identifier          "layout0"
+    Screen              "screen0"
+EndSection
+  \end{verbatim}
+  這裡面定義了 2 個 monitor, 顯示晶片與 drvier，screen 是整個螢幕包括了虛擬
+  長寬，最後定義了 X server 的 screen 是哪一個。
+  但現在新的設定已經都不用這麼麻煩了，不過一些像 wacom 等輸出輸入裝備還是可以
+  在 /etc/X11/xorg.conf.d /usr/share/X11/xorg.conf.d 下設定
+  \\\\
+  而 xorg 2D ddx drivers 自己有開發的規格例如 VESA 的螢幕設定，virtual machine
+  vmware 的規格等是公開的，也有 Intel, AMD 都有密切合作 opensource driver。
+  使用 driver 呼叫特別功能，或者解碼，現代 GPU 需要 firmware 在
+  /lib/firmware 下有 image，如果 browser 無法播放 youtube 或者螢幕怪怪的，或者
+  X 沒有自動起來，有可能沒有裝到 firmware，如果有兩張顯示卡晶片不一樣，有的
+  distro 安裝程式只裝了安裝第一次使用的晶片 firmware，沒裝其他的 firmware。
+  \\\\
+  各公司也是有自己不 opensource 的 driver，必須知道相對應型號的 driver 名稱，
+  然後安裝相對應的 package。另外由於
+  不是由 Xorg 開發的driver, 所以 Xorg 不會去偵測他，必須自己產生
+  /etc/X11/xorg.conf，通常 package 裏面有工具幫忙產生。 以AMD/ati的 radeon
+  5700為例子，他的 driver 是 fglrx，以前沒有好的 opensource driver 時，在
+  debian 我們用 aptitude 找這個字串， 就可以找到 fglrx-driver, 裝他最後會告
+  訴要執行 aticonfig -{}-initial，就會產生 xorg.conf 才會啟動， nvidia 也是
+  類似的道理。 現在新的不用這麼麻煩，就直接裝相對應的 opensource radeon，
+  amdgpu driver 就好，連以前 xorg.conf 檔都不用了，如果手癢，也是可以去各公
+  司下載裝裝看 proprietary driver。
+
+  \subsection{OpenGL/MESA}
+  \href{https://www.opengl.org/}{OpenGL} 是公開的
+  \href{https://www.khronos.org/files/opengl46-quick-reference-card.pdf}{API}
+  ，用作 2D/3D 圖形的成型塗色等 rendering API。 數學上的 3D rendering 計算很
+  多是大量的統計數學與小數點運算，
+  一般的圖形 API 如果沒有特別使用輔助 GPU，那只能用通用型的 CPU
+  作運算，那會耗掉 CPU 的運算能量。而 GPU 的話，裡面的電路設計會對 2D 或 3D
+  的一些數學運算，例如座標轉換，光源投影等等有特別支援， 但是也要程式有呼叫
+  API 有用到才有用，以前各家硬體公司通常都會出自己版本的 OpenGL library，把
+  OpenGL 需要的運算轉成自己 GPU 的呼叫，不是用 CPU 運算能量。
+  \\\\
+  OpenGL 最早是 SGI 在 1991 年制定並公開的，但 SGI 跟其他 unix-like 一樣被
+  Linux 打殘了，2006 年後改由 non-profit 組織 The khronos group 接手維護，
+  並且在2014年又發展了 Vulkan 這本來叫 OpenGL Next 的 3D API。
+  \\\\
+  OpenGL/Vulkan 其實也是可以用純 CPU software 來實作，所以呼叫使用
+  OpenGL 的軟體不見得會比較快，有可能用到純 CPU software 的 library。Linux 中
+  有 Mesa 3D 這個實作，最早本來是純 CPU software 的 library，後來各家廠商會提供
+  自己的 Mesa library 檔，當安裝所謂私有公司 driver 時，會把自家檔案整個蓋掉系
+  統上原有的純 CPU software 實做程式庫，但最後 Mesa 小組跟 Intel, AMD 等公司合
+  作， 重新定義了一些架構，而有了 OpenGL 的各家 GPU driver 的動態支援，會自動
+  偵測下面 GPU，選擇適合的 mesa/vulkan 程式庫。
+  \\\\
+  以前要注意的是當安裝所謂公司私有專屬顯示卡 driver 時，他也會安裝 mesa 的
+  OpenGL library 檔案來讓使用 OpenGL 的上層 application 有加速的好處，這要小
+  心的是不同 mesa library 會蓋來蓋去的，所以以前有兩種不同晶片很麻煩， 如果又
+  重安裝系統 opensource 的 mesa ， 會把原來安裝特殊晶片的 mesa 給蓋掉，所以如
+  果真的手癢去公司下載，要小心這些 user space 的程式庫。
+  \\\\
+  現在 kernel 也提供 user space 可以利用 Linux 的 Direct Rendering
+  Infrastructure (DRI, kernel 內的 DRM 模組)，相對應的 DRM 程式庫來直接使用
+  GPU，因為 GPU 的 instruction 不會是光為了 3D 而已，他本質上是統計數學，所以
+  不用 mesa/vulkan 的呼叫，改直接呼叫 DRM 也可以。
+  \\\\
+  mesa 現在不僅提供 OpenGL 也提供 Windows 的 Direct3D API 或其他公開的 API，
+  所以正常講起來，除了呼叫 OpenGL 寫的電玩可以快速在 Linux 上移植過來，如果
+  電動玩具是呼叫 Direct3D 的也應該能在 Linux 上編譯起來才對，只是不曉得裡面有
+  什麼很大困難度，不過很多圖形處理現在也都在瀏覽器上用 HTML 5 Canvas 畫布處理，
+  2D 3D 的 WebGL/WebGPU API 標準，光用 Javascript 就可以做得很驚豔。
+  \\\\
+  OpenGL 的 API 跟圖形生成運算有關，染色，轉換等等，他並沒有跟顯示的窗窗系統
+  有關的API，不像 DirectX 跟 MS windows 的直接關係，所以如果應用程式呼叫
+  OpenGL 那產出的結果必須對應到 Window 系統程式庫的輸入，是還可以加上一層對
+  應關係的 library 幫助程式設計師，不需要自己苦苦的計算轉換，OpenGL 在跟 MS
+  Windows 的轉換程式庫叫做 WGL，跟 X Window 的關係有舊的 GLX，與更新的
+  khronos group 提的 EGL (Vulkan 跟 X) library，更高階的 GLFW 與 Clutter
+  toolkit 使用了 OpenGL 呼叫也包括了鍵盤，滑鼠等工具的程式庫。
+  \\\\
+  由於這麼多新的東西，所以以往規格都有 exntension, revision 等新加進的規格與
+  功能，例如 X11 的 randr (resize and rotate) 是 X11 的 extension 用來重新設
+  定 root window 的大小，還可以支援多個螢幕，螢幕旋轉等。
+  \\\\
+  一些硬體上的工具
+  \begin{verbatim}
+# glxinfo : 看目前OpenGL的設定狀況是用哪個GPU。
+# xrandr  : RandR 規格，看卡上螢幕的接頭輸出狀況與設定。
+  \end{verbatim}
+  除了所謂的 2D 3D 的畫圖能力外，目前很大的應用也有 Video 的應用，video的格式
+  解碼 (如 mpeg4, H.264, WMV 等) 與播放流暢程度的 streaming 能力，也被很多新的
+  GPU支援， 各家也丟出公開的 API 讓上面的 software 如 VLC 等播放軟體使用，如果
+  沒有使用底層的播放硬體加速，那解碼與播放就一樣要用 CPU 來運算，目前有名的 API
+  有
+  \begin{itemize}
+    \item Nvidia 的 VDPAU
+    \item Intel的VA-API,
+    \item Microsoft DirectX Video Acceleration (DXVA)
+    \item opensource 有個公開 VDPAU (Video Decode and Presentation API for Unix)
+      是base在Nvidia的硬體 PureVideo 所歸納整理的處理所發展的API。
+      所以有的libvdpau\_xxxx.so也是廠商提供的video解碼library。
+    \item The khronos group 的 OpenMAX, OMX.
+  \end{itemize}
+  總之，現在很方便
+  \begin{itemize}
+    \item 2D 裝 Xorg 的 DDX driver
+    \item 3D 裝 mesa/vulkan driver (應用程式用哪種程式庫決定)
+    \item 3D 還可以有 DRM 設定，但各家 GPU 公司有其獨門設定，這比較麻煩。
+    \item 解碼 裝 vdpau driver
+  \end{itemize}
+  一個可能應用程式的呼叫途徑
+  \begin{center}
+  \includegraphics[width=\textwidth,height=0.6\textwidth]
+    {images/gstack.png}
+  \end{center}
+  這只是可能，有的軟體根本就不需要 3D，就可能根本不會走 mesa/vulkan 途徑，
+  不需要 3D 的，可能呼叫 gtk, 可能呼叫 qt，可能呼叫 motif，可能直接呼叫
+  x tool kit，而 3D 軟體也有可能走 DRM 直接呼叫， 所以都有可能，都看應用程式
+  怎麼呼叫 API。
+  \begin{verbatim}
+  freeCAD -> mesa -> egl -> X -> drm -> kernl -> gpu
+                      |
+                      +-> drm -> kernel
+
+  app -> X -> framebuffer
+  app -> gtk -> X -> framebuffer
+  app -> vdpau -> framebuffer
+  ....
+  \end{verbatim}
+
+  \subsection{X11 安全機制}
+  X 的安全機制不是很好，原始是沒有 encrypt 的網路，但如果碰到類似這樣的錯誤
+\begin{verbatim}
+Xlib: connection to ":0.0" refused by server
+Xlib: No protocol specified
+\end{verbatim}
+  就是 X server 不讓某 X client 程式跑起來。X server 上面的安全機制有幾種授權
+  方法來讓遠端 X Client 程式使用 X server:
+  \begin{itemize}
+    \item Host\\
+      這就是xhost, 也就是X server 上用xhost + 192.168.100.100 這樣的方式來讓
+      192.168.100.100 的使用者使用 X server.
+    \item Cookie
+      \begin{itemize}
+        \item 在\$HOME/.Xauthority 或某個檔案裡面設定一些 cookies 來讓 X server
+          允許遠端Client連結，有 xauth list 可以看出來。.Xauthority 是內定使用的
+          cookie 檔，但實際上要去看 X 跑起來的 -auth 用的是哪一個。可以使用
+          XAUTHORITY 環境變數指定。
+        \item 目前 cookie 有兩種形式，MIT-MAGIC-COOKIE-1與XDM-AUTHORIZATION-1,
+          用xauth list可以看出來。
+        \item Cookie 的建立在於display manager, 或者 startx 這種一開始啟動 X
+          server的程式。
+      \end{itemize}
+    \item 自己產生cookie
+      \begin{itemize}
+        \item xauth generate :0 . trusted
+        \item xauth add \${HOST}:0 . 123456789A
+      \end{itemize}
+    \item User 這比較少用
+    \item Tunneling\\
+      這就是自己本身在 X terminal 下(所以自己就是 Xserver)，ssh -X 連到遠端後，
+      ssh 會在 .Xauthority 建立cookie, 並且遠端的 xauth -v 時，會看到使用的
+      cookie 檔變成\$HOME/.Xauthority，自己X server 就允許對方的 X clients 輸
+      出到自己這邊來。
+  \end{itemize}
+  除了\ .Xauthority 是用來允許 Client 跟 Server 間的連結，\ .ICEauthority
+  是用來允許 Client 跟 Client 之間的溝通用的 cookie. 有些 X Client，他可能會
+  想改變其他 X Client 的資料，這時必須在 \ .ICEauthority 下有相同的 cookie 才
+  行。這些 cookie 都是程式間利用 X 的 API 寫進去的，所以最好不要亂動這些
+  cookie。
+
+\section{遠端 X client}
+除了本地端直接跑一個 X client 外，也可從遠端跑，先在
+local (假設是 10.10.10.10)，用 xhost + 表示允許任一 client 跑， 遠端再設定
+DISPLAY 環境變數，這是一個所有 X client 都應會支援的參數， 由 host:screen
+格式定義，每個機器可以跑很多 X server 在不同 screen 上的，沒設定 host 表示
+local 端。
+\begin{verbatim}
+user@local $ xhost +
+user@remote $ export DISPLAY=10.10.10.10:0
+user@remote $ firefox
+\end{verbatim}
+X 以前是沒有加密的，所以在網路上是不安全的，現在可以用 ssh X11 forwarding
+過去遠端，先確定 sshd 是有打開 X11 Forwarding 的，檢查 /etc/ssh/sshd\_config
+要有
+\begin{verbatim}
+X11Forwarding yes
+\end{verbatim}
+有的 distro 像 debian 的網路往往內定也有 ipv6，這會導致很多問題，如果有問題，
+先關掉 ipv6 只用 ipv4
+\begin{verbatim}
+AddressFamily inet
+\end{verbatim}
+ssh 加個 -X 或者 -Y
+\begin{verbatim}
+user@local $ ssh -X remote
+user@remote $ firefox
+\end{verbatim}
+而 Linux, BSD （包含 Solaris, 蘋果 OSX）本身就有 X 了，所以麻煩的是 X
+的 firefox 要在 Microsoft Windows 上看到。這時要先在 Windows 上先裝 X
+server，可以有
+\begin{itemize}
+  \item \href{http://sourceforge.net/projects/xming/}{Xming}
+  \item \href{http://cygwin.com/index.html}{cygwin}也有喔
+  \item \href{http://mobaxterm.mobatek.net/}{mobaxterm}是同時有 X server
+    跟一個 terminal 程式。
+  \item \href{https://sourceforge.net/projects/vcxsrv/}{VcXsrv}
+  \item \href{http://sourceforge.net/projects/freexer/}{FreeXer}
+  \item \href{https://www.starnet.com/xwin32/}{xwin32}是商業要錢的
+\end{itemize}
+
+  \subsection{remote session}
+  之前使用 X server + ssh -X 的方法是可以使用 X application，可是常有的狀況
+  是我們需要一個 Session，這個 Session 永不會斷掉，即使我們先切斷了連線，之
+  後再連上這個 Session 還是跟之前狀態是一樣的。遠端存取一個 X session，通常
+  可以用
+  \begin{itemize}
+    \item VNC\\
+      這個就是 Linux 去裝vncserver, realvnc 或者 tightvnc 就好了。VNC 從
+      TCP port 5900 開始，:0 screen 是5900，:1 screen 在 5901，在
+        \~{}/.vnc/ 下有個別的設定，例如可以設一個 passwd
+        \begin{verbatim}
+$ vncpasswd > ./vnc/passwd
+        \end{verbatim}
+        啟動 vncserver 主要會去跑 \~{}/.vnc/xstartup，這主要是 session
+        wrapper script，可以用傳統 startx 方式一個個叫出 xrdb, xset 等
+        設定程式， 想要的 term, WM 等 X client 或直接叫出其他的 session
+        wrapper script，不要忘了 chmod 755
+        \begin{verbatim}
+startxfce4 &
+        \end{verbatim}
+        啟動跟消滅
+        \begin{verbatim}
+$ vncserver # 這會啟動下一個空的 screen :0, :1 ...，可啟動多個
+$ vncserver -kill :1
+        \end{verbatim}
+      \begin{itemize}
+        \item Windows 裝一個 VNC viewer 去連，Linux 上也是裝 vnc viewer。
+          \begin{verbatim}
+$ vncviewer 10.0.0.45:2
+$ vncviewer 10.0.0.45::5903
+          \end{verbatim}
+        \item lightdm 有支援 VNC server，裝完 tightvnc 要來設定
+          /etc/lightdm/lightdm.conf
+          \begin{verbatim}
+[VNCServer]
+enabled=true
+command=Xvnc -rfbauth /etc/vncpasswd
+port=5900
+listen-address=localhost
+width=1024
+height=768
+depth=24
+          \end{verbatim}
+      \end{itemize}
+    \item XRDP\\
+      Linux 上 裝 xrdp + vnc 的 package，
+      這個就是 Widnows 上直接用 remote desktop 或者Linux上的remote desktop
+      client, remmina.
+      \\\\
+      新的 gnome, kde 也都有內建 RDP server，應該用 RDP client 也能直接連上。
+    \item XDMCP\\
+      XDMCP 是 X 上標準的 protocol，遠端的 display manager, dm
+      只是一個X client，他必須提供 XDMCP 的服務，所以變成一個 xdmcp 的 server，
+      走udp 177，而溝通的 X server 這邊變成是一個 xdmcp 的 client，從 6000 開始
+      的port，是 6001, 6002....上去的，所以如果有防火牆之類的請打開。XDMCP 沒有
+      加密不安全。
+      \begin{itemize}
+        \item 在一般 Linux 上， 遠端 display manager 必須提供 xdmcp，
+          \begin{itemize}
+            \item 在 lightdm /etc/lightdm/lightdm.conf
+              \begin{verbatim}
+[XDMCPServer]
+enabled=true
+              \end{verbatim}
+            \item 在 gdm3 /etc/gdm/gdm.conf
+              \begin{verbatim}
+[xdmcp]
+Enable=true
+HonorIndirect=true
+              \end{verbatim}
+          \item 自己這端的X需要打開權限xhost + 10.100.10.100
+          \item X -query 10.100.10.100 :1 表示在自己這端新開一個 X server 在
+            display :1號上，通常就是 ctrl-alt-F8，這時會顯示遠端的 login 畫面。
+          \item Xnest -query 10.100.10.100 -geometry 640x480 :1 表示開一
+            個新的 X server，但是開一個窗子而不是在虛擬 tty 上開一個display。
+        \end{itemize}
+      \item 在一般Windows上，還是要裝X server，
+        如果是 Cygwin 跟上面一樣就是一般 Linux 的 X 命令用法，如果是其他的如
+          Xming 則會有一些 GUI 可以設定。
+    \end{itemize}
+  \end{itemize}
+  在 80 年代末，90 年代初，也有公司想仿效傳統 terminal 公司，用簡單硬體便宜
+  做出 X terminal，上面只要執行完整 X server，就能遠端登入使用一個完整 UNIX
+  系統，稱為 thin client，最後想當然爾，失敗了，主要是 PC 硬體太快速變化太便
+  宜了，很多人的 mind set 還停留在 70, 80 年代， 在虛擬機器時代，或許可以重
+  作 spice thin client 給公司用，是賣點但也不會成功吧。
+
+\section{Wayland}
+過去 X 的架構有點複雜，所以後來有人想要改進， Wayland 是一種 display server
+的新 protocol， 加強 protocol 的安全機制， 也希望讓打電動也能快一點，拿掉 X
+的網路透通執行能力，X 的 rendering 都在 display server 做掉，Wayland 是
+client 進行 rendering，除非 Wayland 有實做選擇性的 xdg-decoration protocol 才
+能 display server 做 rendering。
+\\\\
+使用新 procotol 的 display server 叫 compositor， compositor 的實做本身就要有
+Window manager (composition 功能)，不需要額外跑一個 window manager，使用
+waylnad 的 client，自動獲得 compositor 的 WM 管理， 所以 wayland compositor
+等於以前的 X server + window manager 的本地端版本。
+\\\\
+基本 Wayland 的目標就是個人使用的 desktop GUI 執行環境的加速改良，重點有
+\begin{itemize}
+  \item 過去的 X 啟動順序與元素分類是一樣適用\\
+    也就是 DM 啟動 display server, greeter, session manager 順序還有這些元素
+    都一樣，負責圖形界面的程式庫 widget set toolkit library 還是一樣。
+  \item 過去 X 的硬體, windowing 理論與 API 使用一樣適用\\
+    過去 X 用的 kernel KMS 與 DRM 還有 GPU, 3D OpenGL API 還是一樣成立。只是
+    由於以前是網路透通，所以負責對 frame buffer 記憶體填上數值的 rendering 工
+    作都交給 X server，這會拖垮整個工作效率。現在應用程式 display client 直接
+    呼叫 Kernel 的 KMS 與 DRM，或者直接 3D 的 MESA/EG/Vulkan 的 API 來做 memory
+    buffer 的 rendering，不再透過 display server，另外 X 以前裡面的 DIX DDX
+    driver 是屬於 X 特有的，也不再使用。
+  \item compositor 的工作變成是負責鍵盤，滑鼠的輸入，只接收各個 client 的
+    buffer 完成位址，收集完就是 composite，提供 client 能存取某圖點的能力，
+    顯示在螢幕上，並且能做 window manager 的移動，縮小，放大等功能。
+  \item 終端使用者感受的差別有
+    \begin{itemize}
+      \item compositor 是 display server + window manager，所以以前 window
+        manager 只要有支援 display server 的 wayland protocol，就直接變成
+        compositor，像 gnome 的 mutter，KDE 的 KWin 等傳統 WM。
+      \item 拿掉複雜又層層呼叫的網路，這也讓很多人不爽的是不能像以前 X 一樣到處
+        網路執行，X11 Forwarding 不能用了，不過 Wayland 對這說法是這用 VNC 之類
+        的解方就可以了，不需要是 display server 的功能。
+      \item 輸入法 protocol 直接考量在 wayland protocol 內，不用設定環境
+        變數像 \verb=GTK_IM_MODULE= 這種東西，不用區別 GTK, QT ... 的 IM 支援
+        ，只要是 wayland client 都直接用，也不用一定要在所有 client 前
+        啟動 IMF，直接任何時刻啟動 IMF，例如 fictx5，就統統都有輸入法可用。
+      \item 由於不是 X 了，所以\ .xinitrc\ .xserverrc 這些執行可能會失效，基
+        本上新的 compositor 應該都會遵守 XDG 的那些規範，所以自己想要啟動後執
+        行一些程式，可以自己寫 \ .desktop 檔放在 autostart 目錄下，不然就是要
+        去看這個 compositor 的解說怎麼做。
+    \end{itemize}
+  \item 現在的 toolkit 程式庫多有支援 wayland，只要不用古老的 X toolkit，
+    widget set 程式庫底層呼叫只不過換了 wayland protocol，上層使用 widget set
+    的應用軟體只要不是直接呼叫 X protocol 的，應該在 2020 年以後的應用軟體都可
+    以。
+    \begin{itemize}
+      \item gnome/gtk 3 內定用 wayland，設環境變數 GDK\_BACKEND=x11 使用 X。
+      \item kde/qt 5 設 QT\_QPA\_PLATFORM=wayland 使用，或使用 qt 5 的應用程
+        式會有一個 -platform wayland 的選項。
+      \item SDL 這是 qemu 使用的 toolkit 呼叫，SDL 3 以後有 wayland 支援。
+      \item clutter 設 CLUTTER\_BACKEND=wayland。
+      \item GLFW 設 XDG\_SESSION\_TYPE=wayland。
+      \item ElectronJS 這是使用 Javascript/TypeScript 的 GUI toolkit，會轉換
+        TypeScript 的程式變成 X/wayland 的呼叫，連結底層的 C call 到底下不同
+        CPU 執行，38.2 版以後有支援，內定是用 X11，像 vscode 使用 ElectronJS。
+      \item Java Swing 目前還沒有 wayland 支援，eclipse 使用 Swing。
+    \end{itemize}
+\end{itemize}
+
+wayland project 有實做一個叫 weston 的 compositor 做為大家的參考使用，而為了
+讓那些繼續使用 X protocol 的 X client 能跑，有一個 Xwayland 的 X server 可以
+執行。 系統起來環境變數 \verb=XDG_SESSION_TYPE= 會等於 wayland， 目前會有一個
+compositor，有的也會多帶一個 Xwayland，如果沒有 Xwayland 執行，那就整個環境都
+是 wayland protocol，如果有 Xwayland daemon，那就 application 可能是兩種情形，
+要看是否一個 application 是用 X11 還是 Wayland，跑 xwininfo，如果指到的 window
+程式有些 windows info 產生，那就是 X client。
+\\\\
+除了 mutter, KWin 外，有些新的 compositor 像 sway, labwc, hyprland 等可以選用
+只是 sway, hyprland 都是 tile 形式的，都比較靠熱鍵。
+
+  \subsection{ArchLinux terminal 啟動的 hyprland}
+  以目前 archlinux 來使用簡單 wayland，安裝 Hyprland 這個 compositor
+  \begin{verbatim}
+# pacman -S hyprland dolphin kitty wofi qt6-wayland qt5-wayland \
+  waybar pulseaudio pavucontrol \
+  xdg-desktop-portal-hyprland portal-kde-agent ttf-font-awesome
+  \end{verbatim}
+
+  從 terminal login 非 root user 啟動 compositor
+  \begin{verbatim}
+$ hyprland
+  \end{verbatim}
+  設定在 \~{}/.config/hypr/hyprland.conf，dolphin 是檔案 manager, kitty 是
+  terminal, wofi 是程式執行, waybar 是桌面 plugin 小圖示條。
+  \\\\
+  hyprland 是個 tile 形式的 compositor，依靠熱鍵做事，在 conf 檔搜尋 bind，可以
+  找到。 Super 鍵在 PC 上是 Alt, Mod 鍵是Window 鍵，但還是要看 conf 檔怎麼設。
+  \\\\
+  以下是目前 archlinux 裝的 hyprland 的熱鍵，在不同 distro 可能不一樣。
+  \begin{itemize}
+    \item Alt-Q 會叫出 kitty
+    \item Alt-M 會離開 hyprland
+    \item Alt-C 把目前窗子關掉
+    \item Alt-1 Alt-2 ... 到別的 workspace 去
+    \item Alt-shift-1 Alt-shift-2 ... 把窗子移到 workspace 去
+    \item Alt-mouse 可以移來移去 Window
+    \item Alt-arrow 到別的 window 去
+  \end{itemize}
+
+  \subsection{Debian lightDM 啟動的 xfce4 + labwc}
+  這個 hyprland 是從 terminal 啟動的，如果要從 DM 來啟動， 在 XDG 規劃是 DM 從
+  /usr/share/xsessions 與 /usr/share/wayland-sessions 讀取\ .desktop 檔案，顯示
+  所有可用 session manager，裡面的 Exec 命令執行接下來程式。greeter 也需要畫面
+  也需要 display server，所以是 display manager 啟動 greeter 前，就先起動了
+  X server 或 wayland compositor，有的 greeter 是 wayland native support 的，可
+  以直接跟 wayland compositor 溝通，有的還不行的話，還先叫出 X11 server
+  ，或要先透過 Xwayland， 總之是 display manager 去啟動了不管是 X 或 wayland
+  compositor 的 display server 才有 GUI 畫面可用，而這啟動是兩段式的在 greeter
+  login 期間與進入 user session 期間，以 lightdm 來說會先用 X11 給 greeter
+  ，login 後再砍掉 X11 啟動設定的 session wrapper script。
+  \\\\
+  進入 session 後，wayland 目前沒有像 X 過去的 xinit, startx 命令與其對應的
+  \~{}/.xinitrc 與 \~{}/.xserverrc，就只是一個執行程式的設定，看來這個設定也應
+  該標準化才是。除了 hyprland，目前有些 desktop 環境的 window manager 是直接有
+  wayland 支援，像 KDE plasma 的 KWin，但像 xfce4 的 xfwm4 雖想要支援，但目前
+  4.20 只是單純 X11 window manager，如果使用 xfce4 的 desktop 環境則要額外安裝
+  與先啟動一個 wayland compositor 做為 display server，在目前 debian 的 lightdm
+  下看到的 xsession wrapper scrtip 是會去呼叫 labwc 這個 compositor，這個
+  script 會設定一些像 gtk QT 使用 wayland 的環境變數，但輸入法沒有呼叫，labwc
+  是 stacking 的 WM，傳統使用的人比較舒服，看來跟原本 xfwm4 很像就是。
+  \\\\
+  進來 compositor 的初始是沒有標準化的，又要根據不同 compositor 去看如何設定，
+  而輸入法 fcitx5 在 wayland 內，就可以不用設定 \verb=GTK_IM_MODULE= 等環境
+  變數，直接執行即可，這可以放在 XDG 的 autostart，或者 labwc 的啟動設定，
+  在 man labwc-config 有說明， 所以整個流程 script debian 還沒有做到很好，即使
+  裝了 labwc 使用也不是很順利轉換原有 X11 設定。
+
+\section{其他使用情境}
+個人使用時， 有些 Windows 的習慣軟體想要繼續使用，例如裝 GUI 給長輩使用，
+可能希望像 PC 那樣不要密碼就能進入，或者有些 Windows 軟體電玩想繼續用等等。
+
+  \subsection{autologin}
+  不須密碼就能進入， 這必須靠 display manager 的 autologin 設定， 這主要是所
+  有需要用到 authentication 的應用程式都會在裡面呼叫 pam 程式庫，會用到
+  security 的 pam 模組設定在 /etc/pam.d/，這裡面是由各 distro 自己寫的，所
+  以不同 distro 就不同，還要搭配 display manager 本身設定，因此
+  隨著 distro 跟 display manager 的設定不同，要去查各家有各家的設法。
+
+  \subsubsection{lightdm 在 debian}
+  debian 的 lightdm 下的 pam 在 /etc/pam.d/lightdm-autologin 已經做完成了
+  只要在 /etc/lightdm/lightdm.conf 設定
+  \begin{verbatim}
+[Seat:*]
+...
+autologin-user=xxx
+autologin-user-timeout=0
+  \end{verbatim}
+  lightdm 基本上就是這兩個設定而已，在其他 distro 也是一樣。
+
+  \subsubsection{SDDM 在 fedora}
+  fedora 內定用 SDDM+KDE(plasma)，然後他也有 /etc/pam.d/sddm-autologin，
+  所以 SDDM 已經有設定，只要改 /etc/sddm.conf
+  \begin{verbatim}
+[Autologin]
+...
+User=xxx
+...
+  \end{verbatim}
+
+  \subsubsection{gdm 在 archlinux}
+  GDM 必須改 /etc/gdm/custom.conf
+  \begin{verbatim}
+[daemon]
+AutomaticLoginEnable=True
+AutomaticLogin=username
+  \end{verbatim}
+  不過根據最近看的結果是，新版一點的 display manager 不約而同都會使用
+  /etc/pam.d/xxxdm-autologin 這樣的自訂 service，然後只要設 display manager
+  的 autologin 設定就好了，不像以前要自己去改 /etc/pam.d 下的設定，所以
+  好像跟 distro 無關了，只跟 display manager 設定有關。
+  \\\\
+  這個設定完後，要小心 screen saver locking，有的螢幕保護程式過段時間再啟動 X，
+  沒有設定的話，是會要密碼的，所以如果想真的完全沒密碼，不是拔掉螢幕保護，
+  就是要設定不問密碼。
+
+  \subsection{Wine 與 Bottles}
+  所謂跨平台，以前在軟體廣告詞上好像很了不起，但說穿了就是有沒有大神在不同平台
+  上實做那個底層工具，不斷做轉換轉換再轉換，只是以前沒那麼多人做轉換，現在
+  很多人做轉換工具而已。
+  \\\\
+  要在 Linux 上好像能執行 Windows 程式，幾種方法
+  \begin{enumerate}
+    \item 原生 Linux 程式，只是皮，UI 長一樣而已。例如 perl, python, Java，
+      firefox, chrome ...。這些程式要在兩邊都經由編譯產生不同 OS 執行檔。
+    \item 在某個程式語言解讀之上所製造出來的程式, 例如之前 perl, python, java
+      等底層已經先用 C 寫出不同平台的原生工具與相對應所需要程式庫了，則基於
+      perl, python, java 寫的程式也多能跑起來，只是用一個原生軟體解釋一群字串
+      檔而已。像 node.js/ElectronJS 是 javascript/typescript 的系統呼叫程式庫
+      與 GUI 程式庫提供者，所以 vscode 基於這些程式庫寫的就能跑了。通常 script
+      或 Java 程式都是這樣。
+    \item 做個 Linux 程式能解讀 Windows 執行檔，就像圖檔 jpeg, gif 格式能被
+      解讀，這 Windows 程式呼叫的副程式名，重新 Linux 實做一遍，這通常就是
+      Windows 系統與他開發工具的程式庫例如 MFC, .Net，DirectX 等裡面成千上萬
+      的呼叫名要重做，使用 Wine project 下的程式庫與工具執行真的 Windows 程式。
+    \item 用虛擬機器，真的裝一個 Windows，則所有執行都在虛擬機器上，真的原生
+      Windows 程式，在 Linux 使用 qemu，但裡面卻是真實的 Windows 系統。
+    \item 用 remote desktop，例如 RDP, VNC 那樣看起來好像在跑 Windows，但只是
+      畫面是遠端的 Windows 機器而已。
+  \end{enumerate}
+  也就是說程式執行有很多層，只是哪個工具在哪一層做轉換而已，例如虛擬機器，就是
+  在最底層做的轉換， 第一在於應用軟體實做時，有沒有刻意裡面把 UI 跟其他部份分
+  開寫，編譯時要做出不同平台執行檔，像 autocad, photoshop, line, MS office 他
+  們就沒有，但他們卻有在蘋果上面有原生軟體，所以不是不能，可能因為維護人力成本
+  公司政策等問題就不做， 第二選項在於只侷限於使用這些語言，如果應用軟體是
+  Window 編譯原生執行檔就無法執行。 第三的問題在於這些重做沒有辦法真的完全模
+  仿這些程式庫呼叫行為，容易出現 bug。
+  \\\\
+  虛擬機的問題在於 emulator 轉換執行效率慢，尤其如果有特殊硬體需求，最後遠端
+  只是圖形看到而已，是最無聊的，既然都要有個 Windows 真系統了，何不就用
+  Windows 就好。
+  \\\\
+  PlayOnLinux, Lutris, Bottles 等計畫做了好用的圖形界面管理 Wine，讓執行，安裝
+  等工作也能比較簡單的在 Wine 上使用， 他們有自己的軟體庫 (repository)，所以在
+  上面搜尋安裝 Windows 程式，不過他們的面向主要是電玩族群 Game 的程式搜尋。
+  \\\\
+  除了 Wine 以外，基於 Wine 的變種計畫
+  \begin{itemize}
+    \item CrossOver 一家叫 CodeWeavers 的公司聘請了 Wine project 的成員，發展了
+      自家公司支援的 CrossOver 版本。
+    \item Proton 而電玩平台 Steam 的母公司 Valve 基於 Wine 另 fork 了 Proton 這
+      個計畫， 他們引進了一些只有在 Linux 上特有的方法來促進效率，這個版本讓
+      steam 電玩執行的更好，他們也有很漂亮的 SteamOS 電玩安裝畫面系統。2023 年
+      一個以 fedora 為底，加上這些元件組成的 bazzite distro，安裝完就是台電玩
+      平台。
+  \end{itemize}
+  裝了 Wine 後，東西都在 .wine 下面，這個目錄稱為 prefix，用環境變數 WINEPREFIX
+  指向他
+  \begin{itemize}
+    \item 執行用 wine xxx.exe 就可以
+  \begin{verbatim}
+$ wine notepad
+$ wine Firefox\ Installer.exe
+  \end{verbatim}
+      wine 也本身
+      \href{https://gitlab.winehq.org/wine/wine/-/wikis/Commands#programs}
+      {帶有程式}，模仿 Windows 上的控制台等等小程式， 像 notepad，
+      control 與 uninstall 可以安裝解除安裝軟體，winecfg 可以設定 wine。
+    \item 想要用 win32 程式，使用環境變數 WINEARCH=win32|win64 變換。
+    \item 桌面捷徑 在 \~{}/.local/share/applications/wine/Programs
+    \item 字型 在 \~{}/.wine/drive\verb=_=c/windows/Fonts
+  \end{itemize}
+
+  \subsection{multi-seat 系統}
+  所謂 multiseat 系統就是一台 computer 能同時提供多人實體輸出入界面的系統，
+  一個 seat 就是一個座位，包含螢幕鍵盤老鼠音響麥克風等設備。 以前的 computer
+  接上很多台 terminal 說是 multi-user，但不是 multiseat 系統在於 /dev/ttyS 出
+  去的遠端 terminal 是要有軟體控制的，等於是兩個不同系統在溝通，而 multiseat
+  是這些設備通通都是由 PC 單一機器裡面的軟體搞定輸出入，完全不是使用另一台機器
+  靠著 protocol 來連上， 傳統 /dev/ttyS 也無法傳遞聲音麥克風，傳統的
+  computer/terminal 的多 terminal 是用 PC Linux 上的 /dev/ttyS ，但 multiseat
+  上的使用是要用 /dev/tty 來做到的，所以即使像 VNC, Windows RDP, 虛擬機器
+  spice 都不是 multiseat，只有虛擬機器硬體 passthrough 算 multiseat。
+  \\\\
+  text console 以前很早就有 virtual teminal VT, /dev/tty1, tty2 ...，這以前
+  就有的，logind 就是在做這樣的多 session 管理，基本上就是要管理
+  從不同設備 login 進來的 user session, 追蹤等等功能， 後來改由 systemd 的
+  systemd-logind 來服務。用 loginctl 命令來跟 logind 溝通， 來了解目前系統上
+  device/seat 的設定，如果辦公室真的很窮，或現在 PC 超強，為了環保，減少不必
+  要的浪費，可以使用 multiseat。
+  \\\\
+  以前 X 要支援 multiseat 的問題在於顯示卡音效的輸出如何能區別，以前方法有
+  \begin{itemize}
+    \item 在一個 host X server 上，跑多個 Xephyr servers (or Xnest)，Xephyr
+      是一個在 X 上疊加上去的 X display server，但這種辦法無法直接用 3D 加速
+      OpenGL，不是最佳解方。
+    \item 必須撰寫 /etc/X11/xorg.conf，裡面有一個設定是 ServerLayout 可以選擇
+      鍵盤，螢幕輸出，裡面有設定 MatchSeat 並啟動 X 有 -layout 與 -seat。
+  \end{itemize}
+  有了 systemd-logind 後，用 udev rule 設定好 seat 與 硬體的連結，systemd 會
+  自動在嘗試在每個 seat 上關聯的 tty 輸出輸入，啟動 getty 或 display manager。
+  \\\\
+  loginctl 基本使用
+  \begin{verbatim}
+  $ loginctl list-sessions
+  loginctl list-sessions
+  SESSION  UID USER  SEAT  LEADER CLASS   TTY IDLE SINCE
+      2 1000 cyril seat0 992    user    -   no   -
+      3 1000 cyril -     1003   manager -   no   -
+
+  2 sessions listed.
+  $ loginctl show-session 2
+  $ loginctl session-status 2
+  $ loginctl list-seat
+  $ loginctl seat-status
+  $ loginctl enable-linger
+  \end{verbatim}
+  enable-linger 是告訴 systemd 即使這個 user logout 或系統 shutdown 了，
+  但保留原本原本的 process 與 service daemon， 則他下次 login 時，雖然不同
+  session，但這些 process 還是持續執行，這好處是以前如果 logout了，shell 執行
+  的 background 程式是會被砍掉的，雖然是可以調整的但 shell 離開時通常會送
+  SIGHUP 給所有的 child， 以前只能用 nohup 來讓程式不理會 HUP signal，現在
+  用 loginctl 則也不會砍掉。
+  \\\\
+  關鍵包含 systemd-logind, pam 模組，udev 啟動設定
+  \begin{itemize}
+    \item 每個設備在 Linux 中等於有一個 ID，每個都只是一個輸入輸出 port，不
+      管顯示卡上即使有 vga, hdmi, display port, usb4 等接頭，對於 Linux 來
+      說就只是有個硬體 ID 指向他而已。尤其現在 PCI, USB 等週邊設備，對於 OS
+      來說更是簡單。
+    \item 把某些設備 ID 用一個叫 seat 的單位 group 包裝起來。每一個 device
+      一次只能 assign 給一個 seat，沒有 assign 的 device 自動給 default
+      seat 叫 "seat0"。
+    \item 在 pam 模組，會有一個 \verb=pam_systemd.so= 的設定，會讓所有應用程式
+      檢查是否有權力存取 device，systemd-logind 負責所有 device 的 ACL，只
+      允許應用程式存取是 active 的 session 關聯到這個 seat 的設備，對應用程
+      式來說是 transparent 的。
+    \item udev 是產生 user device 的機制，當 device 被創造時， 有個內定的
+      udev rule 會設 TAG 值
+      \begin{itemize}
+        \item uaccess 表示這 device 可以被 user access。
+        \item seat 表示 device 是允許設給 seat 的，有的 device 像網路卡，是
+          不會設 seat 的。
+        \item master-of-seat 表示這 device 是某 seat 的 master。如果一個 seat
+          沒有 master-of-seat，則用 loginctl seat-status 命令是看不到這個 seat
+          的，如果一個 seat 裡面有設任何 graphics 或 drm type 的 device，則自
+          動會被貼上 master-of-seat。 例如先 attach 沒有用的 usb2 到 seat1，
+          再用 seat-status 去看會再也看不到 usb2 了，如果這上面有另一隻滑鼠，
+          則會發現滑鼠失去效用了。
+  \begin{verbatim}
+# loginctl attach seat1 /sys/devices/pci0000:00/0000:00:1a.0/usb2
+# loginctl seat-status
+  \end{verbatim}
+      \end{itemize}
+      用 udevadm 去看不同 sys 下 device 可以看到 TAG 值，網卡是不能設 seat 的
+      \begin{verbatim}
+# udevadm info /sys/class/net/eno1/
+# udevadm info /sys/class/input/input1/
+      \end{verbatim}
+      device 的 Attribute
+      \begin{itemize}
+        \item \verb=ID_SEAT= 字串表示設給某 seat 名，如果沒值，則設給 seat0。
+        \item \verb=ID_AUTOSEAT= 設成 1 表示自動根據 udev device path 生成
+          新的獨立 seat<udev-dev-path>，這是像 USB hub 插進系統時，hotplug
+          隨插隨用設備需要產生 的 seat。
+      \end{itemize}
+    \item 如果在 boot 的時候想要在 device 上設值，例如 \verb=ID_SET=，就
+      要自己加上自己機器上的 udev rule，這樣就會設值了。
+    \item 然後 systemd 下的 text console getty@.service 與 display-manager
+      起來時，就會去找出不同的 seat 上的輸出入裝置，往裝置送出 login 與
+      display manager。
+  \end{itemize}
+  當用 loginctl attach 時，會設定 device 內的 Attribute，這時用 udevadm info
+  去看，會不一樣， 要清掉 attach 的 device 用 terminate-seat seat-id，但如果
+  seat 沒有 master-of-seat device 則 terminate-seat 沒有用，因為看不到 seat，
+  只能用flush-devices 清掉所有設定。
+  \\\\
+  新的 lightDM 會自動偵測系統上的 seat ，然後會主動往某個 seat 開啟 X server，
+  但古時候 lightDM 的 /etc/lightdm/lightdm.conf，主要用 vt= 選擇 /dev/tty
+  \begin{verbatim}
+  ...
+  [Seat:0]
+vt=7
+
+[Seat:1]
+allow-guests=false
+autologin-user=media-center
+autologin-timeout=0
+greeter-hide-users=true
+session-setup-script=start-chromecast
+vt=8
+
+[Seat:2]
+allow-guests=false
+autologin-user=media-center
+autologin-timeout=0
+greeter-hide-users=true
+session-setup-script=start-media-center
+vt=9
+...
+ \end{verbatim}
+\section{作業}
+  \begin{itemize}
+    \item 改裝別的 display manager, window manager, session manager (desktop
+      environment)，並且設定 display manager 的 greeter 設定。
+    \item 安裝一個偏鄉活動中心使用的 multiseat 系統看看效能可否接受。
+    \item 安裝看看 Windows 才能使用的軟體，看是否會當掉。
+  \end{itemize}
